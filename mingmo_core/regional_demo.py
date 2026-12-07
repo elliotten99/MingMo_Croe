@@ -3,11 +3,11 @@ import argparse
 import hashlib
 import json
 import os
-import sys
 from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .cli_output import write_json
 from .regional_data import REGIONS
 from .world import World
 
@@ -137,10 +137,7 @@ def main():
             data["records"] = [row for row in data["records"] if row["path"].startswith(args.sources_for)]
     else:
         data = summarize(world)
-    result = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2)
-    if sys.stdout.encoding and not sys.stdout.isatty():
-        result = result.encode(sys.stdout.encoding, errors="backslashreplace").decode(sys.stdout.encoding)
-    print(result)
+    write_json(data, indent=2)
 
 
 if __name__ == "__main__":

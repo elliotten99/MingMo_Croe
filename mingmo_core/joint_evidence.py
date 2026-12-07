@@ -11,6 +11,7 @@ import hashlib
 import json
 from time import perf_counter
 
+from .cli_output import write_json
 from .world import World
 
 
@@ -430,8 +431,7 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--pretty", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(run_joint_evidence(args.days, tuple(args.seeds)), ensure_ascii=False,
-                     sort_keys=True, indent=2 if args.pretty else None, allow_nan=False))
+    write_json(run_joint_evidence(args.days, tuple(args.seeds)), indent=2 if args.pretty else None)
 
 
 if __name__ == "__main__":

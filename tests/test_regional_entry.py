@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -38,8 +39,9 @@ class TestRegionalEntry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = str(Path(folder) / "checkpoint.json")
             def run(*args):
-                output = subprocess.check_output(command + list(args))
-                return json.loads(output)
+                output = subprocess.check_output(command + list(args),
+                                                 env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+                return json.loads(output.decode("utf-8"))
 
             opening = run("--day", "0")
             self.assertEqual(len(opening["regions"]), 7)
