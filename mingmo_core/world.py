@@ -40,6 +40,57 @@ class World:
     processed: set[str] = field(default_factory=set)
     commands: dict[str, dict] = field(default_factory=dict)
     notices: dict[str, dict] = field(default_factory=dict)
+    regional_state: dict | None = None
+    _kernel: object = field(default=None, init=False, repr=False, compare=False)
+    _content_pack: dict | None = field(default=None, init=False, repr=False)
+    _domain_options: dict = field(default_factory=dict, init=False, repr=False)
+    _blocked_routes: frozenset = field(default_factory=frozenset, init=False, repr=False)
+
+
+    @classmethod
+    def regional_world(cls, *, shock=True, relief=True):
+        """Open a regional world with separate resident and fiscal accounts."""
+        from . import regions
+        world = cls({})
+        regions.initialize(world, shock, relief)
+        return world
+
+    @classmethod
+    def open_world(cls, *, shock=True, relief=True, seed=0, registry=None, blocked_routes=(), domain_options=None):
+        """Open the registered multidomain world on this same event queue."""
+        from .content_pack import freeze_content_pack
+        from .domain_kernel import DomainKernel, json_copy
+        from . import regions
+        world = cls({})
+        world._domain_options = {} if domain_options is None else json_copy(domain_options)
+        if type(world._domain_options) is not dict:
+            raise ValueError("domain options must name their registered domain")
+        world._content_pack = freeze_content_pack(seed)
+        known = {(src, dst) for src, dst, _, _ in world._content_pack["routes"]}
+        try:
+            closed = frozenset(tuple(edge) for edge in blocked_routes)
+        except TypeError as exc:
+            raise ValueError("invalid blocked route") from exc
+        if not closed <= known:
+            raise ValueError("unknown blocked route")
+        world._blocked_routes = closed
+        regions.initialize(world, shock, relief)
+        world._kernel = DomainKernel(world, registry)
+        return world
+
+    @property
+    def domain_state(self):
+        from copy import deepcopy
+        return deepcopy(self._kernel.data["states"]) if self._kernel else {}
+
+    @property
+    def kernel_state(self):
+        from copy import deepcopy
+        return deepcopy(self._kernel.data) if self._kernel else {}
+
+    def _require_order_domain(self):
+        if self.regional_state is not None:
+            raise ValueError("order commands have no authority over regional accounts")
 
     def __post_init__(self):
         integer(self.day)
@@ -60,6 +111,7 @@ class World:
 
     def dispatch(self, shipment_id, origin, destination, amount, duration):
         """Compatibility entry for trusted, unallocated material shipping fixtures."""
+        self._require_order_domain()
         if self.controllers:
             raise ValueError("controlled sites require an authorized input command")
         identifier(shipment_id)
@@ -75,6 +127,7 @@ class World:
         self.stocks[origin] -= amount
 
     def grant(self, permit, actor):
+        self._require_order_domain()
         if type(permit) is not Permit:
             raise ValueError("invalid permit")
         self._route(permit.origin, permit.destination)
@@ -86,12 +139,14 @@ class World:
         self.permit_used[permit.id] = 0
 
     def add_worker(self, worker_id, site):
+        self._require_order_domain()
         external_id(worker_id)
         if worker_id in self.workers or site not in self.stocks:
             raise ValueError("invalid worker or location")
         self.workers[worker_id] = Worker(worker_id, site)
 
     def add_order(self, spec):
+        self._require_order_domain()
         if type(spec) is not OrderSpec or spec.id in self.orders or spec.cutoff <= self.day:
             raise ValueError("invalid order or cutoff")
         self._route(spec.workshop, spec.buyer)
@@ -116,6 +171,7 @@ class World:
 
     def consent_worker(self, consent, actor):
         """The worker's agreement is independent of source-side dispatch authority."""
+        self._require_order_domain()
         if (type(consent) is not WorkerConsent or actor != consent.worker_id
                 or consent.worker_id not in self.workers or consent.order_id not in self.orders
                 or consent.id in self.consents):
@@ -144,6 +200,7 @@ class World:
         return False
 
     def send_material(self, command_id, order_id, origin, amount, duration, permit_id, actor):
+        self._require_order_domain()
         external_id(command_id)
         integer(amount, 1)
         integer(duration, 1)
@@ -166,6 +223,7 @@ class World:
         return True
 
     def send_worker(self, command_id, order_id, worker_id, duration, permit_id, actor, consent_id=None):
+        self._require_order_domain()
         external_id(command_id)
         integer(duration, 1)
         payload = dict(kind="worker", order_id=order_id, worker_id=worker_id,
@@ -191,6 +249,7 @@ class World:
 
     def accept_delivery(self, receipt_id, order_id, amount, actor):
         """Record actual acceptance; arriving cargo alone never reduces the debt."""
+        self._require_order_domain()
         external_id(receipt_id)
         integer(amount, 1)
         return self._accept_delivery(receipt_id, order_id, amount, actor)
@@ -217,6 +276,7 @@ class World:
         return True
 
     def refuse_delivery(self, receipt_id, order_id, actor):
+        self._require_order_domain()
         external_id(receipt_id)
         return self._accept_delivery(receipt_id, order_id, 0, actor)
 
@@ -285,37 +345,55 @@ class World:
             worker.assigned_to = None
         del self.journeys[journey.id]
 
+    def _next_event(self):
+        return min(self.events.values(), key=lambda e: (e.due, EVENT_PRIORITY[e.kind], e.id), default=None)
+
     def advance_to(self, day):
         integer(day, self.day)
-        while self.events:
-            event = min(self.events.values(), key=lambda e: (e.due, EVENT_PRIORITY[e.kind], e.id))
-            if event.due > day:
-                break
-            self.day = event.due
-            if event.kind == "cutoff":
-                self._cutoff(self.orders[event.ref])
-            elif event.kind == "cargo":
-                self._arrive_cargo(self.pending[event.ref])
-            elif event.kind == "person":
-                self._arrive_person(self.journeys[event.ref])
-            elif event.kind == "accept":
-                order = self.orders[event.ref]
-                amount = order.arrived - order.accepted
-                if amount and order.decision is None:
-                    if not order.spec.allow_partial and order.accepted + amount != order.spec.quantity:
-                        amount = 0
-                    self._accept_delivery(event_id("buyer-receipt", event.ref), event.ref,
-                                         amount, order.spec.buyer_actor)
-            elif event.kind == "notice":
-                notice = self.notices[event.ref]
-                order = self.orders[notice["order_id"]]
-                order.confirmed += notice["amount"]
-                if notice["sequence"] > order.known_decision_seq:
-                    order.known_decision = notice["decision"]
-                    order.known_decision_seq = notice["sequence"]
-            self.processed.add(event.id)
-            del self.events[event.id]
+        while (event := self._next_event()) is not None and event.due <= day:
+            self._run_event(event)
         self.day = day
+
+    def _run_event(self, event):
+        previous_day = self.day
+        self.day = event.due
+        try:
+            self._apply_event(event)
+        except BaseException:
+            self.day = previous_day
+            raise
+        self.processed.add(event.id)
+        del self.events[event.id]
+
+    def _apply_event(self, event):
+        if event.kind == "domain_delivery":
+            self._kernel.handle(self, event)
+        elif self._kernel is not None and event.kind.startswith("region_"):
+            self._kernel.economic_event(self, event)
+        elif event.kind.startswith("region_"):
+            from . import regions
+            regions.handle_event(self, event)
+        elif event.kind == "cutoff":
+            self._cutoff(self.orders[event.ref])
+        elif event.kind == "cargo":
+            self._arrive_cargo(self.pending[event.ref])
+        elif event.kind == "person":
+            self._arrive_person(self.journeys[event.ref])
+        elif event.kind == "accept":
+            order = self.orders[event.ref]
+            amount = order.arrived - order.accepted
+            if amount and order.decision is None:
+                if not order.spec.allow_partial and order.accepted + amount != order.spec.quantity:
+                    amount = 0
+                self._accept_delivery(event_id("buyer-receipt", event.ref), event.ref,
+                                     amount, order.spec.buyer_actor)
+        elif event.kind == "notice":
+            notice = self.notices[event.ref]
+            order = self.orders[notice["order_id"]]
+            order.confirmed += notice["amount"]
+            if notice["sequence"] > order.known_decision_seq:
+                order.known_decision = notice["decision"]
+                order.known_decision_seq = notice["sequence"]
 
     def facts(self, order_id):
         """Engine/test inspection, not a player-facing view."""
@@ -329,6 +407,13 @@ class World:
                     ready=list(order.ready), deferred=list(order.deferred))
 
     def view(self, actor):
+        if self.regional_state is not None:
+            from . import regions
+            result = regions.view(self, actor)
+            if self._kernel is not None:
+                from copy import deepcopy
+                result["inbox"] = deepcopy(self._kernel.data["observations"].get(actor, []))
+            return result
         result = {}
         for key, order in sorted(self.orders.items()):
             if actor == order.spec.workshop_actor:
@@ -354,7 +439,10 @@ class World:
                               if actor in (c.worker_id, c.requester)])
 
     def conservation(self):
-        """Synthetic conversion is one material to one finished unit, with no loss."""
+        """Count held and travelling assets under the active domain rules."""
+        if self.regional_state is not None:
+            from . import regions
+            return regions.conservation(self)
         raw = sum(self.stocks.values()) + sum(c.amount for c in self.pending.values() if c.kind == "material")
         raw += sum(o.material_held + sum(l.quantity for l in o.inputs.values() if l.worker_id is None)
                    for o in self.orders.values())
@@ -364,6 +452,12 @@ class World:
                     travelling=len(self.journeys))
 
     def snapshot(self):
+        if self._kernel is not None:
+            from . import domain_kernel
+            return domain_kernel.snapshot(self)
+        if self.regional_state is not None:
+            from . import regions
+            return regions.snapshot(self)
         return dict(schema=2, day=self.day, stocks=dict(sorted(self.stocks.items())),
                     pending=[asdict(self.pending[k]) for k in sorted(self.pending)],
                     delivered=sorted(self.delivered), controllers=dict(sorted(self.controllers.items())),
@@ -378,8 +472,14 @@ class World:
                     notices={k: dict(self.notices[k]) for k in sorted(self.notices)})
 
     @classmethod
-    def from_snapshot(cls, data):
+    def from_snapshot(cls, data, registry=None):
         """Load trusted JSON snapshots. Schema 1 migrates the original shipping fixture."""
+        if type(data) is dict and type(data.get("schema")) is int and data["schema"] == 4:
+            from . import domain_kernel
+            return domain_kernel.restore(cls, data, registry)
+        if type(data) is dict and type(data.get("schema")) is int and data["schema"] == 3:
+            from . import regions
+            return regions.restore(cls, data)
         if type(data) is not dict or type(data.get("schema")) is not int or data["schema"] not in (1, 2):
             raise ValueError("unsupported snapshot schema")
         try:
