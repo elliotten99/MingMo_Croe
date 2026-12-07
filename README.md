@@ -1,18 +1,16 @@
-# MingMo_Croe
+# MingMo Core
 
-「崇祯／明末」是开发代号。本仓库的无 AI 世界以七个互相往来的合成区域开局，按人口生计、季节产耗、跨区交易与迁居、财政和延迟信息自主推进。
-
-## 本地运行
-
-使用 Python 3.12。在仓库根目录运行（Windows 可用 `py -3.12` 代替 `python`）：
+「崇祯／明末」是开发代号。正式无 AI 世界由纯 C# 程序集 `MingMo.Core` 推进。命令行、独立验收和 Unity 可用源码共享同一套规则与存档契约。默认开局使用全域聚合结算，玩家、模型与具名执行器均关闭。
 
 ```sh
-python -m mingmo_core
-python -m mingmo_core --day 55 --save world.json
-python -m mingmo_core --load world.json --day 180
-python -m unittest discover -s tests -v
+dotnet run -c Release --project src/MingMo.Cli -- --seed 0 --day 720
+dotnet run -c Release --project src/MingMo.Cli -- --seed 7 --day 359 --save world.mms
+dotnet run -c Release --project src/MingMo.Cli -- --load world.mms --day 720
+dotnet run -c Release --project tests/MingMo.Tests
 ```
 
-Python 标准库即可离线运行。默认输出第 90 日的七区实账。可按说明复验普通年景、局部旱压、同旱压下关闭拨赈的分叉，以及跨年存读。[全域开局与复验](docs/AGGREGATE_WORLD.md)
+.NET 8 SDK 可构建和运行控制台。核心目标为 .NET Standard 2.1、C# 8，无附加 NuGet 包。`--actor polity:ming` 查机构已经收到的统计；`--audit` 是开发者全账查询。`--close-corridor xian central_plains` 用于同种子断路对照，`--historical-pressure` 可另开历史时窗内的物理压力。
 
-并行开发先读 [AGENTS.md](AGENTS.md) 和 [协作手册](docs/CONTRIBUTING.md)；[当前工程约束](docs/CORE_SCOPE.md) 只收开发所需摘要，不替代私有完整设计。
+[普通与跨年实跑结果](docs/MANAGED_RESULT.md) · [宏观覆盖、时序与权属](docs/MACRO_WORLD.md) · [C# 迁移和验收边界](docs/MANAGED_WORLD.md) · [协作约定](AGENTS.md)
+
+已发 Python 版仍可用 `python -B -m mingmo_core --edition 2` 复跑。其原存档维持原规则。C# 诊断命令 `--inspect-legacy tests/MingMo.Tests/fixtures/pr7-day33.json` 能独立读出期初七区版第 33 日的持有人与在途。

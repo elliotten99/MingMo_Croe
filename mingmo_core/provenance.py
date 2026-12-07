@@ -9,6 +9,9 @@ FORMAL_REFERENCES = {
     "health": "Synthetic care episodes, constraints and recovery",
     "justice": "Synthetic civil register correction procedure",
     "information": "Synthetic notices, bearers and publication",
+    "external_policy": "Synthetic Later Jin civil subsistence and export decisions",
+    "fiscal_policy": "Synthetic Ming petition, ration and public service allocation",
+    "player_gateway": "Synthetic local membership and rules for submitting a petition",
     "regional_economy": "Synthetic accounts, contracts, returns and fiscal authority",
 }
 
@@ -17,6 +20,8 @@ LOCAL_SCOPE = {
     "justice": ["xian"], "education": ["xian"],
     "governance": ["xian", "songjiang"], "society": ["xian", "songjiang"],
     "information": ["xian", "songjiang"],
+    "external_policy": ["later_jin"], "fiscal_policy": ["shuntian", "xian", "liaodong", "songjiang", "suzhou", "central_plains"],
+    "player_gateway": ["xian"],
 }
 
 
@@ -31,13 +36,17 @@ def _leaves(value, path=()):
         yield path, value
 
 
-def source_rows(pack, registry, *, initial_states=None):
+def source_rows(pack, registry, *, initial_states=None, continuation=False):
+    sources = SOURCES
+    if continuation:
+        from .continuation_sources import ADDITIONS
+        sources = [*SOURCES, *ADDITIONS]
     rows = []
     default_scope = list(pack["scope"]["regions"])
 
     def add(path, value, category, place, period, citation, *, status="synthetic", basis=None):
         owner = path.split("/")[1] if path.startswith(("rule/", "initial/")) else category
-        related = [entry["id"] for entry in SOURCES if owner in entry["applies_to"]]
+        related = [entry["id"] for entry in sources if owner in entry["applies_to"]]
         rows.append(dict(path=path, value=value, classification=status,
                          geography=place, model_scope=period, historical_year_range=None,
                          source=citation, basis=basis or category, historical_context=related))
@@ -82,7 +91,7 @@ def source_rows(pack, registry, *, initial_states=None):
                     "opening only", rule["initial"])
         for path, item in sorted(rule.get("native_parameters", {}).items()):
             rows.append({**item, "path": path, "historical_context": [
-                s["id"] for s in SOURCES if any(tag in path.split("/") for tag in s["applies_to"])
+                s["id"] for s in sources if any(tag in path.split("/") for tag in s["applies_to"])
             ]})
     return {"package_version": pack["package_version"], "seed": pack["seed"],
-            "content_sha256": pack["sha256"], "historical_sources": SOURCES, "records": rows}
+            "content_sha256": pack["sha256"], "historical_sources": sources, "records": rows}

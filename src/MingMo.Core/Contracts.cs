@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MingMo.Core
+{
+    // All commodity, water, labour and population quantities are integral units.
+    // Ordered maps and explicit provenance give equal inputs common replay identities.
+    public class Record
+    {
+        public SortedDictionary<string, long> Numbers = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        public SortedDictionary<string, string> Text = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        public List<string> Refs = new List<string>();
+        public long N(string key, long fallback = 0) { return Numbers.TryGetValue(key, out var n) ? n : fallback; }
+        public string S(string key, string fallback = "") { return Text.TryGetValue(key, out var s) ? s : fallback; }
+    }
+
+    public sealed class DomainState
+    {
+        public SortedDictionary<string, Record> Rows = new SortedDictionary<string, Record>(StringComparer.Ordinal);
+        public Record Row(string key)
+        {
+            if (!Rows.TryGetValue(key, out var row)) Rows.Add(key, row = new Record());
+            return row;
+        }
+    }
+
+    public sealed class RegionSpec : Record
+    {
+        public string Id="", Label="", Polity="", LegalPolity="", Controller="", Basin="";
+        public long People, Grain, Silver, YieldPerMonth, NeedPerMonth;
+        public long WaterNeed, SoilCapacity, OpeningSoilWater, SoilEvaporationBp;
+        public int CropCycleMonths=1, SaleReserveMonths=1;
+        public List<int> GrowingMonths=new List<int>(), HarvestMonths=new List<int>();
+        public List<int> YieldByMonthBp=new List<int>();
+        public List<string> Claimants=new List<string>(), MarketContacts=new List<string>(), AuthorityContacts=new List<string>();
+    }
+
+    public sealed class PolitySpec : Record
+    {
+        public string Id="", Label="", Seat="", Predecessor="";
+        public long TreasurySilver;
+        public bool Active=true;
+    }
+
+    public sealed class BasinSpec : Record
+    {
+        public string Id="", Downstream="";
+        public long OpeningWater, StorageCapacity, ReleaseCapacity, EvaporationBp;
+        public List<long> RechargeByMonth=new List<long>();
+    }
+
+    public sealed class RouteSpec : Record
+    {
+        public string Id="", Origin="", Destination="", Corridor="";
+        public long Capacity;
+        public int TravelDays;
+    }
+
+    public sealed class Opening
+    {
+        public string Version="", Profile="standard";
+        public long Seed;
+        public int StartYear=1640, StartMonth=1;
+        public SortedDictionary<string,RegionSpec> Regions=new SortedDictionary<string,RegionSpec>(StringComparer.Ordinal);
+        public SortedDictionary<string,PolitySpec> Polities=new SortedDictionary<string,PolitySpec>(StringComparer.Ordinal);
+        public SortedDictionary<string,BasinSpec> Basins=new SortedDictionary<string,BasinSpec>(StringComparer.Ordinal);
+        public SortedDictionary<string,RouteSpec> Routes=new SortedDictionary<string,RouteSpec>(StringComparer.Ordinal);
+        public SortedDictionary<string,Record> HistoryTemplates=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public Record NaturePolicy=new Record(), Metadata=new Record();
+    }
+
+    public sealed class WorldOptions
+    {
+        public long Seed;
+        public int StartYear=1640;
+        public string Profile="standard";
+        public bool Shock=false, Relief=true, Details=false, HistoryEnabled=true;
+        public List<string> BlockedRoutes=new List<string>();
+        public SortedDictionary<string,Record> Parameters=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+    }
+
+    public sealed class Account : Record
+    {
+        public string Id="", Location="", Polity="";
+        public long People, Grain, Silver, Produced, Consumed, Births, Deaths, MigrationIn, MigrationOut;
+        public long Need, LastYield, Shortfall, AbleWorkers, MigrationPressure, WaterPercent=100;
+        public long QualifiedWorkers, QualifiedServiceWorkers;
+        public long CivilCapacityBonus, PublicLaborDue, PublicWorks, PublicBacklog;
+    }
+
+    public sealed class RegionSettlement
+    {
+        public long QualifiedWorkers, QualifiedServiceWorkers;
+        public long Produced, Consumed, Births, Deaths, Need, AbleWorkers, MigrationPressure, WaterPercent=100;
+    }
+
+    public sealed class Jurisdiction
+    {
+        public string Region="", LegalPolity="", Controller="", Collector="", Basis="";
+    }
+
+    public sealed class Policy
+    {
+        public string Kind="", Region="", Polity="", Purpose="", Basis="";
+        public long Limit;
+        public int StartMonth, EndMonth;
+    }
+
+    public sealed class Modifier
+    {
+        public string Key="", Target="", Channel="", Source="";
+        public long Value;
+        public int StartMonth, EndMonth;
+    }
+
+    public sealed class Signal
+    {
+        public string Sender="", Recipient="", Topic="";
+        public int Lag=1;
+        public Record Values=new Record();
+    }
+
+    public sealed class Observation
+    {
+        public string Id="", Source="", Recipient="", Topic="", BatchId="", Status="";
+        public int SourceMonth, DueMonth, ReceivedMonth;
+        public Record Values=new Record();
+    }
+
+    public class FlowProposal
+    {
+        public string Kind="", Origin="", Destination="", Purpose="", Basis="";
+        public int Priority=30;
+        public long Grain, Silver, People;
+        public List<string> Route=new List<string>();
+    }
+
+    public sealed class FlowPool : FlowProposal
+    {
+        public string Id="", BatchId="", Status="in_transit";
+        public int StartMonth, DueMonth, SettledMonth;
+        public long Load, UnderlyingGrain;
+        public List<string> ReturnRoute=new List<string>();
+    }
+
+    public sealed class Fact : Record
+    {
+        public string Topic="", Subject="", Basis="";
+    }
+
+    public sealed class DomainPlan
+    {
+        public DomainState State=new DomainState();
+        public SortedDictionary<string,RegionSettlement> Regions=new SortedDictionary<string,RegionSettlement>(StringComparer.Ordinal);
+        public SortedDictionary<string,Jurisdiction> Jurisdictions=new SortedDictionary<string,Jurisdiction>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> CapacityBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AdminBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public List<FlowProposal> Flows=new List<FlowProposal>();
+        public List<Signal> Signals=new List<Signal>();
+        public List<Policy> Policies=new List<Policy>();
+        public List<Modifier> Modifiers=new List<Modifier>();
+        public List<Fact> Facts=new List<Fact>();
+    }
+
+    public sealed class MonthInput
+    {
+        public int Day, Month, Year, MonthOfYear;
+        public long Seed;
+        public Opening Opening=new Opening();
+        public WorldOptions Options=new WorldOptions();
+        public DomainState State=new DomainState(), Environment=new DomainState();
+        public SortedDictionary<string,Account> Accounts=new SortedDictionary<string,Account>(StringComparer.Ordinal);
+        public SortedDictionary<string,Jurisdiction> Jurisdictions=new SortedDictionary<string,Jurisdiction>(StringComparer.Ordinal);
+        public SortedDictionary<string,Observation> Known=new SortedDictionary<string,Observation>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> RouteRoom=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public List<FlowPool> Pools=new List<FlowPool>();
+        public List<Policy> Policies=new List<Policy>();
+        public List<Modifier> Modifiers=new List<Modifier>();
+        public IEnumerable<Observation> Observations(string recipient, string topic)
+        { return Known.Values.Where(o=>o.Recipient==recipient && o.Topic==topic); }
+    }
+
+    public sealed class DomainRule
+    {
+        public string Id="", Version="", ImplementationId="";
+        public Func<Opening,DomainState> Initial;
+        public Func<MonthInput,DomainPlan> Plan;
+        public DomainRule() {}
+        public DomainRule(string id,string version,Func<Opening,DomainState> initial,Func<MonthInput,DomainPlan> plan)
+        { Id=id; Version=version; Initial=initial; Plan=plan; }
+    }
+
+    public sealed class Batch
+    {
+        public string Id="", InputHash="", PreviousBatch="";
+        public int Month, Year, MonthOfYear, CutoffExclusive;
+        public SortedDictionary<string,Account> OpeningBalances=new SortedDictionary<string,Account>(StringComparer.Ordinal);
+        public SortedDictionary<string,RegionSettlement> Regions=new SortedDictionary<string,RegionSettlement>(StringComparer.Ordinal);
+        public SortedDictionary<string,List<Fact>> Facts=new SortedDictionary<string,List<Fact>>(StringComparer.Ordinal);
+        public List<string> PostedFlows=new List<string>(), SettledFlows=new List<string>(), ReachedStatistics=new List<string>();
+        public List<Policy> Policies=new List<Policy>();
+    }
+
+    public sealed class Intervention
+    {
+        public int Day;
+        public string Key="", PoolId="";
+    }
+
+    public sealed class WorldState
+    {
+        public int Day, Month;
+        public List<Intervention> Interventions=new List<Intervention>();
+        public SortedDictionary<string,Account> Accounts=new SortedDictionary<string,Account>(StringComparer.Ordinal);
+        public SortedDictionary<string,FlowPool> FlowPools=new SortedDictionary<string,FlowPool>(StringComparer.Ordinal);
+        public SortedDictionary<string,Observation> SignalPools=new SortedDictionary<string,Observation>(StringComparer.Ordinal);
+        public SortedDictionary<string,Observation> Known=new SortedDictionary<string,Observation>(StringComparer.Ordinal);
+        public SortedDictionary<string,Jurisdiction> Jurisdictions=new SortedDictionary<string,Jurisdiction>(StringComparer.Ordinal);
+        public SortedDictionary<string,DomainState> Domains=new SortedDictionary<string,DomainState>(StringComparer.Ordinal);
+        public SortedDictionary<int,Batch> Batches=new SortedDictionary<int,Batch>();
+        public SortedDictionary<string,long> CapacityBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AdminBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public List<Policy> Policies=new List<Policy>();
+        public List<Modifier> Modifiers=new List<Modifier>();
+    }
+}

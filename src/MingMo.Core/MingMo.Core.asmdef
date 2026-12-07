@@ -1,0 +1,7 @@
+{
+  "name": "MingMo.Core",
+  "rootNamespace": "MingMo.Core",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

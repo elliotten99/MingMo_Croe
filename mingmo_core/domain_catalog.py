@@ -369,3 +369,64 @@ def build_domain_catalog():
     catalog = _definitions()
     validate_domain_catalog(catalog)
     return deepcopy(catalog)
+
+
+def build_continuation_catalog(registry, ledger):
+    """Bind edition-two policies, records and requests to their actual single writers."""
+    catalog = build_domain_catalog()
+    descriptions = {
+        "external_policy": ("后金地方储粮与民用贸易决策", "later_jin_market_authority",
+                            "Only this polity's own received market statements support its sale reserve."),
+        "fiscal_policy": ("赈粮与照护拨款用途议决", "ming_budget_office",
+                          "Decide priorities from received reports. Settlement belongs to the treasury ledger."),
+    }
+    for owner, (label, subject, scope) in descriptions.items():
+        catalog[owner] = _domain(label, subjects=(subject,), authority=(scope,), states=(),
+                                 handlers=(owner,), autonomous=True, connected=True, formal=False, scope=scope)
+    # Additional registered plugins retain their distinct runtime contract and namespace.
+    for owner, binding in registry.items():
+        if owner not in catalog:
+            continue
+        item = catalog[owner]
+        existing = {s["binding"] for s in item["state_types"]}
+        fields = list(binding["state_keys"])
+        if owner == BASE_DOMAIN_ID:
+            fields.extend(ledger)
+        for field in sorted(fields):
+            path = owner + "/" + field
+            if path not in existing:
+                item["state_types"].append(_state(path, owner, path))
+        for action, senders in binding["accepts"].items():
+            item["accepts"].setdefault(action, _accept("Authorized senders: " + ", ".join(senders), True))
+            for sender in senders:
+                if sender not in catalog or sender == owner:
+                    continue
+                routes = catalog[sender]["emits"]
+                if not any(r["action"] == action and r["target"] == owner for r in routes):
+                    routes.append(_emit(action, owner, True))
+    projections = {
+        "politics": ("external_policy", "fiscal_policy"),
+        "trade": ("external_policy",), "governance": ("fiscal_policy",),
+        "household": (BASE_DOMAIN_ID,), "transport": ("household",),
+    }
+    for key, owners in projections.items():
+        item = catalog[key]
+        for owner in owners:
+            if owner not in item["runtime_handlers"]:
+                item["runtime_handlers"].append(owner)
+            seen = {s["name"] for s in item["state_types"]}
+            for state in catalog[owner]["state_types"]:
+                if state["owner"] != owner or state["name"] in seen:
+                    continue
+                if owner == BASE_DOMAIN_ID and state["binding"] != BASE_DOMAIN_ID + "/named_residents":
+                    continue
+                if owner == "household" and state["binding"] != "household/mobility_reports":
+                    continue
+                item["state_types"].append(deepcopy(state))
+        item["capabilities"].update(autonomous=True, economic_facts_connected=True, contract_only=False)
+    catalog["politics"]["implementation_scope"] = "Actual finite Ming budget priorities and independent Later Jin reserve decisions use separately delivered evidence."
+    for key, item in catalog.items():
+        dependencies = {s["owner"] for s in item["state_types"]} | {r["target"] for r in item["emits"]}
+        item["dependencies"] = sorted(dependencies - {key})
+    validate_domain_catalog(catalog)
+    return catalog

@@ -157,4 +157,6 @@ class DueEvent:
 
 # Cutoff is deliberately before arrivals at that exact instant.
 EVENT_PRIORITY = {"cutoff": 0, "cargo": 1, "person": 1, "accept": 2, "notice": 3,
-                  "region_arrival": 0, "region_report": 1, "region_tick": 2, "domain_delivery": 1}
+                  "region_arrival": 0, "region_report": 1, "region_tick": 2, "domain_delivery": 1,
+                  "macro_accept": 0, "macro_depart": 1, "macro_mail": 2,
+                  "macro_review": 3, "macro_month": 4}

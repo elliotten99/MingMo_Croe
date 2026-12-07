@@ -41,6 +41,11 @@ class World:
     commands: dict[str, dict] = field(default_factory=dict)
     notices: dict[str, dict] = field(default_factory=dict)
     regional_state: dict | None = None
+    _macro: dict | None = field(default=None, init=False, repr=False)
+    _edition: int = field(default=1, init=False, repr=False)
+    _player_actor: str | None = field(default=None, init=False, repr=False)
+    _player_inputs: list = field(default_factory=list, init=False, repr=False)
+    _continuation_basis: str | None = field(default=None, init=False, repr=False)
     _kernel: object = field(default=None, init=False, repr=False, compare=False)
     _content_pack: dict | None = field(default=None, init=False, repr=False)
     _domain_options: dict = field(default_factory=dict, init=False, repr=False)
@@ -56,12 +61,30 @@ class World:
         return world
 
     @classmethod
-    def open_world(cls, *, shock=True, relief=True, seed=0, registry=None, blocked_routes=(), domain_options=None):
+    def open_world(cls, *, shock=None, relief=True, seed=0, registry=None, blocked_routes=(),
+                   domain_options=None, edition=1, player_actor=None, start_year=None):
         """Open the registered multidomain world on this same event queue."""
         from .content_pack import freeze_content_pack
         from .domain_kernel import DomainKernel, json_copy
         from . import regions
         world = cls({})
+        if shock is None:
+            shock = edition != 3
+        if type(edition) is int and edition == 3:
+            from . import macro_runtime
+            if registry is not None or player_actor is not None:
+                raise ValueError("macro opening uses its released aggregate authorities")
+            macro_runtime.initialize(world, seed, 1640 if start_year is None else start_year, shock,
+                                     relief, blocked_routes, domain_options)
+            return world
+        if start_year is not None:
+            raise ValueError("historical opening years belong to edition three")
+        if type(edition) is not int or edition not in (1, 2):
+            raise ValueError("unknown composed world edition")
+        if player_actor is not None and (edition != 2 or type(player_actor) is not str or not player_actor.strip()):
+            raise ValueError("a controlled resident must belong to an edition-two session")
+        world._edition = edition
+        world._player_actor = player_actor
         world._domain_options = {} if domain_options is None else json_copy(domain_options)
         if type(world._domain_options) is not dict:
             raise ValueError("domain options must name their registered domain")
@@ -75,8 +98,58 @@ class World:
             raise ValueError("unknown blocked route")
         world._blocked_routes = closed
         regions.initialize(world, shock, relief)
+        if edition == 2:
+            from . import continuation_economy
+            from .continuation_sources import continuation_basis_digest
+            continuation_economy.initialize(world)
+            world._continuation_basis = continuation_basis_digest()
         world._kernel = DomainKernel(world, registry)
         return world
+
+    def withhold_report(self, message_id, *, key):
+        """Development counterfactual: interrupt one existing letter still in transit."""
+        if self._edition != 3:
+            raise ValueError("only edition three accepts recorded macro interventions")
+        from . import macro_runtime
+        return macro_runtime.withhold_report(self, message_id, key)
+
+    def submit_intent(self, actor, action, payload, *, key):
+        """Queue one member's local, nonbinding petition; all expenditures need the fiscal authority."""
+        from hashlib import sha256
+        from .domain_kernel import encoded
+        if self._edition != 2 or self._kernel is None or type(actor) is not str or actor != self._player_actor:
+            raise ValueError("only the controlled resident may submit a local petition")
+        if (action != "petition_budget" or type(payload) is not dict or set(payload) != {"region", "purpose"}
+                or payload["region"] != "xian" or payload["purpose"] not in ("food_relief", "care_service")):
+            raise ValueError("outside the member's local petition rights")
+        external_id(key)
+        ref = "player/" + sha256(encoded([actor, key]).encode()).hexdigest()
+        for entry in self._player_inputs:
+            if entry["id"] == ref:
+                if (entry["action"], entry["payload"]) != (action, payload):
+                    raise ValueError("conflicting external intent key")
+                return ref
+        resident = self.regional_state["named_residents"].get(actor)
+        if (actor not in self._kernel.data["states"]["society"]["members"]
+                or resident is None or resident["location"] != payload["region"]):
+            raise ValueError("in-person petition requires local residence and association membership")
+        # Stage scheduling before publishing its receipt or adding the external input to replay.
+        from copy import copy
+        draft = copy(self)
+        draft.events = dict(self.events)
+        envelope = self._kernel._queue(draft, ref, "intent", "player_gateway", "fiscal_policy", "public_petition",
+                                       dict(payload, actor=actor), self.day + 1, ref + "/submitted")
+        entry = dict(id=ref, day=self.day, after=len(self.processed), key=key,
+                     actor=actor, action=action, payload=dict(payload))
+        self.events = draft.events
+        self._kernel.data["intents"][ref] = envelope
+        self._player_inputs.append(entry)
+        return ref
+
+    @property
+    def macro_state(self):
+        from copy import deepcopy
+        return deepcopy(self._macro) if self._macro is not None else {}
 
     @property
     def domain_state(self):
@@ -366,7 +439,10 @@ class World:
         del self.events[event.id]
 
     def _apply_event(self, event):
-        if event.kind == "domain_delivery":
+        if self._edition == 3:
+            from . import macro_runtime
+            macro_runtime.handle_event(self, event)
+        elif event.kind == "domain_delivery":
             self._kernel.handle(self, event)
         elif self._kernel is not None and event.kind.startswith("region_"):
             self._kernel.economic_event(self, event)
@@ -407,9 +483,16 @@ class World:
                     ready=list(order.ready), deferred=list(order.deferred))
 
     def view(self, actor):
+        if self._edition == 3:
+            from . import macro_runtime
+            return macro_runtime.view(self, actor)
         if self.regional_state is not None:
             from . import regions
-            result = regions.view(self, actor)
+            if self._edition == 2:
+                from .continuation_economy import resident_view
+                result = resident_view(self, actor)
+            else:
+                result = regions.view(self, actor)
             if self._kernel is not None:
                 from copy import deepcopy
                 result["inbox"] = deepcopy(self._kernel.data["observations"].get(actor, []))
@@ -440,9 +523,15 @@ class World:
 
     def conservation(self):
         """Count held and travelling assets under the active domain rules."""
+        if self._edition == 3:
+            from . import macro_runtime
+            return macro_runtime.conservation(self)
         if self.regional_state is not None:
             from . import regions
-            return regions.conservation(self)
+            totals = regions.conservation(self)
+            if self._edition == 2:
+                totals["silver"] += sum(holder["silver"] for holder in self.regional_state["institutions"].values())
+            return totals
         raw = sum(self.stocks.values()) + sum(c.amount for c in self.pending.values() if c.kind == "material")
         raw += sum(o.material_held + sum(l.quantity for l in o.inputs.values() if l.worker_id is None)
                    for o in self.orders.values())
@@ -452,6 +541,9 @@ class World:
                     travelling=len(self.journeys))
 
     def snapshot(self):
+        if self._edition == 3:
+            from . import macro_runtime
+            return macro_runtime.snapshot(self)
         if self._kernel is not None:
             from . import domain_kernel
             return domain_kernel.snapshot(self)
@@ -474,7 +566,10 @@ class World:
     @classmethod
     def from_snapshot(cls, data, registry=None):
         """Load trusted JSON snapshots. Schema 1 migrates the original shipping fixture."""
-        if type(data) is dict and type(data.get("schema")) is int and data["schema"] == 4:
+        if type(data) is dict and type(data.get("schema")) is int and data["schema"] == 6:
+            from . import macro_runtime
+            return macro_runtime.restore(cls, data, registry)
+        if type(data) is dict and type(data.get("schema")) is int and data["schema"] in (4, 5):
             from . import domain_kernel
             return domain_kernel.restore(cls, data, registry)
         if type(data) is dict and type(data.get("schema")) is int and data["schema"] == 3:

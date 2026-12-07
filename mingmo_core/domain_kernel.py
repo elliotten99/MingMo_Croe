@@ -112,7 +112,9 @@ class _Refused(Exception):
 class Context:
     """The handler sees its own present state and exactly one delivered message."""
 
-    def __init__(self, domain, state, params, envelope, day):
+    def __init__(self, domain, state, params, envelope, day, *, edition=1, presence=None):
+        self._edition = edition
+        self._presence = presence or {}
         self.domain = domain
         self.sender = envelope["sender"]
         self.day = day
@@ -121,6 +123,12 @@ class Context:
         self.params = deepcopy(params)
         self._outbox = {}
         self._facts = []
+
+    def physical_presence(self, member, region):
+        """Can this already registered office holder perform an in-person duty here?"""
+        if self._edition != 2 or self.domain != "governance":
+            self.reject("no physical office service is delegated to this domain")
+        return self._presence.get((member, region), False)
 
     def _stage(self, kind, target, action, payload, delay, key):
         for value in (target, action, key):
@@ -132,6 +140,8 @@ class Context:
 
     def send(self, target, action, payload, *, delay, key):
         self._stage("intent", target, action, payload, delay, key)
+        if self._edition == 2:
+            return sha256(encoded([self.intent_id, key]).encode()).hexdigest()
 
     def schedule(self, action, payload, *, delay, key):
         self.send(self.domain, action, payload, delay=delay, key=key)
@@ -153,17 +163,21 @@ class Context:
 class DomainKernel:
     def __init__(self, world, extra):
         from .domain_catalog import build_domain_catalog
-        from .domain_registry import default_rules
+        from .domain_registry import default_rules, continuation_rules
+        self._world = world
         self.rules = {}
         self.data = dict(catalog=json_copy(build_domain_catalog()), registry={}, states={},
                          intents={}, facts=[], transactions={}, observations={}, regional_causes={})
         settings = dict(seed=world._content_pack["seed"], shock=world.regional_state["shock"],
                         relief=world.regional_state["relief"], regions=sorted(world.regional_state["accounts"]))
-        for supplied in [*default_rules(), *(extra or ())]:
+        defaults = continuation_rules() if world._edition == 2 else default_rules()
+        for supplied in [*defaults, *(extra or ())]:
             if not isinstance(supplied, DomainRule):
                 raise ValueError("invalid domain registration")
             identifier(supplied.id)
             integer(supplied.version, 1)
+            if world._edition == 2 and supplied.id == "player_gateway":
+                raise ValueError("reserved source of externally submitted proposals")
             if supplied.id in self.rules:
                 raise ValueError("duplicate domain authority")
             params = json_copy(supplied.params)
@@ -194,6 +208,9 @@ class DomainKernel:
                                                   state_keys=sorted(state), bindings=json_copy(rule.bindings),
                                                   initial=_fingerprint(rule.initial),
                                                   handle=_fingerprint(rule.handle))
+        if world._edition == 2:
+            from .domain_catalog import build_continuation_catalog
+            self.data["catalog"] = build_continuation_catalog(self.data["registry"], world.regional_state)
         required = {handler for item in self.data["catalog"].values() for handler in item["runtime_handlers"]}
         if required - self.rules.keys():
             raise ValueError("a handler declared by the domain catalog is missing")
@@ -216,6 +233,13 @@ class DomainKernel:
         }
         self.data["registry"]["regional_economy"]["native_parameters"] = native_parameters(
             world._content_pack["regions"])
+        if world._edition == 2:
+            from . import continuation_economy as edition
+            from .domain_registry import continuation_constants
+            self.data["registry"]["regional_economy"]["continuation_configuration"] = continuation_constants()
+            self.data["registry"]["regional_economy"]["continuation_native"] = {
+                fn.__name__: _fingerprint(fn) for fn in (edition.initialize, edition.execute, edition.native_event)
+            }
         if world._domain_options.keys() - self.rules.keys():
             raise ValueError("unknown configurable domain")
         for owner in sorted(self.rules):
@@ -249,9 +273,22 @@ class DomainKernel:
                 if rule is None or (message["sender"] != owner
                                     and message["sender"] not in rule.accepts.get(action, ())):
                     raise _Refused("recipient has not authorized this sender and action")
-                ctx = Context(owner, self.data["states"][owner], rule.params, message, event.due)
-                rule.handle(ctx, action, deepcopy(message["payload"]))
-                self._commit(world, event.ref, owner, ctx)
+                state = self.data["states"][owner]
+                presence = {}
+                if world._edition == 2 and owner == "governance":
+                    residents = world.regional_state["named_residents"]
+                    presence = {(member, "xian"): residents[member]["location"] == "xian"
+                                for member in state["registrars"] if member in residents}
+                ctx = Context(owner, state, rule.params, message, event.due, edition=world._edition, presence=presence)
+                from . import continuation_economy as edition
+                if world._edition == 2 and owner == "regional_economy" and action in edition.COMMANDS:
+                    draft = self._economic_draft(world)
+                    edition.execute(draft, ctx, action, deepcopy(message["payload"]))
+                    self._commit(draft, event.ref, owner, ctx)
+                    self._publish_economy(world, draft, event.ref)
+                else:
+                    rule.handle(ctx, action, deepcopy(message["payload"]))
+                    self._commit(world, event.ref, owner, ctx)
             except _Refused as denied:
                 transaction.update(status="rejected", reason=str(denied))
         message["status"] = transaction["status"]
@@ -281,21 +318,42 @@ class DomainKernel:
 
     def factor(self, name, region, day):
         entry = self.data["states"]["regional_economy"][name].get(region)
-        return entry["percent"] if entry and entry["received"] <= day < entry["expires"] else 100
+        percent = entry["percent"] if entry and entry["received"] <= day < entry["expires"] else 100
+        if self._world._edition == 2 and name == "labor_factor":
+            service = self._world.regional_state["service_effects"].get(region)
+            if service and service["start"] <= day < service["expires"]:
+                percent = min(100, percent + service["points"])
+        return percent
+
+    @staticmethod
+    def _economic_draft(world):
+        draft = copy(world)
+        draft.regional_state = deepcopy(world.regional_state)
+        draft.events = dict(world.events)
+        return draft
+
+    def _publish_economy(self, world, draft, cause):
+        for key in draft.events.keys() - world.events.keys():
+            if draft.events[key].kind.startswith("region_"):
+                self.data["regional_causes"][key] = cause
+        world.regional_state = draft.regional_state
+        world.events = draft.events
 
     def economic_event(self, world, event):
         from . import regions
         # The legacy economic authority is the sole writer of its actual accounts.
         # Stage its event on a detached ledger/queue before publishing its effects.
-        draft = copy(world)
-        draft.regional_state = deepcopy(world.regional_state)
-        draft.events = dict(world.events)
-        regions.handle_event(draft, event)
-        created = draft.events.keys() - world.events.keys()
-        for key in created:
-            self.data["regional_causes"][key] = event.id
-        world.regional_state = draft.regional_state
-        world.events = draft.events
+        draft = self._economic_draft(world)
+        if world._edition == 2:
+            from . import continuation_economy
+            owner = "regional_economy"
+            ctx = Context(owner, self.data["states"][owner], self.rules[owner].params,
+                          {"sender": owner, "id": event.id}, event.due, edition=world._edition)
+            continuation_economy.native_event(draft, event, ctx)
+            self._commit(draft, event.id, owner, ctx)
+        else:
+            regions.handle_event(draft, event)
+        self._publish_economy(world, draft, event.id)
         self.data["transactions"][event.id] = dict(owner="regional_economy", day=event.due,
                                                    status="accepted", cause=self.data["regional_causes"][event.id])
         record = dict(kind=event.kind, record=event.ref)
@@ -306,21 +364,33 @@ class DomainKernel:
                       if (entry := values.get(key)) and entry["received"] <= world.day < entry["expires"]}
                 for key in world.regional_state["accounts"]
             }
+        if world._edition == 2 and event.kind == "region_tick":
+            record["public_services"] = {
+                key: effect["cause"] for key, effect in world.regional_state["service_effects"].items()
+                if effect["start"] <= world.day < effect["expires"]
+            }
         self.data["facts"].append(dict(id=event.id, owner="regional_economy", day=event.due,
                                        topic=event.kind, payload=record, cause=event.id))
 
 
 def snapshot(world):
-    return dict(schema=4, day=world.day, content_pack=deepcopy(world._content_pack),
+    saved = dict(schema=4, day=world.day, content_pack=deepcopy(world._content_pack),
                 blocked_routes=[list(edge) for edge in sorted(world._blocked_routes)],
                 domain_options=deepcopy(world._domain_options),
                 kernel=deepcopy(world._kernel.data), regional_state=deepcopy(world.regional_state),
                 events=[asdict(world.events[key]) for key in sorted(world.events)], processed=sorted(world.processed))
+    if world._edition == 2:
+        saved.update(schema=5, player_actor=world._player_actor, player_inputs=deepcopy(world._player_inputs),
+                     continuation_basis_sha256=world._continuation_basis)
+    return saved
 
 
 def restore(world_type, data, registry):
     from .content_pack import validate_content_pack
     keys = {"schema", "day", "content_pack", "kernel", "regional_state", "events", "processed", "blocked_routes", "domain_options"}
+    edition = 2 if data["schema"] == 5 else 1
+    if edition == 2:
+        keys.update(("player_actor", "player_inputs", "continuation_basis_sha256"))
     if set(data) != keys or type(data["regional_state"]) is not dict or type(data["kernel"]) is not dict:
         raise ValueError("invalid composed world checkpoint")
     integer(data["day"])
@@ -331,7 +401,13 @@ def restore(world_type, data, registry):
         state = data["regional_state"]
         expected = world_type.open_world(shock=state["shock"], relief=state["relief"],
                                          seed=pack["seed"], registry=registry, blocked_routes=data["blocked_routes"],
-                                         domain_options=data["domain_options"])
+                                         domain_options=data["domain_options"], edition=edition,
+                                         player_actor=data.get("player_actor"))
+        inputs = data.get("player_inputs", [])
+        if type(inputs) is not list:
+            raise ValueError("invalid external input history")
+        if edition == 2 and data["continuation_basis_sha256"] != expected._continuation_basis:
+            raise ValueError("continuation content basis differs")
         if (encoded(expected._content_pack) != encoded(pack)
                 or encoded(expected._kernel.data["registry"]) != encoded(data["kernel"]["registry"])
                 or encoded(expected._kernel.data["catalog"]) != encoded(data["kernel"]["catalog"])):
@@ -339,11 +415,25 @@ def restore(world_type, data, registry):
         # Reproduce the precise committed prefix. At a failed same-day event,
         # successful earlier deliveries remain committed and the failed one remains due.
         done = set(data["processed"])
-        for _ in range(len(done)):
+        index = 0
+        for count in range(len(done) + 1):
+            while index < len(inputs) and inputs[index]["after"] == count:
+                entry = inputs[index]
+                day = entry["day"]
+                event = expected._next_event()
+                if type(day) is not int or not expected.day <= day <= data["day"] or (event and event.due < day):
+                    raise ValueError("external intent crossed an unprocessed event")
+                expected.day = day
+                expected.submit_intent(entry["actor"], entry["action"], entry["payload"], key=entry["key"])
+                index += 1
+            if count == len(done):
+                break
             event = expected._next_event()
             if event is None or event.due > data["day"] or event.id not in done:
                 raise ValueError("noncausal event history")
             expected._run_event(event)
+        if index != len(inputs):
+            raise ValueError("external intent has no committed world prefix")
         next_event = expected._next_event()
         if next_event is not None and next_event.due < data["day"]:
             raise ValueError("overdue event missing from checkpoint")

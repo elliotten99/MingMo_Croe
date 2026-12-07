@@ -1,0 +1,631 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+
+namespace MingMo.Core
+{
+    public sealed partial class World
+    {
+        public const int FormatVersion=1;
+        public const string EngineVersion="mingmo.core/1";
+        private readonly Opening opening;
+        private readonly WorldOptions options;
+        private readonly SortedDictionary<string,DomainRule> rules=new SortedDictionary<string,DomainRule>(StringComparer.Ordinal);
+        private readonly HashSet<string> blocked;
+        private readonly string configHash;
+        private readonly Dictionary<string,string[]> corridorEdges=new Dictionary<string,string[]>(StringComparer.Ordinal);
+        private readonly Dictionary<(string,string),int> administrativeTravel=new Dictionary<(string,string),int>();
+        private WorldState state;
+
+        public World(Opening opening, WorldOptions options, IEnumerable<DomainRule> rules)
+        {
+            if(opening==null || options==null || rules==null) throw new ArgumentNullException();
+            if(options.Details) throw new NotSupportedException("A released detail allocation profile is required.");
+            this.opening=WorldSave.Copy(opening); this.options=WorldSave.Copy(options);
+            if(opening.StartYear!=options.StartYear || opening.Seed!=options.Seed || opening.Profile!=options.Profile
+               || opening.StartMonth<1 || opening.StartMonth>12 || opening.Regions.Count==0)
+                throw new ArgumentException("Opening and selected configuration disagree");
+            foreach(var rule in rules)
+            {
+                if(rule==null || string.IsNullOrEmpty(rule.Id) || string.IsNullOrEmpty(rule.Version) || rule.Plan==null || rule.Initial==null)
+                    throw new ArgumentException("Each domain must name its version and callbacks");
+                this.rules.Add(rule.Id,new DomainRule(rule.Id,rule.Version,rule.Initial,rule.Plan){ImplementationId=rule.ImplementationId});
+            }
+            if(!new HashSet<string>(this.rules.Keys).SetEquals(new[]{"environment","economy","polities","history","public"}))
+                throw new ArgumentException("The five registered aggregate authorities are required.");
+            blocked=new HashSet<string>(options.BlockedRoutes,StringComparer.Ordinal);
+            if(!blocked.IsSubsetOf(opening.Routes.Keys)) throw new ArgumentException("Unknown blocked directional route");
+            this.options.BlockedRoutes=blocked.OrderBy(x=>x,StringComparer.Ordinal).ToList();
+            var versions=new SortedDictionary<string,string>(StringComparer.Ordinal);
+            foreach(var pair in this.rules)
+            {
+                var rule=pair.Value;
+                string release=rule.ImplementationId;
+                if(string.IsNullOrEmpty(release))
+                {
+                    if(rule.Initial.Target!=null || rule.Plan.Target!=null)
+                        throw new ArgumentException("Captured rule configurations require a stable explicit ImplementationId");
+                    release=MethodIdentity(rule.Initial)+"/"+MethodIdentity(rule.Plan);
+                }
+                versions.Add(pair.Key,WorldSave.Digest(rule.Version,release));
+            }
+            foreach(var group in this.opening.Routes.GroupBy(e=>string.IsNullOrEmpty(e.Value.Corridor)?e.Key:e.Value.Corridor))
+            {
+                var keys=group.Select(e=>e.Key).ToArray();
+                foreach(var key in keys)corridorEdges.Add(key,keys);
+            }
+            configHash=WorldSave.Digest(EngineVersion,
+                                        this.opening,this.options,versions);
+            state=new WorldState();
+            foreach(var pair in opening.Regions)
+            {
+                var r=pair.Value;
+                if(!opening.Polities.ContainsKey(r.Polity) || r.People<0 || r.Grain<0 || r.Silver<0 || r.NeedPerMonth<0)
+                    throw new ArgumentException("Invalid regional holder or opening balance");
+                state.Accounts.Add(pair.Key,new Account{Id=pair.Key,Location=pair.Key,Polity=r.Polity,People=r.People,
+                    Grain=r.Grain,Silver=r.Silver,Need=r.NeedPerMonth,AbleWorkers=r.People});
+                state.Jurisdictions.Add(pair.Key,new Jurisdiction{Region=pair.Key,LegalPolity=r.LegalPolity,
+                    Controller=r.Controller,Collector=r.Controller,Basis="opening"});
+            }
+            foreach(var p in opening.Polities)
+            {
+                if(!opening.Regions.ContainsKey(p.Value.Seat) || p.Value.TreasurySilver<0)
+                    throw new ArgumentException("Invalid treasury custody");
+                string id="treasury:"+p.Key;
+                state.Accounts.Add(id,new Account{Id=id,Location=p.Value.Seat,Polity=p.Key,Silver=p.Value.TreasurySilver});
+            }
+            foreach(var edge in opening.Routes)
+                if(edge.Value.Capacity<0 || edge.Value.TravelDays<1 || !opening.Regions.ContainsKey(edge.Value.Origin)
+                   || !opening.Regions.ContainsKey(edge.Value.Destination) || edge.Value.Origin==edge.Value.Destination)
+                    throw new ArgumentException("Invalid physical route");
+            foreach(var pair in this.rules)
+                state.Domains.Add(pair.Key,WorldSave.Copy(pair.Value.Initial(WorldSave.Copy(this.opening))
+                    ?? throw new InvalidOperationException("Domain failed to open")));
+        }
+
+        private static string MethodIdentity(Delegate handler)
+        {
+            var method=handler.Method;
+            return method.Module.ModuleVersionId.ToString("D")+"/"+method.DeclaringType.FullName+"/"+method.Name;
+        }
+
+        public WorldState State {get{return WorldSave.Copy(state);}}
+        public int Day {get{return state.Day;}}
+        public string SnapshotDigest {get{return StateHash();}}
+        public string StateHash(){return WorldSave.Digest(configHash,state);}
+        public string Save(){return WorldSave.Encode(options,configHash,state,StateHash());}
+
+        public static World Load(string saved,Opening opening,WorldOptions options,IEnumerable<DomainRule> rules)
+        {
+            var header=WorldSave.Decode(saved);
+            var world=new World(opening,options,rules);
+            if(header.Configuration!=world.configHash || WorldSave.Digest(header.Options)!=WorldSave.Digest(world.options))
+                throw new InvalidDataException("Opening, options or domain versions differ");
+            foreach(var change in header.Inputs)
+            {
+                if(change.Day<world.Day || change.Day>header.Day) throw new InvalidDataException("Noncausal intervention");
+                world.AdvanceTo(change.Day); world.WithholdStatistic(change.PoolId,change.Key);
+            }
+            world.AdvanceTo(header.Day);
+            if(world.StateHash()!=header.Result) throw new InvalidDataException("Replay disagrees with saved state");
+            return world;
+        }
+
+        public void WithholdStatistic(string poolId,string key)
+        {
+            if(string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A stable intervention key is required");
+            var previous=state.Interventions.Find(x=>x.Key==key);
+            if(previous!=null)
+            {
+                if(previous.PoolId!=poolId) throw new InvalidOperationException("Conflicting intervention key");
+                return;
+            }
+            if(!state.SignalPools.TryGetValue(poolId,out var sample)||sample.Status!="pending")
+                throw new InvalidOperationException("Only an actually pending aggregate measurement can be withheld");
+            var updated=WorldSave.Copy(sample);updated.Status="withheld";
+            state.SignalPools[poolId]=updated;
+            state.Interventions.Add(new Intervention{Day=state.Day,Key=key,PoolId=poolId});
+        }
+
+        public List<Observation> View(string address)
+        {
+            AddressLocation(address);
+            return state.Known.Values.Where(v=>v.Recipient==address).Select(v=>WorldSave.Copy(v)).ToList();
+        }
+
+        public Record Conservation()
+        {
+            var result=new Record();
+            foreach(var account in state.Accounts.Values)
+            {
+                Add(result,"grain",account.Grain);Add(result,"silver",account.Silver);Add(result,"people",account.People);
+                Add(result,"produced",account.Produced);Add(result,"consumed",account.Consumed);
+                Add(result,"births",account.Births);Add(result,"deaths",account.Deaths);
+            }
+            foreach(var pool in state.FlowPools.Values.Where(x=>x.Status=="in_transit"))
+            {Add(result,"grain",pool.Grain);Add(result,"silver",pool.Silver);Add(result,"people",pool.People);}
+            return result;
+        }
+
+        private static void Add(Record record,string key,long amount)
+        {record.Numbers[key]=checked(record.N(key)+amount);}
+
+        private string AddressLocation(string address)
+        {
+            var split=address==null?-1:address.IndexOf(':');
+            if(split<1) throw new ArgumentException("Aggregate observers require a participant class");
+            var kind=address.Substring(0,split);var id=address.Substring(split+1);
+            if(kind=="region" && opening.Regions.ContainsKey(id)) return id;
+            if((kind=="polity" || kind=="treasury") && opening.Polities.TryGetValue(id,out var p)) return p.Seat;
+            throw new ArgumentException("Unknown observer "+address);
+        }
+
+        public void AdvanceTo(int day)
+        {
+            if(day<state.Day) throw new ArgumentOutOfRangeException(nameof(day));
+            while((long)(state.Month+1)*30<=day) CommitMonth(state.Month+1);
+            state.Day=day;
+        }
+
+        private static SortedDictionary<string,T> Table<T>(SortedDictionary<string,T> previous)
+        {return new SortedDictionary<string,T>(previous,StringComparer.Ordinal);}
+
+        private WorldState Draft()
+        {
+            // Past pools and batches are immutable records. Replace only those
+            // maturing now. A failing rule cannot reach any committed container.
+            return new WorldState{Day=state.Day,Month=state.Month,Accounts=WorldSave.Copy(state.Accounts),
+                Interventions=new List<Intervention>(state.Interventions),FlowPools=Table(state.FlowPools),
+                SignalPools=Table(state.SignalPools),Known=Table(state.Known),Domains=Table(state.Domains),
+                Jurisdictions=WorldSave.Copy(state.Jurisdictions),Batches=new SortedDictionary<int,Batch>(state.Batches),
+                CapacityBonus=Table(state.CapacityBonus),AdminBonus=Table(state.AdminBonus),
+                Policies=new List<Policy>(state.Policies),Modifiers=new List<Modifier>(state.Modifiers)};
+        }
+
+        private MonthInput Input(string domain,int month,SortedDictionary<string,Account> accounts,
+            SortedDictionary<string,Jurisdiction> jurisdictions,List<FlowPool> active,SortedDictionary<string,long> room,
+            List<Policy> policies)
+        {
+            var offset=opening.StartMonth-1+month-1;
+            var input=new MonthInput{Month=month,Day=checked(month*30),Year=checked(opening.StartYear+offset/12),
+                MonthOfYear=1+offset%12,Seed=options.Seed,Opening=WorldSave.Copy(opening),Options=WorldSave.Copy(options),
+                State=WorldSave.Copy(state.Domains[domain])};
+            if(domain!="polities")input.Jurisdictions=WorldSave.Copy(jurisdictions);
+            if(domain!="polities") input.Accounts=WorldSave.Copy(accounts);
+            if(domain=="history") input.Environment=WorldSave.Copy(state.Domains["environment"]);
+            if(domain=="economy"||domain=="polities"||domain=="public") input.Known=WorldSave.Copy(state.Known);
+            if(domain=="economy"||domain=="public") {input.RouteRoom=Table(room);input.Pools=WorldSave.Copy(active);input.Policies=WorldSave.Copy(policies);}
+            if(domain=="environment") input.Modifiers=WorldSave.Copy(state.Modifiers.Where(v=>v.StartMonth<=month && month<=v.EndMonth).ToList());
+            return input;
+        }
+
+        private DomainPlan Plan(string name,MonthInput input)
+        {
+            var result=rules[name].Plan(input);
+            if(result==null || result.State==null) throw new InvalidOperationException(name+" returned no authorized result");
+            // A plan is an unordered set of simultaneous business proposals. Its
+            // writer's traversal order is neither a deadline nor an entitlement.
+            result.Flows=Ordered(result.Flows,p=>Key(p.Kind,p.Origin,p.Destination,p.Purpose,p.Basis,string.Join("|",p.Route)));
+            result.Signals=Ordered(result.Signals,s=>Key(s.Sender,s.Recipient,s.Topic,s.Values.S("observation_key")));
+            result.Policies=Ordered(result.Policies,p=>Key(p.Kind,p.Polity,p.Region,p.Purpose,p.Basis));
+            result.Facts=Ordered(result.Facts,f=>Key(f.Topic,f.Subject,f.Basis));
+            result.Modifiers=Ordered(result.Modifiers,m=>m.Key);
+            return result;
+        }
+
+        private static List<T> Ordered<T>(List<T> items,Func<T,string> key)
+        {
+            var sorted=new List<T>(items.Count);
+            foreach(var group in items.GroupBy(key,StringComparer.Ordinal).OrderBy(g=>g.Key,StringComparer.Ordinal))
+            {
+                if(group.Count()==1)sorted.Add(group.First());
+                else sorted.AddRange(group.OrderBy(item=>WorldSave.Digest(item),StringComparer.Ordinal));
+            }
+            return sorted;
+        }
+
+        private static void Post(Account a,RegionSettlement r)
+        {
+            if(r.Produced<0||r.Consumed<0||r.Births<0||r.Deaths<0||r.Need<0||r.AbleWorkers<0
+               ||r.MigrationPressure<0||r.WaterPercent<0||r.Consumed>r.Need
+               ||r.Consumed>checked(a.Grain+r.Produced)||r.Deaths>checked(a.People+r.Births))
+                throw new InvalidOperationException("Regional production, consumption or census exceeds its allowance");
+            checked{a.Grain+=r.Produced-r.Consumed;a.People+=r.Births-r.Deaths;a.Produced+=r.Produced;
+                a.Consumed+=r.Consumed;a.Births+=r.Births;a.Deaths+=r.Deaths;}
+            if(r.QualifiedWorkers<0 || r.QualifiedServiceWorkers<0 || r.QualifiedServiceWorkers>r.QualifiedWorkers)
+                throw new InvalidOperationException("Invalid certified workforce allocation");
+            a.QualifiedWorkers=r.QualifiedWorkers;a.QualifiedServiceWorkers=r.QualifiedServiceWorkers;
+            a.Need=r.Need;a.LastYield=r.Produced;a.AbleWorkers=r.AbleWorkers;a.MigrationPressure=r.MigrationPressure;
+            a.Shortfall=r.Need-r.Consumed;a.WaterPercent=r.WaterPercent;
+        }
+        private static string Key(params string[] parts)
+        {return string.Join("/",parts.Select(p=>Uri.EscapeDataString(p??"")));}
+
+        private static string Number(long n){return n.ToString(CultureInfo.InvariantCulture);}
+
+        private void CommitMonth(int month)
+        {
+            var draft=Draft();
+            foreach(var rid in opening.Regions.Keys)
+            {
+                var a=draft.Accounts[rid];
+                if(state.Domains["public"].Rows.TryGetValue(rid,out var local))
+                {a.PublicLaborDue=local.N("public_labor");a.PublicWorks=local.N("works");a.PublicBacklog=local.N("backlog");}
+                a.CivilCapacityBonus=state.AdminBonus.TryGetValue(rid,out var bonus)?bonus:0;
+            }
+            var openingBalances=WorldSave.Copy(draft.Accounts);
+            var active=state.FlowPools.Values.Where(p=>p.Status=="in_transit").ToList();
+            var room=RouteRoom(active);
+            var lastPolicies=state.Policies.Where(p=>p.StartMonth<=month && p.EndMonth>=month).ToList();
+            var plans=new SortedDictionary<string,DomainPlan>(StringComparer.Ordinal);
+            foreach(var name in new[]{"environment","history","polities"})
+                plans[name]=Plan(name,Input(name,month,openingBalances,state.Jurisdictions,active,room,lastPolicies));
+            var natural=plans["environment"];var civil=plans["polities"];
+            if(!natural.Regions.Keys.SequenceEqual(opening.Regions.Keys) || !civil.Jurisdictions.Keys.SequenceEqual(opening.Regions.Keys))
+                throw new InvalidOperationException("Nationwide cutoff is missing a region or civil jurisdiction");
+            foreach(var pair in natural.Regions) Post(draft.Accounts[pair.Key],pair.Value);
+            foreach(var j in civil.Jurisdictions.Values)
+                if(!opening.Polities.ContainsKey(j.Collector)||!opening.Polities.ContainsKey(j.Controller)
+                   ||!opening.Polities.ContainsKey(j.LegalPolity))throw new InvalidOperationException("Unknown civil authority");
+            draft.Jurisdictions=WorldSave.Copy(civil.Jurisdictions);
+            draft.Policies=state.Policies.Where(p=>p.EndMonth>=month).ToList();
+            foreach(var p in civil.Policies)
+            {
+                if(!(p.Kind=="tax"||p.Kind=="relief")||!opening.Regions.ContainsKey(p.Region)||p.Limit<0 ||
+                    p.StartMonth<month||p.EndMonth<p.StartMonth||!opening.Polities.ContainsKey(p.Polity))
+                    throw new InvalidOperationException("Invalid fiscal authority or period");
+                draft.Policies.Add(WorldSave.Copy(p));
+            }
+            var current=draft.Policies.Where(p=>p.StartMonth<=month && p.EndMonth>=month).ToList();
+            foreach(var name in new[]{"public","economy"})
+                plans[name]=Plan(name,Input(name,month,draft.Accounts,draft.Jurisdictions,active,room,current));
+            foreach(var p in plans["history"].Modifiers)
+            {
+                if(p.StartMonth<=month||p.EndMonth<p.StartMonth||draft.Modifiers.Any(x=>x.Key==p.Key))
+                    throw new InvalidOperationException("Historic condition cannot change its own cutoff or apply twice");
+                draft.Modifiers.Add(WorldSave.Copy(p));
+            }
+            var previous=state.Month>0?state.Batches[state.Month].Id:"opening";
+            var inputs=WorldSave.Digest(configHash,previous,openingBalances,state.Known,state.Domains,state.Modifiers,active,room);
+            var offset=opening.StartMonth-1+month-1;
+            var batch=new Batch{Id="batch/"+Number(month)+"/"+WorldSave.Digest(inputs,plans).Substring(0,24),
+                PreviousBatch=previous,Month=month,Year=opening.StartYear+offset/12,MonthOfYear=1+offset%12,
+                CutoffExclusive=month*30,InputHash=inputs,OpeningBalances=openingBalances,
+                Regions=WorldSave.Copy(natural.Regions),Policies=WorldSave.Copy(current)};
+            foreach(var pair in plans)
+            {
+                draft.Domains[pair.Key]=WorldSave.Copy(pair.Value.State);
+                batch.Facts[pair.Key]=WorldSave.Copy(pair.Value.Facts);
+            }
+            foreach(var e in plans["public"].CapacityBonus)
+                if(!opening.Routes.ContainsKey(e.Key)||e.Value<0) throw new InvalidOperationException("Invalid public route capacity");
+            foreach(var e in plans["public"].AdminBonus)
+                if(!opening.Regions.ContainsKey(e.Key)||e.Value<0) throw new InvalidOperationException("Invalid public administrative capacity");
+            draft.AdminBonus=Table(plans["public"].AdminBonus);
+            draft.CapacityBonus=Table(plans["public"].CapacityBonus);
+            Clear(draft,batch,plans,room);
+            Settle(draft,batch,active);
+            MatureKnowledge(draft,batch);
+            foreach(var name in new[]{"public","history","economy","polities","environment"})
+                foreach(var signal in plans[name].Signals) AddSignal(draft,batch,signal,false);
+            draft.Batches.Add(month,batch);draft.Day=batch.CutoffExclusive;draft.Month=month;
+            state=draft;
+        }
+
+        private SortedDictionary<string,long> RouteRoom(List<FlowPool> active)
+        {
+            var room=new SortedDictionary<string,long>(StringComparer.Ordinal);
+            foreach(var e in opening.Routes)
+            {
+                long extra=state.CapacityBonus.TryGetValue(e.Key,out var n)?n:0;
+                room[e.Key]=blocked.Contains(e.Key)?0:checked(e.Value.Capacity+extra);
+            }
+            // A named corridor is one physical transport resource. A return
+            // settlement reserves one courier place on each leg while grain is out.
+            foreach(var p in active)
+            {
+                foreach(var e in p.Route)DebitCorridor(room,e,p.Load);
+                if(p.Kind=="trade")foreach(var e in p.ReturnRoute)DebitCorridor(room,e,1);
+            }
+            return room;
+        }
+
+        private void DebitCorridor(SortedDictionary<string,long> room,string edge,long amount)
+        {
+            foreach(var id in corridorEdges[edge])room[id]=Math.Max(0,room[id]-amount);
+        }
+
+        private sealed class Claim
+        {
+            public FlowProposal Order;
+            public string Identity,Limit="";
+            public List<string> Back=new List<string>();
+            public long Target,Done,Grain,Silver,People;
+            public int Days;
+        }
+
+        private static long Gcd(long a,long b)
+        {while(b!=0){long t=a%b;a=b;b=t;}return a;}
+
+        private Claim Authorize(WorldState draft,FlowProposal p,string domain,SortedDictionary<string,long> room,
+                                Dictionary<string,long> limits)
+        {
+            if(!draft.Accounts.TryGetValue(p.Origin,out var a)||!draft.Accounts.TryGetValue(p.Destination,out var b)
+               ||p.Origin==p.Destination||p.Grain<0||p.Silver<0||p.People<0||p.Priority<0)
+                throw new InvalidOperationException("Invalid physical volume or holder");
+            bool trade=p.Kind=="trade"; bool mig=p.Kind=="migration"; bool tax=p.Kind=="tax";
+            if(!(trade||mig||tax||p.Kind=="relief"||p.Kind=="investment"))
+                throw new InvalidOperationException("Unknown aggregate flow");
+            if((p.Kind=="investment")!=(domain=="public") || (trade&&(p.Grain==0||p.Silver==0||p.People!=0))
+               ||(mig&&(p.People==0||p.Grain!=0||p.Silver!=0))
+               ||(!trade&&!mig&&(p.Grain!=0||p.People!=0||p.Silver==0)))
+                throw new InvalidOperationException("The proposed assets do not match this authority");
+            var claim=new Claim{Order=p,Identity=Key(p.Kind,p.Origin,p.Destination,p.Purpose,p.Basis,
+                                                     string.Join("|",p.Route))};
+            if(!trade&&!mig)
+            {
+                var region=tax?p.Origin:p.Destination;
+                var treasury=tax?p.Destination:p.Origin;
+                if(!treasury.StartsWith("treasury:",StringComparison.Ordinal)||!draft.Jurisdictions.TryGetValue(region,out var j))
+                    return null;
+                var pid=treasury.Substring(9);
+                if(tax&&j.Collector!=pid || p.Kind=="relief"&&!options.Relief
+                    || p.Kind=="investment"&&pid!=j.Collector&&pid!=j.Controller)return null;
+                if(p.Kind!="investment")
+                {
+                    claim.Limit=Key(p.Kind,region,pid);
+                    if(!limits.ContainsKey(claim.Limit))return null;
+                }
+            }
+            else if(!opening.Regions.ContainsKey(p.Origin)||!opening.Regions.ContainsKey(p.Destination))return null;
+            var visited=new HashSet<string>(StringComparer.Ordinal){a.Location};
+            string site=a.Location;
+            foreach(var id in p.Route)
+            {
+                if(!opening.Routes.TryGetValue(id,out var edge)||edge.Origin!=site||blocked.Contains(id)||!visited.Add(edge.Destination))
+                    return null;
+                site=edge.Destination;claim.Days=checked(claim.Days+edge.TravelDays);
+                if(trade)
+                {
+                    var back=opening.Routes.Where(x=>x.Value.Origin==edge.Destination && x.Value.Destination==edge.Origin && room[x.Key]>0)
+                           .OrderBy(x=>x.Value.TravelDays).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault();
+                    if(back.Key==null)return null;
+                    claim.Back.Insert(0,back.Key);
+                }
+            }
+            if(site!=b.Location)return null;
+            claim.Target=Gcd(Gcd(p.Grain,p.Silver),p.People);
+            if(claim.Target==0)return null;
+            claim.Grain=p.Grain/claim.Target;claim.Silver=p.Silver/claim.Target;claim.People=p.People/claim.Target;
+            return claim;
+        }
+
+        private bool TakeLot(Claim c,SortedDictionary<string,Account> free,SortedDictionary<string,long> room,Dictionary<string,long> limits)
+        {
+            var p=c.Order; var src=free[p.Origin];var payer=free[p.Kind=="trade"?p.Destination:p.Origin];
+            if(src.Grain<c.Grain||src.People<c.People||payer.Silver<c.Silver ||
+               c.Limit!="" && limits[c.Limit]<c.Silver)return false;
+            long bulk=checked(c.Grain+c.People);long load=bulk!=0?bulk:(c.Done==0?1:0);
+            var costs=new Dictionary<string,long>(StringComparer.Ordinal);
+            foreach(var e in p.Route)costs[e]=load;
+            if(c.Done==0)foreach(var e in c.Back)costs[e]=(costs.TryGetValue(e,out var n)?n:0)+1;
+            var physical=new Dictionary<string,long>(StringComparer.Ordinal);
+            foreach(var charge in costs)
+            {
+                string corridor=corridorEdges[charge.Key][0];
+                physical[corridor]=checked((physical.TryGetValue(corridor,out var n)?n:0)+charge.Value);
+            }
+            foreach(var e in costs.Keys)if(room[e]<physical[corridorEdges[e][0]])return false;
+            foreach(var charge in physical)DebitCorridor(room,charge.Key,charge.Value);
+            src.Grain-=c.Grain;src.People-=c.People;payer.Silver-=c.Silver;
+            if(c.Limit!="")limits[c.Limit]-=c.Silver;
+            c.Done++;
+            return true;
+        }
+
+        private void Clear(WorldState draft,Batch batch,SortedDictionary<string,DomainPlan> plans,SortedDictionary<string,long> room)
+        {
+            var free=WorldSave.Copy(draft.Accounts);
+            foreach(var kv in free)
+            {
+                var start=batch.OpeningBalances[kv.Key];
+                kv.Value.People=Math.Min(start.People,kv.Value.People);kv.Value.Silver=Math.Min(start.Silver,kv.Value.Silver);
+                kv.Value.Grain=Math.Min(start.Grain,kv.Value.Grain);
+            }
+            foreach(var pid in opening.Polities)
+            {
+                var treasury=free["treasury:"+pid.Key];
+                treasury.Silver=Math.Max(0,treasury.Silver-pid.Value.N("reserve"));
+            }
+            var limits=new Dictionary<string,long>(StringComparer.Ordinal);
+            foreach(var p in batch.Policies)
+            {
+                var key=Key(p.Kind,p.Region,p.Polity);
+                limits[key]=Math.Max(limits.TryGetValue(key,out var n)?n:0,p.Limit);
+            }
+            var claims=new List<Claim>();
+            foreach(var name in new[]{"public","economy"})
+                foreach(var proposal in plans[name].Flows)
+                {
+                    var c=Authorize(draft,proposal,name,room,limits);
+                    if(c!=null)claims.Add(c);
+                }
+            claims.Sort((a,b)=>StringComparer.Ordinal.Compare(a.Identity,b.Identity));
+            foreach(var group in claims.GroupBy(c=>c.Order.Priority).OrderBy(g=>g.Key))
+            {
+                // Weighted fair filling. Integral physical lots retain their exact
+                // payment ratio. Stable identity breaks ties; iteration order has no vote.
+                var available=group.ToList();
+                while(available.Count>0)
+                {
+                    var first=available[0];
+                    foreach(var c in available)
+                        if((BigInteger)(c.Done+1)*first.Target<(BigInteger)(first.Done+1)*c.Target)first=c;
+                    if(!TakeLot(first,free,room,limits)||first.Done==first.Target)available.Remove(first);
+                }
+            }
+            foreach(var c in claims.Where(x=>x.Done>0))
+            {
+                var p=c.Order;var a=draft.Accounts[p.Origin];var pay=draft.Accounts[p.Kind=="trade"?p.Destination:p.Origin];
+                long grain=checked(c.Grain*c.Done),silver=checked(c.Silver*c.Done),people=checked(c.People*c.Done);
+                a.Grain-=grain;pay.Silver-=silver;a.People-=people;
+                if(p.Kind=="migration")a.MigrationOut=checked(a.MigrationOut+people);
+                AddPool(draft,batch,p.Kind,p.Origin,p.Destination,p.Route,c.Back,grain,silver,people,c.Days,p.Purpose,p.Basis,0);
+            }
+            foreach(var key in batch.PostedFlows)
+                if(draft.FlowPools[key].Kind=="tax") FlowSignal(draft,batch,draft.FlowPools[key],"tax_remitted");
+        }
+
+        private static void AddPool(WorldState draft,Batch batch,string kind,string origin,string destination,
+            List<string> route,List<string> back,long grain,long silver,long people,int days,string purpose,
+            string basis,long underlyingGrain)
+        {
+            string id=Key("flow",Number(batch.Month),kind,origin,destination,purpose,string.Join("|",route),basis);
+            if(draft.FlowPools.TryGetValue(id,out var existing))
+            {
+                // Several independent grants may require the same clearing cell.
+                // Only the new (unpublished) cell of this batch may accumulate.
+                if(existing.BatchId!=batch.Id || existing.Kind!=kind || !existing.ReturnRoute.SequenceEqual(back))
+                    throw new InvalidOperationException("Conflicting aggregate identity");
+                existing.Grain=checked(existing.Grain+grain);existing.People=checked(existing.People+people);
+                existing.Silver=checked(existing.Silver+silver);existing.UnderlyingGrain=checked(existing.UnderlyingGrain+underlyingGrain);
+                existing.Load=Math.Max(1,checked(existing.Grain+existing.People));
+                return;
+            }
+            var pool=new FlowPool{Id=id,BatchId=batch.Id,Kind=kind,Origin=origin,Destination=destination,
+                Route=new List<string>(route),ReturnRoute=new List<string>(back),Purpose=purpose,Basis=basis,
+                Grain=grain,Silver=silver,People=people,UnderlyingGrain=underlyingGrain,Load=Math.Max(1,checked(grain+people)),
+                StartMonth=batch.Month,DueMonth=checked(batch.Month+Math.Max(1,(days+29)/30))};
+            draft.FlowPools.Add(id,pool);batch.PostedFlows.Add(id);
+        }
+
+        private void Settle(WorldState draft,Batch batch,List<FlowPool> active)
+        {
+            foreach(var old in active.Where(p=>p.DueMonth==batch.Month))
+            {
+                var pool=WorldSave.Copy(old);
+                pool.Status="settled";pool.SettledMonth=batch.Month;
+                draft.FlowPools[pool.Id]=pool;batch.SettledFlows.Add(pool.Id);
+                var recipient=draft.Accounts[pool.Destination];
+                checked{recipient.Grain+=pool.Grain;recipient.People+=pool.People;}
+                if(pool.Kind=="trade")
+                {
+                    int days=pool.ReturnRoute.Sum(id=>opening.Routes[id].TravelDays);
+                    AddPool(draft,batch,"payment",pool.Destination,pool.Origin,pool.ReturnRoute,new List<string>(),
+                        0,pool.Silver,0,days,pool.Purpose,pool.Id,pool.Grain);
+                    FlowSignal(draft,batch,pool,"trade_received");
+                    continue;
+                }
+                recipient.Silver=checked(recipient.Silver+pool.Silver);
+                switch(pool.Kind)
+                {
+                    case "migration":
+                        recipient.MigrationIn=checked(recipient.MigrationIn+pool.People);
+                        FlowSignal(draft,batch,pool,"migration_arrived");break;
+                    case "payment": FlowSignal(draft,batch,pool,"trade_paid");break;
+                    case "investment": FlowSignal(draft,batch,pool,"investment_settled");break;
+                    case "tax": FlowSignal(draft,batch,pool,"tax_arrived");break;
+                    case "relief": FlowSignal(draft,batch,pool,"relief_arrived");break;
+                    default: throw new InvalidOperationException("Unknown maturing pool");
+                }
+            }
+        }
+
+        private void FlowSignal(WorldState draft,Batch batch,FlowPool pool,string topic)
+        {
+            var values=new Record();values.Numbers["as_of"]=batch.Month;values.Refs.Add(pool.Id);
+            values.Numbers["amount"]=pool.Silver;values.Numbers["silver"]=pool.Silver;
+            values.Numbers["grain"]=pool.Kind=="payment"?pool.UnderlyingGrain:pool.Grain;values.Numbers["people"]=pool.People;
+            values.Text["origin"]=pool.Kind=="payment"?pool.Destination:pool.Origin;
+            values.Text["destination"]=pool.Kind=="payment"?pool.Origin:pool.Destination;
+            values.Text["purpose"]=pool.Purpose;
+            void Report(string source,string destination)
+            {AddSignal(draft,batch,new Signal{Sender=source,Recipient=destination,Topic=topic,Values=values},true);}
+            if(pool.Kind=="investment"||pool.Kind=="relief"||pool.Kind=="tax")
+            {
+                bool tax=pool.Kind=="tax";string region=tax?pool.Origin:pool.Destination;
+                string treasury=tax?pool.Destination:pool.Origin;string pid=treasury.Substring(9);
+                values.Text["region"]=region;values.Text["polity"]=pid;
+                if(topic=="tax_remitted"){Report("region:"+region,"region:"+region);return;}
+                if(!tax)Report(treasury,"region:"+region);
+                Report("region:"+region,"polity:"+pid);
+            }
+            else
+            {
+                if(pool.Kind=="payment")values.Refs.Add(pool.Basis);
+                Report("region:"+pool.Origin,"region:"+pool.Destination);
+            }
+        }
+
+        private int TravelDays(string start,string end)
+        {
+            if(start==end)return 0;
+            var pair=(start,end);
+            if(administrativeTravel.TryGetValue(pair,out var cached))return cached;
+            var costs=new Dictionary<string,int>(StringComparer.Ordinal){{start,0}};
+            var visited=new HashSet<string>(StringComparer.Ordinal);
+            while(true)
+            {
+                var nearest=costs.Where(p=>!visited.Contains(p.Key)).OrderBy(p=>p.Value)
+                    .ThenBy(p=>p.Key,StringComparer.Ordinal).FirstOrDefault();
+                if(nearest.Key==null)return administrativeTravel[pair]=-1;
+                if(nearest.Key==end)return administrativeTravel[pair]=nearest.Value;
+                visited.Add(nearest.Key);
+                foreach(var edge in opening.Routes)
+                {
+                    var lane=edge.Value;
+                    if(lane.Origin!=nearest.Key||blocked.Contains(edge.Key)||lane.Capacity==0)continue;
+                    int next=checked(nearest.Value+lane.TravelDays);
+                    if(!costs.TryGetValue(lane.Destination,out var old)||next<old)costs[lane.Destination]=next;
+                }
+            }
+        }
+
+        private void AddSignal(WorldState draft,Batch batch,Signal signal,bool clearing)
+        {
+            string from=AddressLocation(signal.Sender),to=AddressLocation(signal.Recipient);
+            if(signal.Lag<1||string.IsNullOrWhiteSpace(signal.Topic))throw new InvalidOperationException("Invalid publication");
+            if(!clearing && (signal.Topic=="relief_arrived" || signal.Topic=="tax_arrived" ||
+                signal.Topic=="tax_remitted" || signal.Topic=="investment_settled" || signal.Topic=="trade_received" ||
+                signal.Topic=="trade_paid" || signal.Topic=="migration_arrived"))
+                throw new InvalidOperationException("Only a physical clearing result may publish "+signal.Topic);
+            string group=signal.Values.S("observation_key");
+            if(signal.Topic=="investment_settled")group=signal.Values.S("purpose");
+            string key=Key("stat",Number(batch.Month),signal.Sender,signal.Recipient,signal.Topic,group);
+            if(draft.SignalPools.TryGetValue(key,out var previous))
+            {
+                if(!clearing || previous.BatchId!=batch.Id)throw new InvalidOperationException("Duplicate aggregate statistic "+key);
+                foreach(var name in new[]{"amount","grain","silver","people"})Add(previous.Values,name,signal.Values.N(name));
+                foreach(var id in signal.Values.Refs)
+                    if(!previous.Values.Refs.Contains(id))previous.Values.Refs.Add(id);
+                previous.Values.Refs.Sort(StringComparer.Ordinal);
+                return;
+            }
+            // A settlement statistic records the local party's own delivery. Other
+            // reports need a reachable path from the observer who originated them.
+            bool localSettlement=clearing && !(signal.Recipient.StartsWith("polity:",StringComparison.Ordinal) &&
+                (signal.Topic=="investment_settled"||signal.Topic=="relief_arrived"));
+            int days=localSettlement?0:TravelDays(from,to);
+            int lag=Math.Max(signal.Lag,(days+29)/30);
+            var observation=new Observation{Id=key,BatchId=batch.Id,Source=signal.Sender,Recipient=signal.Recipient,
+                Topic=signal.Topic,SourceMonth=batch.Month,DueMonth=checked(batch.Month+lag),
+                Status=days<0?"undeliverable":"pending",Values=WorldSave.Copy(signal.Values)};
+            draft.SignalPools.Add(key,observation);
+        }
+
+        private static void MatureKnowledge(WorldState draft,Batch batch)
+        {
+            foreach(var prior in draft.SignalPools.Values.Where(o=>o.Status=="pending"&&o.DueMonth==batch.Month).ToArray())
+            {
+                var reached=WorldSave.Copy(prior);reached.Status="received";reached.ReceivedMonth=batch.Month;
+                draft.SignalPools[reached.Id]=reached;batch.ReachedStatistics.Add(reached.Id);
+                string key=Key(reached.Recipient,reached.Topic,reached.Source,
+                    reached.Topic=="investment_settled"?reached.Values.S("purpose"):reached.Values.S("observation_key"));
+                if(!draft.Known.TryGetValue(key,out var old)||old.SourceMonth<reached.SourceMonth)draft.Known[key]=reached;
+            }
+        }
+    }
+}

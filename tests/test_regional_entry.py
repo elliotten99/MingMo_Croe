@@ -43,15 +43,19 @@ class TestRegionalEntry(unittest.TestCase):
                                                  env={**os.environ, "PYTHONIOENCODING": "cp1252"})
                 return json.loads(output.decode("utf-8"))
 
-            opening = run("--day", "0")
+            macro = run("--edition", "3", "--day", "0")
+            self.assertEqual(macro["edition"], 3)
+            self.assertIn("suzhou", macro["regions"])
+            self.assertFalse(macro["historical_pressure"])
+            opening = run("--edition", "2", "--day", "0")
             self.assertEqual(len(opening["regions"]), 7)
             self.assertIn("justice", opening["domains"])
-            xian_grain = run("--day", "0", "--sources-for", "region/xian/grain")["records"]
+            xian_grain = run("--edition", "2", "--day", "0", "--sources-for", "region/xian/grain")["records"]
             self.assertEqual(len(xian_grain), 1)
             self.assertEqual((xian_grain[0]["classification"], xian_grain[0]["geography"]),
                              ("synthetic", ["xian"]))
             self.assertEqual(xian_grain[0]["value"], opening["regions"]["xian"]["grain_on_hand"])
-            missing = run("--day", "0", "--sources-for", "historical/xian.historical_tax_rate")["records"][0]
+            missing = run("--edition", "2", "--day", "0", "--sources-for", "historical/xian.historical_tax_rate")["records"][0]
             self.assertIsNone(missing["value"])
             self.assertEqual(missing["classification"], "unverified")
             run("--day", "55", "--save", path)
