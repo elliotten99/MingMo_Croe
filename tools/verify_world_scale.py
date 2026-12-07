@@ -17,7 +17,7 @@ def main():
     p.add_argument('--working-tree',action='store_true');p.add_argument('--sdk',type=Path,required=True)
     p.add_argument('--out',type=Path,required=True);p.add_argument('--months',type=int,default=6)
     p.add_argument('--base-people-per-region',type=int,default=10000);p.add_argument('--scales',type=int,nargs='+',default=[1,10,100])
-    p.add_argument('--building-assets',action='store_true');p.add_argument('--asset-checks',action='store_true');p.add_argument('--quick',action='store_true');p.add_argument('--timeout',type=int,default=180)
+    p.add_argument('--extra-active-regions',type=int,default=0);p.add_argument('--building-assets',action='store_true');p.add_argument('--asset-checks',action='store_true');p.add_argument('--quick',action='store_true');p.add_argument('--timeout',type=int,default=180)
     a=p.parse_args();tree=a.source_tree.resolve();out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
     def git(*args):return subprocess.check_output(['git','-C',str(tree),*args])
     commit=git('rev-parse',a.revision+'^{commit}').decode().strip()
@@ -53,7 +53,7 @@ def main():
         (d/'probe.runtimeconfig.json').write_text(json.dumps({'runtimeOptions':{'tfm':'net8.0','framework':{'name':'Microsoft.NETCore.App','version':ref.parents[1].name}}}))
         for scale in ([1] if a.asset_checks else a.scales):
             result_file=out/'checks/checks.json' if a.asset_checks else out/f'scale-{scale}.json'
-            command=[str(dotnet),str(exe),'--population-multiplier',str(scale),'--asset-multiplier',str(scale),'--base-people-per-region',str(a.base_people_per_region),'--months',str(a.months),'--out',str(result_file)]
+            command=[str(dotnet),str(exe),'--population-multiplier',str(scale),'--asset-multiplier',str(scale),'--base-people-per-region',str(a.base_people_per_region),'--months',str(a.months),'--extra-active-regions',str(a.extra_active_regions),'--out',str(result_file)]
             if a.asset_checks:command=[str(dotnet),str(exe),'--out',str(out/'checks')]+(['--quick'] if a.quick else [])
             elif a.building_assets:command+=['--building-assets']
             began=time.perf_counter();status='completed'

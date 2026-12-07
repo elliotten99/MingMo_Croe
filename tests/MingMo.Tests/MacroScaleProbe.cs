@@ -63,14 +63,41 @@ namespace MingMo.Tests
                 asset_quantity=assets.Sum(a=>Convert.ToInt64(Member(a,"Sound"))+Convert.ToInt64(Member(a,"Damaged"))+Convert.ToInt64(Member(a,"Destroyed"))+Convert.ToInt64(Member(a,"Repairing"))+Convert.ToInt64(Member(a,"Rebuilding")))
             };
         }
+        static void AddSyntheticActiveRegions(Opening opening,int count)
+        {
+            if(count==0)return;
+            // This is explicit active opening data, not a contact-triggered or historical map activation.
+            var template=opening.Regions["central_plains"];
+            for(int i=1;i<=count;i++) {
+                string id="qa_active_"+i;
+                var r=JsonSerializer.Deserialize<RegionSpec>(JsonSerializer.Serialize(template,Json),Json);
+                r.Id=id;r.Label="Synthetic active expansion probe "+i;
+                foreach(string key in r.Text.Keys.ToArray())r.Text[key]=r.Text[key].Replace(template.Id,id);
+                r.MarketContacts=new List<string>{template.Id};
+                foreach(string family in new[]{"housing","granary","public_service","waterworks"}) {
+                    string prefix="asset/"+family+"/";
+                    if(r.Numbers.ContainsKey(prefix+"opening"))r.Text[prefix+"basis"]="qa/synthetic-opening/"+id+"/"+family;
+                }
+                opening.Regions.Add(id,r);
+                foreach(var h in opening.PrivateHolders.Values.Where(h=>h.Region==template.Id).ToArray()) {
+                    string holder=h.Id.Replace(template.Id,id);opening.PrivateHolders.Add(holder,new PrivateHolder{Id=holder,Region=id,Role=h.Role,OpeningSilver=h.OpeningSilver});
+                }
+                foreach(bool reverse in new[]{false,true}) {
+                    string from=reverse?template.Id:id,to=reverse?id:template.Id,key=from+">"+to;
+                    opening.Routes.Add(key,new RouteSpec{Id=key,Origin=from,Destination=to,Corridor="qa_probe_corridor_"+i,Capacity=1,TravelDays=2});
+                }
+            }
+            OpeningEvidence.Apply(opening);
+        }
         public static int Main(string[] args)
         {
-            long multiplier=1,assetMultiplier=1,basePeople=10000;int months=6;bool assetsEnabled=false;string outFile=null;
+            long multiplier=1,assetMultiplier=1,basePeople=10000;int months=6,extraRegions=0;bool assetsEnabled=false;string outFile=null;
             for(int i=0;i<args.Length;i++)switch(args[i]) {
                 case "--population-multiplier":multiplier=long.Parse(args[++i]);break;
                 case "--asset-multiplier":assetMultiplier=long.Parse(args[++i]);break;
                 case "--base-people-per-region":basePeople=long.Parse(args[++i]);break;
                 case "--months":months=int.Parse(args[++i]);break;
+                case "--extra-active-regions":extraRegions=int.Parse(args[++i]);break;
                 case "--building-assets":assetsEnabled=true;break;
                 case "--out":outFile=args[++i];break;
                 default:throw new ArgumentException("Unknown probe option "+args[i]);
@@ -80,7 +107,7 @@ namespace MingMo.Tests
             if(assetsEnabled){options.Parameters["building_assets"]=new Record();options.Parameters["building_assets"].Numbers["enabled"]=1;}
             var smoke=Geography.Create(options);var standard=Game.Open(options);var adapter=new World(smoke,options,FormalRules());
             if(standard.StateHash()!=adapter.StateHash())throw new InvalidOperationException("Public constructor did not reproduce the formal Game assembly at opening");
-            var opening=Geography.Create(options);long originalPeople=opening.Regions.Values.Sum(r=>r.People);
+            var opening=Geography.Create(options);AddSyntheticActiveRegions(opening,extraRegions);long originalPeople=opening.Regions.Values.Sum(r=>r.People);
             foreach(var r in opening.Regions.Values)r.People=checked(basePeople*multiplier);
             int declarations=0;
             if(assetsEnabled) {
@@ -112,7 +139,7 @@ namespace MingMo.Tests
                 physical_corridors=opening.Routes.Values.Select(r=>r.Corridor==""?r.Id:r.Corridor).Distinct().Count(),
                 stock_resource_kind_count=stockKinds.Count,stock_resource_kinds=stockKinds,
                 low_frequency_background_status="No separate uncontacted/background region API measured in this source; all existing 19 regions active",
-                map_expansion_status="Not measured; no formal pluggable expansion/content activation path supplied",
+                extra_active_regions=extraRegions,map_expansion_status=extraRegions>0?"Explicit synthetic active topology accepted through public Opening/World; no dormant/contact-triggered activation tested":"No map expansion in this quantity series; see separate explicit topology probe",
                 months,day=state.Day,building_axis=assetsEnabled?"explicit existing asset opening quantities scaled":"unmeasured; asset option not enabled",
                 explicit_asset_declarations=declarations,opening_sha256=Sha(openingBytes),
                 init_wall_ms=init.Elapsed.TotalMilliseconds,advance_wall_ms=advance.Elapsed.TotalMilliseconds,save_wall_ms=saveWatch.Elapsed.TotalMilliseconds,

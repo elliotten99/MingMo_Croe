@@ -1,0 +1,205 @@
+{
+  "rules_sha256": "6d4ee42586711f6756a63d22afdcf11fa37c1067a6e1c9d942d160e23ac95762",
+  "runtime_core_sha256": "d83aeca96c94ee1f7ff13bb08ea01278f5b09210bf1b9d02f73591d0ccbf1971",
+  "runtime_cli_sha256": "0e06efba525ba1acda1117e4b430162702c5ee04158f7b8f3cf906e9279d2a21",
+  "start": {
+    "year": 1640,
+    "base_seed": 0,
+    "alternate_seed": 7,
+    "regions": 19,
+    "asset_families": 4
+  },
+  "package": {
+    "name": "MingMo-regional-assets-runtime.zip",
+    "bytes": 14286236,
+    "sha256": "5f6cfa704e74bc3083abfeea0d322cd4f7c75910c4655f76d5f487db400c5ff0",
+    "checked_members_excluding_manifest": 78,
+    "actual_replay_day": 1440,
+    "byte_identical_replayed_trajectories": [
+      "historical_background",
+      "no_diplomacy",
+      "no_jianghuai_drought",
+      "no_jieyang_quake",
+      "no_provisions",
+      "ordinary",
+      "ordinary_seed7",
+      "pressure_no_recovery",
+      "pressure_supported",
+      "release_limited_buffer"
+    ]
+  },
+  "state_sha256": "24c0ac82cb4f65b23f89cb9efbc1e4ca32817e122a1c92aa2716dda5ab98dd54",
+  "save_sha256": "41fafd0345268ec12666d15c83c0bdf6c7af77bfcbd3455d5e969aab236292eb",
+  "resume_days": [
+    359,
+    1081
+  ],
+  "matched_full_report_and_save": true,
+  "trajectories": {
+    "historical_background": {
+      "file_sha256": "b61021792fd6739d1444e5f7338a59748606a85c538f5ab7f66942db47d3b050",
+      "months": 48,
+      "projects_commissioned": 5,
+      "changed_asset_stocks": 10,
+      "housing_labor_loss": 0
+    },
+    "no_diplomacy": {
+      "file_sha256": "2abe06f576c718fdd2a5b6a14cd31d2373bca5755793e0a6e3eb3c1bc9c981af",
+      "months": 48,
+      "projects_commissioned": 5,
+      "changed_asset_stocks": 10,
+      "housing_labor_loss": 0
+    },
+    "no_jianghuai_drought": {
+      "file_sha256": "2d63178c39c29361f66e24cb4a1628d05281cc7251eb48797b57cd2f619efeb1",
+      "months": 48,
+      "projects_commissioned": 6,
+      "changed_asset_stocks": 14,
+      "housing_labor_loss": 11
+    },
+    "no_jieyang_quake": {
+      "file_sha256": "126f07da318b70c204915003a03ba96eba4d4f3152fad1e7ea3ce06d417ae55d",
+      "months": 48,
+      "projects_commissioned": 5,
+      "changed_asset_stocks": 10,
+      "housing_labor_loss": 0
+    },
+    "no_provisions": {
+      "file_sha256": "71f540c1742714b76e94f568c95e65720464df791a8d047d0bf8f336eafa37b5",
+      "months": 48,
+      "projects_commissioned": 2,
+      "changed_asset_stocks": 4,
+      "housing_labor_loss": 0
+    },
+    "ordinary": {
+      "file_sha256": "f277bc547cc3942b7721c345694716ca77f26c7b106b1c9d9c4537cde76133b7",
+      "months": 48,
+      "projects_commissioned": 5,
+      "changed_asset_stocks": 10,
+      "housing_labor_loss": 0
+    },
+    "ordinary_seed7": {
+      "file_sha256": "e41284deda222b95b4c64c922b84b3fb11dd52f97bde1612401d2dee3a22bc73",
+      "months": 48,
+      "projects_commissioned": 5,
+      "changed_asset_stocks": 10,
+      "housing_labor_loss": 0
+    },
+    "pressure_no_recovery": {
+      "file_sha256": "500fe3f23ce39f422533f315b11cad9e349f2f06253bc0229eca625a10ab9db9",
+      "months": 48,
+      "projects_commissioned": 0,
+      "changed_asset_stocks": 2,
+      "housing_labor_loss": 14
+    },
+    "pressure_supported": {
+      "file_sha256": "a31e82664a313fbf21677ef6071182e2a1b0c9ca5209edd028f4e866cd4dea7d",
+      "months": 48,
+      "projects_commissioned": 6,
+      "changed_asset_stocks": 14,
+      "housing_labor_loss": 11
+    },
+    "release_limited_buffer": {
+      "file_sha256": "46ad51e3d09428923709a3bc456a08a5c17c621c2592e7b9c91ce0ad51e66412",
+      "months": 48,
+      "projects_commissioned": 6,
+      "changed_asset_stocks": 14,
+      "housing_labor_loss": 11
+    }
+  },
+  "synthetic_fixed_topology_measurements": {
+    "6/1": {
+      "initial_people": 190000,
+      "months": 6,
+      "advance_wall_ms": 4946.9672,
+      "peak_working_set_through_advance_bytes": 150831104,
+      "full_state_export_bytes": 5356246,
+      "standard_save_bytes": 385,
+      "regional_asset_rows": 76
+    },
+    "6/10": {
+      "initial_people": 1900000,
+      "months": 6,
+      "advance_wall_ms": 4622.7128,
+      "peak_working_set_through_advance_bytes": 146661376,
+      "full_state_export_bytes": 5376895,
+      "standard_save_bytes": 385,
+      "regional_asset_rows": 76
+    },
+    "6/100": {
+      "initial_people": 19000000,
+      "months": 6,
+      "advance_wall_ms": 4931.516,
+      "peak_working_set_through_advance_bytes": 152223744,
+      "full_state_export_bytes": 5393414,
+      "standard_save_bytes": 385,
+      "regional_asset_rows": 76
+    },
+    "48/1": {
+      "initial_people": 190000,
+      "months": 48,
+      "advance_wall_ms": 38912.4558,
+      "peak_working_set_through_advance_bytes": 365678592,
+      "full_state_export_bytes": 37808711,
+      "standard_save_bytes": 385,
+      "regional_asset_rows": 76
+    },
+    "48/100": {
+      "initial_people": 19000000,
+      "months": 48,
+      "advance_wall_ms": 38098.7238,
+      "peak_working_set_through_advance_bytes": 357199872,
+      "full_state_export_bytes": 37967404,
+      "standard_save_bytes": 385,
+      "regional_asset_rows": 76
+    }
+  },
+  "scale_note": "Same 19 areas and 66 directed corridors. Full-state export includes all monthly history. Small saves are deterministic replay descriptors. This run does not estimate global active-topology or Unity performance.",
+  "reference": {
+    "opening_years": 18,
+    "asset_rows_per_opening": 76,
+    "historical_building_counts": "unknown",
+    "simulated_counts": "synthetic",
+    "foreign_key_errors": 0
+  },
+  "boundaries": [
+    "No housing-driven migration in the 19-region pressure run",
+    "No institutional shelter in that run",
+    "No demonstrated long-run health/price/governance circuit or sustained inter-polity fiscal feedback",
+    "Overseas contact activation not implemented in this release",
+    "Unity Player not tested for these rule bytes",
+    "Gate one open"
+  ],
+  "synthetic_active_map_probes": [
+    {
+      "months": 1,
+      "active_regions": 20,
+      "directional_routes": 68,
+      "physical_corridors": 34,
+      "advance_wall_ms": 759.7389,
+      "peak_working_set_through_advance_bytes": 104710144,
+      "full_state_export_bytes": 1496986,
+      "standard_save_bytes": 385,
+      "asset_rows": 80
+    },
+    {
+      "months": 6,
+      "active_regions": 22,
+      "directional_routes": 72,
+      "physical_corridors": 36,
+      "advance_wall_ms": 4781.0274,
+      "peak_working_set_through_advance_bytes": 147259392,
+      "full_state_export_bytes": 6031074,
+      "standard_save_bytes": 385,
+      "asset_rows": 88
+    }
+  ],
+  "active_map_note": "Additional regions are constructed as already active extension fixtures. These two measurements neither calibrate world geography nor exercise contact activation.",
+  "asset_negative_receipt": {
+    "core": "d54dae2",
+    "tests": "e29ea1b",
+    "passed": 6,
+    "closed_routes_real_disaster": "maximum six displaced, no actual departure in the controlled run",
+    "initial_housing_shortage": "tracked separately from event-induced displacement"
+  }
+}

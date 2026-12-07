@@ -86,6 +86,10 @@ namespace MingMo.Tests
             i.Assets["r/housing"]=Stock("housing",80,20);Same(AssetExposureRules.HousingPressure(i)["r"].UnhousedStayers,0,"real restored housing ends current gap");
             i.Assets["r/housing"]=Stock("housing",50,50);report.Numbers["unsheltered"]=0;Same(AssetExposureRules.HousingPressure(i)["r"].UnhousedStayers,0,"already hosted people not penalized as unsheltered");
             i.PreviousFacts.Clear();Check(!AssetExposureRules.HousingPressure(i)["r"].Assessed,"unknown prior shelter is not known harm or known safety");
+            var wrongUnit=Input(o);wrongUnit.Assets["r/waterworks"].CapacityUnit="resident_place";
+            Reject(()=>AssetExposureRules.WaterLimits(wrongUnit),"residential slots cannot be treated as water");
+            wrongUnit=Input(o);wrongUnit.Assets["r/housing"].CapacityUnit="water_units_per_period";
+            Reject(()=>AssetExposureRules.HousingPressure(wrongUnit),"water units cannot be treated as residential places");
             Console.WriteLine("ASSET capacity: need20/use10; no double legacy debit; shelter60 minus exits20/current gap30 -> remaining30 -> loss4 from worker pool50");
         }
         static void FloodAndLaborPool()

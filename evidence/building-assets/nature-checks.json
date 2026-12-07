@@ -1,8 +1,8 @@
 {
   "build_exit": 0,
-  "build_log": "  Determining projects to restore...\n  Restored /tmp/mingmo-classified-nature-mgdxe6qp/checks/Checks.csproj (in 100 ms).\n  Restored /tmp/mingmo-classified-nature-mgdxe6qp/core/Core.csproj (in 79 ms).\n  Core -> /tmp/mingmo-classified-nature-mgdxe6qp/core/bin/Release/netstandard2.1/MingMo.Core.dll\n  Checks -> /tmp/mingmo-classified-nature-mgdxe6qp/checks/bin/Release/net8.0/Checks.dll\n\nBuild succeeded.\n    0 Warning(s)\n    0 Error(s)\n\nTime Elapsed 00:00:05.13\n",
-  "core_dll_sha256": "65cc8319e91eb714e3dabdcbcb906b8064b41212c4ffa2b46424919e076fb637",
-  "core_snapshot_note": "source_sha256 binds the actual copied files, including any core-owner WIP; old SourceIdentity constants are not this new snapshot identity",
+  "build_log": "  Determining projects to restore...\n  Restored /tmp/mingmo-classified-nature-w3nlzmnj/checks/Checks.csproj (in 97 ms).\n  Restored /tmp/mingmo-classified-nature-w3nlzmnj/core/Core.csproj (in 92 ms).\n  Core -> /tmp/mingmo-classified-nature-w3nlzmnj/core/bin/Release/netstandard2.1/MingMo.Core.dll\n  Checks -> /tmp/mingmo-classified-nature-w3nlzmnj/checks/bin/Release/net8.0/Checks.dll\n\nBuild succeeded.\n    0 Warning(s)\n    0 Error(s)\n\nTime Elapsed 00:00:04.93\n",
+  "core_dll_sha256": "a40bc13d24ab9a4fdcd389ea29ef646e4af8298a417d66263966843adc9fe5d7",
+  "core_snapshot_note": "source_sha256 binds actual copied files, including core-owner WIP; old SourceIdentity constants are not this new snapshot identity",
   "core_worktree_head": "ccbabd7af74042512373dc541cf450165344da03",
   "natural_rule_commits": [
     "5d04fc37f46a1977927a2688f77bc6f13d57dc29",
@@ -97,7 +97,7 @@
   "stderr": "",
   "stdout": "EnvironmentChecks: 11 groups passed\nNaturalDynamics: actual cold/thaw, flood damage, delayed repair and recharge-only risk passed\nEnvironmentDynamicsChecks: pressure, recovery, finite shifts, medicine and physical weather passed\nNAT repair: M2 completion -> M3 repair; tight water 19/20; grain 190/200; buffered grain 180/180\nNAT freeze: long/short/control cumulative root water 12/12/12; 12 detached monthly cutoffs equal\nNAT recharge: after finite window basin water north/south/control 112/124/136\nEnvironmentRecoveryChecks: 3 synthetic physical groups passed\nASSET exposure: sound->damage50, sound->destroy0, damaged->destroy5; severe 600/400/100; different family buffers and zero exposure passed\nASSET capacity: need20/use10; no double legacy debit; shelter60 minus exits20/current gap30 -> remaining30 -> loss4 from worker pool50\nASSET pools/flood: 80=49 agriculture+10 industry+6 housing+10 public+5 paid shift; ordinary flood0, actual extra flood20 with four bounded family intents\nASSET World: M2 intent -> M3 Sound950/Damaged50, water19; repeat no debit; new event -> M6 Sound0/Damaged570/Destroyed430; queued save/load equal\nAssetExposureChecks: 4 groups passed\n",
   "tests_sha256": {
-    "AssetExposureChecks.cs": "fa31f6304e2ab5dba710568b2811e67d89136df3c840fc94d4bbd039ae4202af",
+    "AssetExposureChecks.cs": "9e4657761526c3c06514df30ba2d18133b9f2a7cbf80790130c6b2dab90d57d7",
     "EnvironmentChecks.cs": "0abd8fa978e05469d68637b37815431d9438893d1806b973f71a04758597ab12",
     "EnvironmentDynamicsChecks.cs": "5bbdd87c57aea2e73257bb4771f3f3592a118d62a861e36312de1718ec3007b1",
     "EnvironmentRecoveryChecks.cs": "784fa24485a91e2bcacffe2a1afcb964cd6d1c9a91144abdd8352350eac98974"

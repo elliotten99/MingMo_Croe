@@ -116,12 +116,24 @@ namespace MingMo.Tests
             Check(!s.FlowPools.Values.Any(f=>f.People>0),"closed physical routes still transported displaced people");
             foreach(var a in s.Accounts.Values)Same(a.People,initial[a.Id]+a.Births-a.Deaths,"no migration without departure/arrival "+a.Id);
             var shelter=s.Batches.Values.SelectMany(b=>b.Facts["economy"].Where(f=>f.Topic=="regional_shelter_balance").Select(f=>Tuple.Create(b,f))).ToArray();
-            Check(shelter.Length>0&&shelter.Any(x=>x.Item2.N("unsheltered")>0),"zero housing did not exercise actual local shelter shortage");
+            Check(shelter.Length>0&&shelter.Any(x=>x.Item2.N("other_shortfall")>0),"zero opening housing did not exercise ordinary housing shortage");
+            Check(shelter.All(x=>x.Item2.N("displaced")==0),"absence of opening houses became a fictitious disaster loss");
             foreach(var x in shelter) {
                 var f=x.Item2;var b=x.Item1;long people=b.OpeningBalances[f.Subject].People+b.Regions[f.Subject].Births-b.Regions[f.Subject].Deaths;
                 Same(f.N("people"),people,"post-natural/pre-flow shelter denominator");
                 Same(f.N("ordinary_housed")+f.N("kin_hosted")+f.N("service_hosted")+f.N("unsheltered")+f.N("other_shortfall"),people,"shelter categories are existing resident subsets");
             }
+            // A distinct, real historical exposure exercises actual displacement, not the initial shortage above.
+            var lossOptions=Options(true);var lossOpening=Geography.Create(lossOptions);
+            foreach(string route in lossOpening.Routes.Keys)lossOptions.BlockedRoutes.Add(route);
+            var loss=Game.Open(lossOptions);var oldPeople=loss.State.Accounts.ToDictionary(p=>p.Key,p=>p.Value.People);
+            loss.AdvanceTo(810);var damaged=loss.State;Identity(damaged);
+            Check(damaged.Batches.Values.Any(b=>b.Facts.TryGetValue("assets",out var rows)&&rows.Any(f=>f.Topic=="asset_exposure_settled"&&f.S("family")=="housing"&&f.N("damage_units")+f.N("destroy_units")+f.N("damaged_destroy_units")>0)),"real housing-loss prerequisite did not occur");
+            var displaced=damaged.Batches.Values.SelectMany(b=>b.Facts["economy"].Where(f=>f.Topic=="regional_shelter_balance"&&f.N("displaced")>0)).ToArray();
+            Check(displaced.Length>0&&displaced.Any(f=>f.N("unsheltered")>0),"actual housing loss did not exercise unresolved displaced residents");
+            Check(!damaged.FlowPools.Values.Any(f=>f.People>0),"displacement crossed a closed route");
+            foreach(var a in damaged.Accounts.Values)Same(a.People,oldPeople[a.Id]+a.Births-a.Deaths,"actual displaced people remained resident without physical transport");
+            Export("displacement-closed-routes.json",new{ordinary_zero_opening_shortage=shelter.Select(x=>x.Item2),actual_displaced=displaced,physically_departed=0});
             var low=Options();var ampleOpening=Geography.Create(low);var emptyOpening=Geography.Create(low);
             foreach(var r in emptyOpening.Regions.Values)r.Numbers["asset/granary/opening"]=0;
             var ample=new World(ampleOpening,low,MacroScaleProbe.FormalRules());var empty=new World(emptyOpening,low,MacroScaleProbe.FormalRules());
