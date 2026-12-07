@@ -1,5 +1,6 @@
 """Create a deterministic portable CLI and the matching Unity-compatible source package."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -49,12 +50,17 @@ if args.trajectories:
         if identity in index and index[identity] != hashlib.sha256(files["cli/"+member]).hexdigest():
             raise ValueError("Trajectory index and packaged assembly differ: "+member)
     for key, row in index["cases"].items():
-        if row["rules_sha"] not in files["unity/Runtime/SourceIdentity.cs"].decode():
-            raise ValueError("Trajectory belongs to another rule version: "+key)
         name=key+".json.gz"
         payload=(args.trajectories/name).read_bytes()
         if hashlib.sha256(payload).hexdigest()!=row["sha256"]:
             raise ValueError("Trajectory differs from its receipt: "+key)
+        rules=row.get("rules_sha")
+        if rules is None:
+            # Receipts created before the per-case rule field still bind the raw trajectory.
+            with gzip.open(args.trajectories/name, "rt", encoding="utf-8") as stream:
+                rules=json.load(stream).get("rules_sha")
+        if not rules or rules not in files["unity/Runtime/SourceIdentity.cs"].decode():
+            raise ValueError("Trajectory belongs to another or unknown rule version: "+key)
         files["trajectories/"+name]=payload
     files["trajectories/index.json"]=(args.trajectories/"index.json").read_bytes()
 if args.reference_check:
