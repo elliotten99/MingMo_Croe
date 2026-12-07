@@ -1,0 +1,16 @@
+Command: /opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python -B -m unittest discover -s tests -v
+Baseline: 93888da8dc157ab84780b2ca4531d87366d765b8
+test_only_actual_output_uses_material_and_time (test_production.ProductionTests.test_only_actual_output_uses_material_and_time) ... ok
+test_only_correct_bottleneck_rescue_increases_output (test_production.ProductionTests.test_only_correct_bottleneck_rescue_increases_output) ... ok
+test_rejects_negative_boolean_and_fractional_inputs (test_production.ProductionTests.test_rejects_negative_boolean_and_fractional_inputs) ... ok
+test_batch_stepwise_and_mid_transit_reload_produce_same_state (test_world.WorldTests.test_batch_stepwise_and_mid_transit_reload_produce_same_state) ... ok
+test_duplicate_dispatch_rejected_both_in_transit_and_after_delivery (test_world.WorldTests.test_duplicate_dispatch_rejected_both_in_transit_and_after_delivery) ... ok
+test_invalid_dispatch_does_not_mutate_world (test_world.WorldTests.test_invalid_dispatch_does_not_mutate_world) ... ok
+test_stock_transfers_only_on_arrival (test_world.WorldTests.test_stock_transfers_only_on_arrival) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK
+
+exit_code=0

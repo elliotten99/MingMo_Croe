@@ -1,0 +1,14 @@
+test_day_seven_actual_buyer_decision_stays_unknown_until_day_nine (test_prototype.PrototypeTests.test_day_seven_actual_buyer_decision_stays_unknown_until_day_nine) ... ok
+test_hold_finishes_choice_without_world_change (test_prototype.PrototypeTests.test_hold_finishes_choice_without_world_change) ... ok
+test_initial_clues_and_actions_are_maker_local_for_both_buyers (test_prototype.PrototypeTests.test_initial_clues_and_actions_are_maker_local_for_both_buyers) ... ok
+test_json_save_during_person_cargo_reply_and_restock_replays_same_session (test_prototype.PrototypeTests.test_json_save_during_person_cargo_reply_and_restock_replays_same_session) ... ok
+test_premature_foreign_and_repeated_old_actions_do_not_change_session (test_prototype.PrototypeTests.test_premature_foreign_and_repeated_old_actions_do_not_change_session) ... ok
+test_restock_moves_real_source_material_without_rewriting_old_order (test_prototype.PrototypeTests.test_restock_moves_real_source_material_without_rewriting_old_order) ... ok
+test_six_routes_and_two_buyers_use_the_same_world_and_known_nodes (test_prototype.PrototypeTests.test_six_routes_and_two_buyers_use_the_same_world_and_known_nodes) ... ok
+test_supply_action_uses_preexisting_authority_and_personal_agreement (test_prototype.PrototypeTests.test_supply_action_uses_preexisting_authority_and_personal_agreement) ... ok
+test_view_and_export_are_read_only_and_detached_from_live_state (test_prototype.PrototypeTests.test_view_and_export_are_read_only_and_detached_from_live_state) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.056s
+
+OK

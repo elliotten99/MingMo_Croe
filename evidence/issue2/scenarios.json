@@ -1,0 +1,3655 @@
+{
+  "bottleneck_comparison": [
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "none",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": []
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [
+          {
+            "expires": 20,
+            "id": "helper-agreement",
+            "order_id": "two-piece-order",
+            "requester": "maker",
+            "valid_from": 0,
+            "worker_id": "helper"
+          }
+        ],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-work",
+            "limit": 1,
+            "origin": "west",
+            "resource": "worker",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "work",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 2,
+            "owed": 2,
+            "produced": 2,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 2,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 2,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 2,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 2,
+                "arrived": 2,
+                "decision": "accepted",
+                "owed": 0
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 2,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "accepted",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 0,
+            "produced": 2,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 2,
+                "arrived": 2,
+                "decision": "accepted",
+                "owed": 0
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 2,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 2,
+            "day": 9,
+            "decision": "accepted",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 0,
+            "produced": 2,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 2,
+                "cutoff": 4,
+                "known_decision": "accepted",
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 0
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-material",
+            "limit": 1,
+            "origin": "west",
+            "resource": "material",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "material",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 2,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 2,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 2,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 2,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "none",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": []
+          }
+        }
+      ],
+      "variant": "B",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 5,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [
+          {
+            "expires": 20,
+            "id": "helper-agreement",
+            "order_id": "two-piece-order",
+            "requester": "maker",
+            "valid_from": 0,
+            "worker_id": "helper"
+          }
+        ],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-work",
+            "limit": 1,
+            "origin": "west",
+            "resource": "worker",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "work",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [
+              "request-helper"
+            ],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 0,
+                "onsite_workers": [
+                  "helper",
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "B",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 5,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-material",
+            "limit": 1,
+            "origin": "west",
+            "resource": "material",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "material",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 2,
+            "owed": 2,
+            "produced": 2,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 2,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 2,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 2,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 2,
+                "arrived": 2,
+                "decision": "accepted",
+                "owed": 0
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 2,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "accepted",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 0,
+            "produced": 2,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 2,
+                "arrived": 2,
+                "decision": "accepted",
+                "owed": 0
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 2,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 2,
+            "day": 9,
+            "decision": "accepted",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 0,
+            "produced": 2,
+            "ready": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "work_used": 2
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 2,
+                "cutoff": 4,
+                "known_decision": "accepted",
+                "material_here": 0,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 2,
+                "quantity": 2,
+                "shipped": 2,
+                "unconfirmed_obligation": 0
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "B",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 5,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    }
+  ],
+  "buyer_comparison": [
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "none",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": []
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "set",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": false,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "buyer_use": "set",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "set",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": false,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 3,
+      "intervention": "none",
+      "partial_agreed": false,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "set",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": false,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "set",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": false,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": "refused",
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "refused",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "set",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": false,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": "refused",
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 9,
+            "decision": "refused",
+            "deferred": [],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "set",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": "refused",
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1"
+                ],
+                "partial_agreed": false,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": []
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    }
+  ],
+  "buyer_presets": {
+    "independent": {
+      "allow_partial": true,
+      "description": "一件可单用；本份资料中的买家已同意先收一件"
+    },
+    "set": {
+      "allow_partial": false,
+      "description": "两件须齐套；本份资料中的买家未同意部分验收"
+    }
+  },
+  "exact_cutoff_comparison": [
+    {
+      "after_submission_view": {
+        "consents": [
+          {
+            "expires": 20,
+            "id": "helper-agreement",
+            "order_id": "two-piece-order",
+            "requester": "maker",
+            "valid_from": 0,
+            "worker_id": "helper"
+          }
+        ],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-work",
+            "limit": 1,
+            "origin": "west",
+            "resource": "worker",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 2,
+            "onsite_workers": [
+              "local-1"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 4,
+      "intervention": "work",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [
+              "request-helper"
+            ],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [
+              "request-helper"
+            ],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [
+              "request-helper"
+            ],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [
+              "request-helper"
+            ],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [
+              {
+                "expires": 20,
+                "id": "helper-agreement",
+                "order_id": "two-piece-order",
+                "requester": "maker",
+                "valid_from": 0,
+                "worker_id": "helper"
+              }
+            ],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 1,
+                "onsite_workers": [
+                  "helper",
+                  "local-1"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-work",
+                "limit": 1,
+                "origin": "west",
+                "resource": "worker",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "A",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 6,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    },
+    {
+      "after_submission_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": [
+          {
+            "destination": "town",
+            "expires": 20,
+            "grantee": "maker",
+            "grantor": "source",
+            "id": "source-material",
+            "limit": 1,
+            "origin": "west",
+            "resource": "material",
+            "used": 1,
+            "valid_from": 0
+          }
+        ]
+      },
+      "buyer_use": "independent",
+      "initial_maker_view": {
+        "consents": [],
+        "day": 0,
+        "orders": {
+          "two-piece-order": {
+            "buyer_use": "independent",
+            "confirmed_received": 0,
+            "cutoff": 4,
+            "known_decision": null,
+            "material_here": 1,
+            "onsite_workers": [
+              "local-1",
+              "local-2"
+            ],
+            "partial_agreed": true,
+            "produced": null,
+            "quantity": 2,
+            "shipped": 0,
+            "unconfirmed_obligation": 2
+          }
+        },
+        "permits": []
+      },
+      "input_duration": 4,
+      "intervention": "material",
+      "partial_agreed": true,
+      "timeline": [
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 0,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 4,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 4,
+            "decision": null,
+            "deferred": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "in_transit": 1,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 4,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 0,
+                "arrived": 1,
+                "decision": null,
+                "owed": 2
+              }
+            },
+            "permits": []
+          },
+          "day": 6,
+          "engine_facts": {
+            "accepted": 0,
+            "at_buyer_unaccepted": 1,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 6,
+            "decision": null,
+            "deferred": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "in_transit": 0,
+            "owed": 2,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 6,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 7,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 0,
+            "day": 7,
+            "decision": "partial",
+            "deferred": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 7,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 0,
+                "cutoff": 4,
+                "known_decision": null,
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 2
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        },
+        {
+          "buyer_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "accepted": 1,
+                "arrived": 1,
+                "decision": "partial",
+                "owed": 1
+              }
+            },
+            "permits": []
+          },
+          "day": 9,
+          "engine_facts": {
+            "accepted": 1,
+            "at_buyer_unaccepted": 0,
+            "at_workshop": 0,
+            "confirmed": 1,
+            "day": 9,
+            "decision": "partial",
+            "deferred": [
+              "[\"input\",\"request-material\"]"
+            ],
+            "in_transit": 0,
+            "owed": 1,
+            "produced": 1,
+            "ready": [],
+            "work_used": 1
+          },
+          "maker_view": {
+            "consents": [],
+            "day": 9,
+            "orders": {
+              "two-piece-order": {
+                "buyer_use": "independent",
+                "confirmed_received": 1,
+                "cutoff": 4,
+                "known_decision": "partial",
+                "material_here": 1,
+                "onsite_workers": [
+                  "local-1",
+                  "local-2"
+                ],
+                "partial_agreed": true,
+                "produced": 1,
+                "quantity": 2,
+                "shipped": 1,
+                "unconfirmed_obligation": 1
+              }
+            },
+            "permits": [
+              {
+                "destination": "town",
+                "expires": 20,
+                "grantee": "maker",
+                "grantor": "source",
+                "id": "source-material",
+                "limit": 1,
+                "origin": "west",
+                "resource": "material",
+                "used": 1,
+                "valid_from": 0
+              }
+            ]
+          }
+        }
+      ],
+      "variant": "B",
+      "verification": {
+        "all_resumed_snapshots_equal": true,
+        "daily_conservation": {
+          "material_and_goods": 5,
+          "people": 3
+        },
+        "json_save_days": [
+          1,
+          5,
+          8
+        ],
+        "segmented_equals_whole": true
+      }
+    }
+  ],
+  "route": {
+    "east": "东县买家",
+    "town": "集镇作坊",
+    "west": "西县来源"
+  },
+  "same_use_different_agreement": {
+    "after_submission_view": {
+      "consents": [],
+      "day": 0,
+      "orders": {
+        "two-piece-order": {
+          "buyer_use": "independent",
+          "confirmed_received": 0,
+          "cutoff": 4,
+          "known_decision": null,
+          "material_here": 2,
+          "onsite_workers": [
+            "local-1"
+          ],
+          "partial_agreed": false,
+          "produced": null,
+          "quantity": 2,
+          "shipped": 0,
+          "unconfirmed_obligation": 2
+        }
+      },
+      "permits": []
+    },
+    "buyer_use": "independent",
+    "initial_maker_view": {
+      "consents": [],
+      "day": 0,
+      "orders": {
+        "two-piece-order": {
+          "buyer_use": "independent",
+          "confirmed_received": 0,
+          "cutoff": 4,
+          "known_decision": null,
+          "material_here": 2,
+          "onsite_workers": [
+            "local-1"
+          ],
+          "partial_agreed": false,
+          "produced": null,
+          "quantity": 2,
+          "shipped": 0,
+          "unconfirmed_obligation": 2
+        }
+      },
+      "permits": []
+    },
+    "input_duration": 3,
+    "intervention": "none",
+    "partial_agreed": false,
+    "timeline": [
+      {
+        "buyer_view": {
+          "consents": [],
+          "day": 4,
+          "orders": {
+            "two-piece-order": {
+              "accepted": 0,
+              "arrived": 0,
+              "decision": null,
+              "owed": 2
+            }
+          },
+          "permits": []
+        },
+        "day": 4,
+        "engine_facts": {
+          "accepted": 0,
+          "at_buyer_unaccepted": 0,
+          "at_workshop": 0,
+          "confirmed": 0,
+          "day": 4,
+          "decision": null,
+          "deferred": [],
+          "in_transit": 1,
+          "owed": 2,
+          "produced": 1,
+          "ready": [],
+          "work_used": 1
+        },
+        "maker_view": {
+          "consents": [],
+          "day": 4,
+          "orders": {
+            "two-piece-order": {
+              "buyer_use": "independent",
+              "confirmed_received": 0,
+              "cutoff": 4,
+              "known_decision": null,
+              "material_here": 1,
+              "onsite_workers": [
+                "local-1"
+              ],
+              "partial_agreed": false,
+              "produced": 1,
+              "quantity": 2,
+              "shipped": 1,
+              "unconfirmed_obligation": 2
+            }
+          },
+          "permits": []
+        }
+      },
+      {
+        "buyer_view": {
+          "consents": [],
+          "day": 6,
+          "orders": {
+            "two-piece-order": {
+              "accepted": 0,
+              "arrived": 1,
+              "decision": null,
+              "owed": 2
+            }
+          },
+          "permits": []
+        },
+        "day": 6,
+        "engine_facts": {
+          "accepted": 0,
+          "at_buyer_unaccepted": 1,
+          "at_workshop": 0,
+          "confirmed": 0,
+          "day": 6,
+          "decision": null,
+          "deferred": [],
+          "in_transit": 0,
+          "owed": 2,
+          "produced": 1,
+          "ready": [],
+          "work_used": 1
+        },
+        "maker_view": {
+          "consents": [],
+          "day": 6,
+          "orders": {
+            "two-piece-order": {
+              "buyer_use": "independent",
+              "confirmed_received": 0,
+              "cutoff": 4,
+              "known_decision": null,
+              "material_here": 1,
+              "onsite_workers": [
+                "local-1"
+              ],
+              "partial_agreed": false,
+              "produced": 1,
+              "quantity": 2,
+              "shipped": 1,
+              "unconfirmed_obligation": 2
+            }
+          },
+          "permits": []
+        }
+      },
+      {
+        "buyer_view": {
+          "consents": [],
+          "day": 7,
+          "orders": {
+            "two-piece-order": {
+              "accepted": 0,
+              "arrived": 1,
+              "decision": "refused",
+              "owed": 2
+            }
+          },
+          "permits": []
+        },
+        "day": 7,
+        "engine_facts": {
+          "accepted": 0,
+          "at_buyer_unaccepted": 1,
+          "at_workshop": 0,
+          "confirmed": 0,
+          "day": 7,
+          "decision": "refused",
+          "deferred": [],
+          "in_transit": 0,
+          "owed": 2,
+          "produced": 1,
+          "ready": [],
+          "work_used": 1
+        },
+        "maker_view": {
+          "consents": [],
+          "day": 7,
+          "orders": {
+            "two-piece-order": {
+              "buyer_use": "independent",
+              "confirmed_received": 0,
+              "cutoff": 4,
+              "known_decision": null,
+              "material_here": 1,
+              "onsite_workers": [
+                "local-1"
+              ],
+              "partial_agreed": false,
+              "produced": 1,
+              "quantity": 2,
+              "shipped": 1,
+              "unconfirmed_obligation": 2
+            }
+          },
+          "permits": []
+        }
+      },
+      {
+        "buyer_view": {
+          "consents": [],
+          "day": 9,
+          "orders": {
+            "two-piece-order": {
+              "accepted": 0,
+              "arrived": 1,
+              "decision": "refused",
+              "owed": 2
+            }
+          },
+          "permits": []
+        },
+        "day": 9,
+        "engine_facts": {
+          "accepted": 0,
+          "at_buyer_unaccepted": 1,
+          "at_workshop": 0,
+          "confirmed": 0,
+          "day": 9,
+          "decision": "refused",
+          "deferred": [],
+          "in_transit": 0,
+          "owed": 2,
+          "produced": 1,
+          "ready": [],
+          "work_used": 1
+        },
+        "maker_view": {
+          "consents": [],
+          "day": 9,
+          "orders": {
+            "two-piece-order": {
+              "buyer_use": "independent",
+              "confirmed_received": 0,
+              "cutoff": 4,
+              "known_decision": "refused",
+              "material_here": 1,
+              "onsite_workers": [
+                "local-1"
+              ],
+              "partial_agreed": false,
+              "produced": 1,
+              "quantity": 2,
+              "shipped": 1,
+              "unconfirmed_obligation": 2
+            }
+          },
+          "permits": []
+        }
+      }
+    ],
+    "variant": "A",
+    "verification": {
+      "all_resumed_snapshots_equal": true,
+      "daily_conservation": {
+        "material_and_goods": 6,
+        "people": 3
+      },
+      "json_save_days": [
+        1,
+        5,
+        8
+      ],
+      "segmented_equals_whole": true
+    }
+  },
+  "sample_parameters": {
+    "cargo_transit": 2,
+    "cutoff": 4,
+    "exact_cutoff_input": "deferred, retained at destination",
+    "inspection_delay": 1,
+    "reply_delay": 2,
+    "target": 2
+  },
+  "scope": "synthetic offline data fixture; no UI or Playtest claim"
+}

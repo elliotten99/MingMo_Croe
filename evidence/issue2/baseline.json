@@ -1,0 +1,35 @@
+{
+  "upstream_sha": "93888da8dc157ab84780b2ca4531d87366d765b8",
+  "tree": "dbdfa34b9a4268d66b7b76325c70f39cb6f1c3d8",
+  "source": "official GitHub connector; verified blobs and exact shallow commit reconstruction, no clone/fetch",
+  "files": {
+    "AGENTS.md": "50737acd13a92054e3ac9ba2ab1ac35682594ba9",
+    "README.md": "107bf55879865c71238f501fde768464c0e68294",
+    "docs/CORE_SCOPE.md": "e645ad5a41713345515e70b930a7e188a5b05a59",
+    "docs/SLICE_02.md": "9f15a3afe7233d1186074cbf573560248a6991fb",
+    "mingmo_core/world.py": "caa389618f72fc34b8293d24bb8f1a78f09305a2",
+    "mingmo_core/production.py": "fcafc9605b544cbe40fc542b50912ecab8f70765",
+    "tests/test_production.py": "5d2b38dd53009ef21543a9ffdd8bfd458fa2b458",
+    "tests/test_world.py": "4b8c97ce99cace2131e6ff6ea71cc8f94ffaf636",
+    ".github/workflows/core.yml": "2fa8ccf0c011315a95a230eb0d2585b6f55ef302",
+    ".gitignore": "9f24c6d1a8c82ae60fc5d0716f756f89da2a07eb",
+    ".python-version": "e4fba2183587225f216eeada4c78dfab6b2e65f5",
+    ".github/pull_request_template.md": "0e0bdbedd0acd431989068610fa10891753144f1",
+    "mingmo_core/__init__.py": "a567be90296a010b2868de283c986bad288bb2aa",
+    "mingmo_core/__main__.py": "6a6347732be23b21dc63a5a04c9160bdc66c3162",
+    "docs/CONTRIBUTING.md": "551cf841e770ed131dca66845f25db44f36e0d87"
+  },
+  "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+  "recorded_at": "2026-12-07T10:06:04.875732+00:00",
+  "upstream_pr": 3,
+  "upstream_draft": true,
+  "upstream_ci": {
+    "run_id": 47648218810,
+    "conclusion": "success",
+    "jobs": [
+      "offline-core (windows-latest)",
+      "offline-core (ubuntu-latest)"
+    ]
+  },
+  "new_branch_ci": "not run at evidence collection time"
+}

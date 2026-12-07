@@ -1,0 +1,405 @@
+{
+  "python_tree": "762b9e8",
+  "source": "fixed aggregate opening; balances are synthetic",
+  "opening": {
+    "suzhou": {
+      "people": 230,
+      "grain": 217,
+      "silver": 101,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "songjiang": {
+      "people": 205,
+      "grain": 171,
+      "silver": 105,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "nanjing": {
+      "people": 298,
+      "grain": 230,
+      "silver": 140,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "jianghuai": {
+      "people": 276,
+      "grain": 287,
+      "silver": 66,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "xian": {
+      "people": 188,
+      "grain": 119,
+      "silver": 67,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "shaanxi_frontier": {
+      "people": 174,
+      "grain": 77,
+      "silver": 39,
+      "controller": "northwest",
+      "legal_polity": "ming"
+    },
+    "central_plains": {
+      "people": 282,
+      "grain": 127,
+      "silver": 71,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "shuntian": {
+      "people": 248,
+      "grain": 71,
+      "silver": 144,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "north_china": {
+      "people": 310,
+      "grain": 226,
+      "silver": 82,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "shanxi": {
+      "people": 173,
+      "grain": 118,
+      "silver": 54,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "liaodong": {
+      "people": 161,
+      "grain": 57,
+      "silver": 55,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "later_jin": {
+      "people": 209,
+      "grain": 172,
+      "silver": 81,
+      "controller": "later_jin",
+      "legal_polity": "later_jin"
+    },
+    "southeast": {
+      "people": 224,
+      "grain": 166,
+      "silver": 130,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "middle_yangtze": {
+      "people": 340,
+      "grain": 270,
+      "silver": 72,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "sichuan": {
+      "people": 278,
+      "grain": 226,
+      "silver": 65,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "southwest": {
+      "people": 158,
+      "grain": 116,
+      "silver": 43,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "lingnan": {
+      "people": 223,
+      "grain": 192,
+      "silver": 77,
+      "controller": "ming",
+      "legal_polity": "ming"
+    },
+    "steppe": {
+      "people": 113,
+      "grain": 95,
+      "silver": 48,
+      "controller": "steppe",
+      "legal_polity": "steppe"
+    },
+    "joseon": {
+      "people": 205,
+      "grain": 179,
+      "silver": 74,
+      "controller": "joseon",
+      "legal_polity": "joseon"
+    }
+  },
+  "treasuries": {
+    "ming": 104,
+    "later_jin": 86,
+    "northwest": 74,
+    "southern_court": 0,
+    "joseon": 63,
+    "steppe": 58
+  },
+  "routes": {
+    "suzhou>songjiang": [
+      29,
+      2
+    ],
+    "songjiang>suzhou": [
+      29,
+      2
+    ],
+    "suzhou>nanjing": [
+      31,
+      3
+    ],
+    "nanjing>suzhou": [
+      31,
+      3
+    ],
+    "songjiang>southeast": [
+      23,
+      4
+    ],
+    "southeast>songjiang": [
+      23,
+      4
+    ],
+    "songjiang>jianghuai": [
+      20,
+      5
+    ],
+    "jianghuai>songjiang": [
+      20,
+      5
+    ],
+    "suzhou>jianghuai": [
+      30,
+      4
+    ],
+    "jianghuai>suzhou": [
+      30,
+      4
+    ],
+    "nanjing>jianghuai": [
+      32,
+      3
+    ],
+    "jianghuai>nanjing": [
+      32,
+      3
+    ],
+    "nanjing>middle_yangtze": [
+      27,
+      7
+    ],
+    "middle_yangtze>nanjing": [
+      27,
+      7
+    ],
+    "jianghuai>north_china": [
+      33,
+      9
+    ],
+    "north_china>jianghuai": [
+      33,
+      9
+    ],
+    "jianghuai>shuntian": [
+      25,
+      12
+    ],
+    "shuntian>jianghuai": [
+      25,
+      12
+    ],
+    "jianghuai>central_plains": [
+      26,
+      6
+    ],
+    "central_plains>jianghuai": [
+      26,
+      6
+    ],
+    "north_china>shuntian": [
+      26,
+      4
+    ],
+    "shuntian>north_china": [
+      26,
+      4
+    ],
+    "north_china>central_plains": [
+      20,
+      6
+    ],
+    "central_plains>north_china": [
+      20,
+      6
+    ],
+    "xian>central_plains": [
+      17,
+      8
+    ],
+    "central_plains>xian": [
+      17,
+      8
+    ],
+    "xian>shaanxi_frontier": [
+      13,
+      5
+    ],
+    "shaanxi_frontier>xian": [
+      13,
+      5
+    ],
+    "shaanxi_frontier>shanxi": [
+      12,
+      6
+    ],
+    "shanxi>shaanxi_frontier": [
+      12,
+      6
+    ],
+    "shanxi>central_plains": [
+      16,
+      5
+    ],
+    "central_plains>shanxi": [
+      16,
+      5
+    ],
+    "shanxi>shuntian": [
+      13,
+      7
+    ],
+    "shuntian>shanxi": [
+      13,
+      7
+    ],
+    "shanxi>steppe": [
+      10,
+      7
+    ],
+    "steppe>shanxi": [
+      10,
+      7
+    ],
+    "shuntian>liaodong": [
+      15,
+      9
+    ],
+    "liaodong>shuntian": [
+      15,
+      9
+    ],
+    "shuntian>steppe": [
+      11,
+      7
+    ],
+    "steppe>shuntian": [
+      11,
+      7
+    ],
+    "liaodong>later_jin": [
+      16,
+      5
+    ],
+    "later_jin>liaodong": [
+      16,
+      5
+    ],
+    "liaodong>joseon": [
+      11,
+      8
+    ],
+    "joseon>liaodong": [
+      11,
+      8
+    ],
+    "later_jin>joseon": [
+      16,
+      7
+    ],
+    "joseon>later_jin": [
+      16,
+      7
+    ],
+    "later_jin>steppe": [
+      12,
+      7
+    ],
+    "steppe>later_jin": [
+      12,
+      7
+    ],
+    "middle_yangtze>central_plains": [
+      20,
+      6
+    ],
+    "central_plains>middle_yangtze": [
+      20,
+      6
+    ],
+    "middle_yangtze>sichuan": [
+      19,
+      10
+    ],
+    "sichuan>middle_yangtze": [
+      19,
+      10
+    ],
+    "middle_yangtze>southeast": [
+      24,
+      7
+    ],
+    "southeast>middle_yangtze": [
+      24,
+      7
+    ],
+    "middle_yangtze>lingnan": [
+      15,
+      9
+    ],
+    "lingnan>middle_yangtze": [
+      15,
+      9
+    ],
+    "sichuan>xian": [
+      10,
+      12
+    ],
+    "xian>sichuan": [
+      10,
+      12
+    ],
+    "sichuan>southwest": [
+      11,
+      9
+    ],
+    "southwest>sichuan": [
+      11,
+      9
+    ],
+    "southwest>lingnan": [
+      12,
+      10
+    ],
+    "lingnan>southwest": [
+      12,
+      10
+    ],
+    "lingnan>southeast": [
+      18,
+      7
+    ],
+    "southeast>lingnan": [
+      18,
+      7
+    ]
+  }
+}
