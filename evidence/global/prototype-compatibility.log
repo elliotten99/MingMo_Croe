@@ -9,6 +9,6 @@ test_supply_action_uses_preexisting_authority_and_personal_agreement (test_proto
 test_view_and_export_are_read_only_and_detached_from_live_state (test_prototype.PrototypeTests.test_view_and_export_are_read_only_and_detached_from_live_state) ... ok
 
 ----------------------------------------------------------------------
-Ran 9 tests in 0.059s
+Ran 9 tests in 0.056s
 
 OK

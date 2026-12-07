@@ -111,6 +111,6 @@ test_worker_consent_scope_and_dispatch_validity (test_world_contract.WorldContra
 test_worker_dispatch_requires_separate_personal_consent (test_world_contract.WorldContractTests.test_worker_dispatch_requires_separate_personal_consent) ... ok
 
 ----------------------------------------------------------------------
-Ran 111 tests in 6.412s
+Ran 111 tests in 6.526s
 
 OK
