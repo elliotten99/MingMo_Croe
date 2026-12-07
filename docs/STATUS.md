@@ -8,6 +8,8 @@
 | [分线集成候选 #13](https://github.com/elliotten99/MingMo_Croe/pull/13) | 独立草稿，灾修、工艺采用及政体预算的实验规则 | 部分因果已有同版正反例；[候选 CI](https://github.com/elliotten99/MingMo_Croe/actions/runs/47906374381) 和实机以实际回执为准，不继承 #12 的结果。 |
 | [旧 Python 七区世界](WORLD_HANDOFF.md) | 旧版复跑和迁移对照，不是正式运行核心 | 前版证据保留，不冒充新版成绩。 |
 
+当前候选的完整链与回执以 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 为准，不从旧 PR 的打开状态推断是否待合。老样件、在用对照和可清理生成物的处置见[仓库保留与清理](REPOSITORY_HYGIENE.md)。
+
 **首关未验收。** 初始区域覆盖、史料校准、真实设施修复后的供给与财政、以及长期跨政体反馈分别核验。完整验收需要同版常态／复合压力／缓冲恢复，以及四条双向回路的独立签核。建筑与失所联动、扩图及性能测试不是已合功能。
 
 - 开工：先看 [README 启动命令](../README.md) 和[仓库约束](../AGENTS.md)。
