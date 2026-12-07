@@ -1,0 +1,4382 @@
+{
+  "cases": {
+    "held": {
+      "frames": [
+        {
+          "batch": "batch/51/c7718064a34cff802b71f878",
+          "completed_public_work": [
+            {
+              "Basis": "group_pressure/lingnan/48",
+              "Numbers": {
+                "as_of": 51,
+                "care_units": 0,
+                "cloth_used": 0,
+                "grant/ming": 1,
+                "grant_sessions": 1,
+                "labor_month": 50,
+                "office_hours": 1,
+                "reception_units": 1,
+                "reconstruction_units": 0,
+                "resident_places": 1,
+                "service_units": 1,
+                "substitutes_worked": 0,
+                "volunteer_workers": 1,
+                "workers_used": 1
+              },
+              "Refs": [
+                "region_social_settled/lingnan/50",
+                "stat/47/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/49/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/47/treasury%3Aming/region%3Alingnan/relief_arrived/recovery_service",
+                "flow/46/relief/treasury%3Aming/lingnan/recovery_service/shuntian%3Enorth_china%7Cnorth_china%3Ecentral_plains%7Ccentral_plains%3Emiddle_yangtze%7Cmiddle_yangtze%3Elingnan/stat%2F44%2Fregion%253Alingnan%2Fpolity%253Aming%2Flocal_recovery_return%2F/"
+              ],
+              "Subject": "lingnan",
+              "Text": {
+                "controller": "ming",
+                "purpose": "recovery_service",
+                "rechecked_housing_report": "stat/49/region%3Alingnan/region%3Alingnan/regional_return/",
+                "region": "lingnan",
+                "resident_report": "stat/47/region%3Alingnan/region%3Alingnan/regional_return/",
+                "service": "reception",
+                "sponsor": "ming",
+                "store_custodian": "ming"
+              },
+              "Topic": "local_recovery_completed"
+            }
+          ],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/50",
+            "numbers": {
+              "source_month": 50,
+              "unhoused_stayers": 6,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/50"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 51,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "as_of": 51,
+              "capacity_shortfall": 15,
+              "housing_capacity": 218,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 6
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/52/a5703eab91a6da19a172f7a6",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "source_month": 51,
+              "unhoused_stayers": 6,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/51"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 52,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "as_of": 52,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/53/a3ba6929d80a314e8273a458",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "source_month": 52,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/52"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 53,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "as_of": 53,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/54/b4bbf3bb7be73afbdbdce655",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "source_month": 53,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/53"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 54,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "as_of": 54,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/55/4567595171f4dcfee09c8847",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "source_month": 54,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/54"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 55,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 2,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "as_of": 55,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/56/c419095c5d0618adec65f683",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "source_month": 55,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/55"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 56,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "as_of": 56,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/57/9afb055d18c7fa60263507ff",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "source_month": 56,
+              "unhoused_stayers": 2,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/56"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 57,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 151,
+              "public_labor_used": 1,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "as_of": 57,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/58/8044ce5937e75ab258c67c64",
+          "completed_public_work": [
+            {
+              "Basis": "group_pressure/lingnan/55",
+              "Numbers": {
+                "as_of": 58,
+                "care_units": 0,
+                "cloth_used": 0,
+                "grant/ming": 1,
+                "grant_sessions": 1,
+                "labor_month": 57,
+                "office_hours": 1,
+                "reception_units": 1,
+                "reconstruction_units": 0,
+                "resident_places": 1,
+                "service_units": 1,
+                "substitutes_worked": 0,
+                "volunteer_workers": 1,
+                "workers_used": 1
+              },
+              "Refs": [
+                "region_social_settled/lingnan/57",
+                "stat/54/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/56/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/47/treasury%3Aming/region%3Alingnan/relief_arrived/recovery_service",
+                "flow/46/relief/treasury%3Aming/lingnan/recovery_service/shuntian%3Enorth_china%7Cnorth_china%3Ecentral_plains%7Ccentral_plains%3Emiddle_yangtze%7Cmiddle_yangtze%3Elingnan/stat%2F44%2Fregion%253Alingnan%2Fpolity%253Aming%2Flocal_recovery_return%2F/"
+              ],
+              "Subject": "lingnan",
+              "Text": {
+                "controller": "ming",
+                "purpose": "recovery_service",
+                "rechecked_housing_report": "stat/56/region%3Alingnan/region%3Alingnan/regional_return/",
+                "region": "lingnan",
+                "resident_report": "stat/54/region%3Alingnan/region%3Alingnan/regional_return/",
+                "service": "reception",
+                "sponsor": "ming",
+                "store_custodian": "ming"
+              },
+              "Topic": "local_recovery_completed"
+            }
+          ],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "source_month": 57,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/57"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 58,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "as_of": 58,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/59/7aa135f8e29b98fcc75cda9f",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "source_month": 58,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/58"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 59,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 217,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "as_of": 59,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/60/966ab53428cdc6f8e942709c",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "source_month": 59,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/59"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 151,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 0,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 60,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 151,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 0,
+              "water_used": 0
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "as_of": 60,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 1,
+              "unsheltered": 1
+            },
+            "refs": [
+              "stat/58/region%3Alingnan/region%3Alingnan/local_recovery_return/"
+            ]
+          }
+        },
+        {
+          "batch": "batch/61/0ef5c3bca79639402752a3f4",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "source_month": 60,
+              "unhoused_stayers": 1,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/60"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 61,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "as_of": 61,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/62/07138e73d1dda61737b59912",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "source_month": 61,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/61"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 62,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 153,
+              "public_labor_used": 1,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "as_of": 62,
+              "capacity_shortfall": 14,
+              "housing_capacity": 220,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 4
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/63/871b19fca9d2bde1eecd1c61",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "source_month": 62,
+              "unhoused_stayers": 4,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/62"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 63,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 2,
+              "people": 234,
+              "productive_workers": 151,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/63",
+            "numbers": {
+              "as_of": 63,
+              "capacity_shortfall": 15,
+              "housing_capacity": 220,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 4
+            },
+            "refs": []
+          }
+        }
+      ],
+      "gzip_sha256": "e867cbd03d38dbde3acf5544e8eb64a66d2567ba5724e91c63ed55fb9937b8b8",
+      "input": "../qa-independent/feedback-final-98a-one-local-receipt/pressure/world.json.gz",
+      "interventions": [
+        {
+          "Day": 1530,
+          "Key": "qa/feedback/one-statistic",
+          "PoolId": "stat/51/region%3Alingnan/region%3Alingnan/local_recovery_return/"
+        }
+      ],
+      "months": 63,
+      "options": {
+        "BlockedRoutes": [],
+        "Details": false,
+        "HistoryEnabled": true,
+        "Parameters": {
+          "building_assets": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "cabinet_opportunity": {
+            "Numbers": {
+              "enabled": 0
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "outcome_feedback": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "repair_procurement": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {
+              "mode": "purchase"
+            }
+          }
+        },
+        "Profile": "jianghuai_shallow_storage",
+        "Relief": true,
+        "Seed": 0,
+        "Shock": true,
+        "StartYear": 1640
+      },
+      "source": "226453a96e35e65e5aa83446dfc86261392d0a90b018f5057266318972c08186",
+      "state_sha256": "9ec2bc0569abe997843db805e2dcc0a182588231b0979dc75660000b9c8933b5"
+    },
+    "off": {
+      "frames": [
+        {
+          "batch": "batch/51/b719c43f0f2217306511af80",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/50",
+            "numbers": {
+              "source_month": 50,
+              "unhoused_stayers": 6,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/50"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 51,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "as_of": 51,
+              "capacity_shortfall": 15,
+              "housing_capacity": 218,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 6
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/52/ae010aaf6cedb8fcf9a1d5ac",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "source_month": 51,
+              "unhoused_stayers": 6,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/51"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 52,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "as_of": 52,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/53/dbbfe04fc7f1a17d7c15469f",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "source_month": 52,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/52"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 53,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "as_of": 53,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/54/dd1387a7a870bbec800d64d1",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "source_month": 53,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/53"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 54,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "as_of": 54,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/55/c444227d584e2ec306b652c3",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "source_month": 54,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/54"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 55,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 2,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "as_of": 55,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/56/6f62335051fe985a220152cd",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "source_month": 55,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/55"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 56,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "as_of": 56,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/57/3f8808a25894db04ee43fae9",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "source_month": 56,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/56"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 57,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "as_of": 57,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/58/d09f251ad90f4416130e6f52",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "source_month": 57,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/57"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 58,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "as_of": 58,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/59/d473bb98742b7f7fddcdb7b3",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "source_month": 58,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/58"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 59,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 217,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "as_of": 59,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/60/1d6728ccba8e34b9121ab390",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "source_month": 59,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/59"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 151,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 0,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 60,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 151,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 0,
+              "water_used": 0
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "as_of": 60,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/61/dd8df04c9308e269d2e13bd0",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "source_month": 60,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/60"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 61,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "as_of": 61,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/62/84acfc85587ad8ea50b6c796",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "source_month": 61,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/61"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 62,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "as_of": 62,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/63/f36e43552a8d31ef37d50d39",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "source_month": 62,
+              "unhoused_stayers": 2,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/62"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 63,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 2,
+              "people": 234,
+              "productive_workers": 151,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/63",
+            "numbers": {
+              "as_of": 63,
+              "capacity_shortfall": 13,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/64/3f986e41625e98fa67c23faa",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/63",
+            "numbers": {
+              "source_month": 63,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/63"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 150,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 64,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 150,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 222,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/64",
+            "numbers": {
+              "as_of": 64,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/65/8331d042be4220dc41dd7f04",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/64",
+            "numbers": {
+              "source_month": 64,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/64"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 65,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/65",
+            "numbers": {
+              "as_of": 65,
+              "capacity_shortfall": 13,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/66/5eb739b4c8cc67751622b996",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/65",
+            "numbers": {
+              "source_month": 65,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/65"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 66,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/66",
+            "numbers": {
+              "as_of": 66,
+              "capacity_shortfall": 13,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/67/f4c5ef0b66bce1a99436b3e7",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/66",
+            "numbers": {
+              "source_month": 66,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/66"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 67,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 219,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/67",
+            "numbers": {
+              "as_of": 67,
+              "capacity_shortfall": 14,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/68/e223d41b047d699627ae6272",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/67",
+            "numbers": {
+              "source_month": 67,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/67"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 150,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 68,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 150,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/68",
+            "numbers": {
+              "as_of": 68,
+              "capacity_shortfall": 13,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/69/b41e57065d5caa40b5087310",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/68",
+            "numbers": {
+              "source_month": 68,
+              "unhoused_stayers": 2,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/68"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 69,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/69",
+            "numbers": {
+              "as_of": 69,
+              "capacity_shortfall": 14,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/70/88bce70e439d8ed7cd754b00",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/69",
+            "numbers": {
+              "source_month": 69,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/69"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 70,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/70",
+            "numbers": {
+              "as_of": 70,
+              "capacity_shortfall": 14,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/71/3e1bf1db9fcaf5d593850a6b",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/70",
+            "numbers": {
+              "source_month": 70,
+              "unhoused_stayers": 2,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/70"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 71,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 216,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 2,
+              "people": 236,
+              "productive_workers": 151,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/71",
+            "numbers": {
+              "as_of": 71,
+              "capacity_shortfall": 14,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/72/0c346035a5b7d8d1b8310623",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/71",
+            "numbers": {
+              "source_month": 71,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/71"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 151,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 0,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 72,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 151,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 0,
+              "water_used": 0
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/72",
+            "numbers": {
+              "as_of": 72,
+              "capacity_shortfall": 14,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        }
+      ],
+      "gzip_sha256": "25c795730d881f966d106e8e6556f620a315d8cf6e4e6b9e86c49673b0773e42",
+      "input": "../qa-independent/feedback-final-98a-no-local-shelter/pressure/world.json.gz",
+      "interventions": [],
+      "months": 72,
+      "options": {
+        "BlockedRoutes": [],
+        "Details": false,
+        "HistoryEnabled": true,
+        "Parameters": {
+          "building_assets": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "cabinet_opportunity": {
+            "Numbers": {
+              "enabled": 0
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "local_recovery": {
+            "Numbers": {
+              "shelter_feedback_enabled": 0
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "outcome_feedback": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "repair_procurement": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {
+              "mode": "purchase"
+            }
+          }
+        },
+        "Profile": "jianghuai_shallow_storage",
+        "Relief": true,
+        "Seed": 0,
+        "Shock": true,
+        "StartYear": 1640
+      },
+      "source": "226453a96e35e65e5aa83446dfc86261392d0a90b018f5057266318972c08186",
+      "state_sha256": "2b04df9d8b0d30268f5a62becf4af725df80c726cbfd4732c20d9487b12589fb"
+    },
+    "on": {
+      "frames": [
+        {
+          "batch": "batch/51/c7718064a34cff802b71f878",
+          "completed_public_work": [
+            {
+              "Basis": "group_pressure/lingnan/48",
+              "Numbers": {
+                "as_of": 51,
+                "care_units": 0,
+                "cloth_used": 0,
+                "grant/ming": 1,
+                "grant_sessions": 1,
+                "labor_month": 50,
+                "office_hours": 1,
+                "reception_units": 1,
+                "reconstruction_units": 0,
+                "resident_places": 1,
+                "service_units": 1,
+                "substitutes_worked": 0,
+                "volunteer_workers": 1,
+                "workers_used": 1
+              },
+              "Refs": [
+                "region_social_settled/lingnan/50",
+                "stat/47/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/49/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/47/treasury%3Aming/region%3Alingnan/relief_arrived/recovery_service",
+                "flow/46/relief/treasury%3Aming/lingnan/recovery_service/shuntian%3Enorth_china%7Cnorth_china%3Ecentral_plains%7Ccentral_plains%3Emiddle_yangtze%7Cmiddle_yangtze%3Elingnan/stat%2F44%2Fregion%253Alingnan%2Fpolity%253Aming%2Flocal_recovery_return%2F/"
+              ],
+              "Subject": "lingnan",
+              "Text": {
+                "controller": "ming",
+                "purpose": "recovery_service",
+                "rechecked_housing_report": "stat/49/region%3Alingnan/region%3Alingnan/regional_return/",
+                "region": "lingnan",
+                "resident_report": "stat/47/region%3Alingnan/region%3Alingnan/regional_return/",
+                "service": "reception",
+                "sponsor": "ming",
+                "store_custodian": "ming"
+              },
+              "Topic": "local_recovery_completed"
+            }
+          ],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/50",
+            "numbers": {
+              "source_month": 50,
+              "unhoused_stayers": 6,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/50"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 51,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "as_of": 51,
+              "capacity_shortfall": 15,
+              "housing_capacity": 218,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 6
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/52/a5703eab91a6da19a172f7a6",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/51",
+            "numbers": {
+              "source_month": 51,
+              "unhoused_stayers": 6,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/51"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 52,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "as_of": 52,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/53/a614e7874d154e6d8720ccb5",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/52",
+            "numbers": {
+              "source_month": 52,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/52"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 53,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "as_of": 53,
+              "capacity_shortfall": 10,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 232,
+              "service_hosted": 1,
+              "unsheltered": 1
+            },
+            "refs": [
+              "stat/51/region%3Alingnan/region%3Alingnan/local_recovery_return/"
+            ]
+          }
+        },
+        {
+          "batch": "batch/54/63470a6ed00264490fa12ffb",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/53",
+            "numbers": {
+              "source_month": 53,
+              "unhoused_stayers": 1,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/53"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 54,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 49,
+              "hunger_shortfall": 0,
+              "need": 49,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 232,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "as_of": 54,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/55/15070fb485009f4a39302b33",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/54",
+            "numbers": {
+              "source_month": 54,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/54"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 55,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 218,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 2,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "as_of": 55,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/56/af3a557d89e8e1b4837c4a45",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/55",
+            "numbers": {
+              "source_month": 55,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/55"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 56,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "as_of": 56,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/57/afe86ef5b6d2d41b7a75eb7a",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/56",
+            "numbers": {
+              "source_month": 56,
+              "unhoused_stayers": 2,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/56"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 57,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 151,
+              "public_labor_used": 1,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "as_of": 57,
+              "capacity_shortfall": 11,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 233,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/58/a5d60f03169f6b7920a1d388",
+          "completed_public_work": [
+            {
+              "Basis": "group_pressure/lingnan/55",
+              "Numbers": {
+                "as_of": 58,
+                "care_units": 0,
+                "cloth_used": 0,
+                "grant/ming": 1,
+                "grant_sessions": 1,
+                "labor_month": 57,
+                "office_hours": 1,
+                "reception_units": 1,
+                "reconstruction_units": 0,
+                "resident_places": 1,
+                "service_units": 1,
+                "substitutes_worked": 0,
+                "volunteer_workers": 1,
+                "workers_used": 1
+              },
+              "Refs": [
+                "region_social_settled/lingnan/57",
+                "stat/54/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/56/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/47/treasury%3Aming/region%3Alingnan/relief_arrived/recovery_service",
+                "flow/46/relief/treasury%3Aming/lingnan/recovery_service/shuntian%3Enorth_china%7Cnorth_china%3Ecentral_plains%7Ccentral_plains%3Emiddle_yangtze%7Cmiddle_yangtze%3Elingnan/stat%2F44%2Fregion%253Alingnan%2Fpolity%253Aming%2Flocal_recovery_return%2F/"
+              ],
+              "Subject": "lingnan",
+              "Text": {
+                "controller": "ming",
+                "purpose": "recovery_service",
+                "rechecked_housing_report": "stat/56/region%3Alingnan/region%3Alingnan/regional_return/",
+                "region": "lingnan",
+                "resident_report": "stat/54/region%3Alingnan/region%3Alingnan/regional_return/",
+                "service": "reception",
+                "sponsor": "ming",
+                "store_custodian": "ming"
+              },
+              "Topic": "local_recovery_completed"
+            }
+          ],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/57",
+            "numbers": {
+              "source_month": 57,
+              "unhoused_stayers": 2,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/57"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 58,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 233,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "as_of": 58,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/59/e05c711ce370d40d4a1b3e21",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/58",
+            "numbers": {
+              "source_month": 58,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/58"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 59,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 217,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "as_of": 59,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/60/76f2d657d43cb3338b56bab5",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/59",
+            "numbers": {
+              "source_month": 59,
+              "unhoused_stayers": 2,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/59"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 151,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 0,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 60,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 151,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 0,
+              "water_used": 0
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "as_of": 60,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 1,
+              "unsheltered": 1
+            },
+            "refs": [
+              "stat/58/region%3Alingnan/region%3Alingnan/local_recovery_return/"
+            ]
+          }
+        },
+        {
+          "batch": "batch/61/12a0abd1e2934ae9bda45507",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/60",
+            "numbers": {
+              "source_month": 60,
+              "unhoused_stayers": 1,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/60"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 61,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "as_of": 61,
+              "capacity_shortfall": 12,
+              "housing_capacity": 222,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 2
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/62/2ba99eff4e70c7995ab36527",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/61",
+            "numbers": {
+              "source_month": 61,
+              "unhoused_stayers": 2,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/61"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 62,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 153,
+              "public_labor_used": 1,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "as_of": 62,
+              "capacity_shortfall": 14,
+              "housing_capacity": 220,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 4
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/63/dc70340d691eee0f80ead214",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/62",
+            "numbers": {
+              "source_month": 62,
+              "unhoused_stayers": 4,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/62"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 63,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 2,
+              "people": 234,
+              "productive_workers": 151,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/63",
+            "numbers": {
+              "as_of": 63,
+              "capacity_shortfall": 15,
+              "housing_capacity": 220,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 4
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/64/1104e82eb210d00f63f28e61",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/63",
+            "numbers": {
+              "source_month": 63,
+              "unhoused_stayers": 4,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/63"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 64,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 221,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 154,
+              "public_labor_used": 1,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/64",
+            "numbers": {
+              "as_of": 64,
+              "capacity_shortfall": 10,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 234,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/65/499df5f7d4492baf98b52c79",
+          "completed_public_work": [
+            {
+              "Basis": "group_pressure/lingnan/62",
+              "Numbers": {
+                "as_of": 65,
+                "care_units": 0,
+                "cloth_used": 0,
+                "grant/ming": 1,
+                "grant_sessions": 1,
+                "labor_month": 64,
+                "office_hours": 1,
+                "reception_units": 1,
+                "reconstruction_units": 0,
+                "resident_places": 1,
+                "service_units": 1,
+                "substitutes_worked": 0,
+                "volunteer_workers": 1,
+                "workers_used": 1
+              },
+              "Refs": [
+                "region_social_settled/lingnan/64",
+                "stat/61/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/63/region%3Alingnan/region%3Alingnan/regional_return/",
+                "stat/48/treasury%3Aming/region%3Alingnan/relief_arrived/recovery_service",
+                "flow/47/relief/treasury%3Aming/lingnan/recovery_service/shuntian%3Enorth_china%7Cnorth_china%3Ecentral_plains%7Ccentral_plains%3Emiddle_yangtze%7Cmiddle_yangtze%3Elingnan/stat%2F45%2Fregion%253Alingnan%2Fpolity%253Aming%2Flocal_recovery_return%2F/"
+              ],
+              "Subject": "lingnan",
+              "Text": {
+                "controller": "ming",
+                "purpose": "recovery_service",
+                "rechecked_housing_report": "stat/63/region%3Alingnan/region%3Alingnan/regional_return/",
+                "region": "lingnan",
+                "resident_report": "stat/61/region%3Alingnan/region%3Alingnan/regional_return/",
+                "service": "reception",
+                "sponsor": "ming",
+                "store_custodian": "ming"
+              },
+              "Topic": "local_recovery_completed"
+            }
+          ],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/64",
+            "numbers": {
+              "source_month": 64,
+              "unhoused_stayers": 0,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/64"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 65,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 234,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/65",
+            "numbers": {
+              "as_of": 65,
+              "capacity_shortfall": 11,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/66/057631c515fdc4343fd3d690",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/65",
+            "numbers": {
+              "source_month": 65,
+              "unhoused_stayers": 0,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/65"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 66,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/66",
+            "numbers": {
+              "as_of": 66,
+              "capacity_shortfall": 11,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/67/442854c0502b4c8dafde9e2a",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/66",
+            "numbers": {
+              "source_month": 66,
+              "unhoused_stayers": 0,
+              "workers_after": 153,
+              "workers_before": 153,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/66"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 148,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 67,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 148,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 219,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 153,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/67",
+            "numbers": {
+              "as_of": 67,
+              "capacity_shortfall": 12,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/68/5d6ab758ba496da7ffdc86d4",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/67",
+            "numbers": {
+              "source_month": 67,
+              "unhoused_stayers": 0,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/67"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 150,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 68,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 150,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/68",
+            "numbers": {
+              "as_of": 68,
+              "capacity_shortfall": 11,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 235,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/69/64e2d82948fdb06e1e2907f7",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/68",
+            "numbers": {
+              "source_month": 68,
+              "unhoused_stayers": 0,
+              "workers_after": 152,
+              "workers_before": 152,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/68"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 147,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 69,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 147,
+              "consumed": 50,
+              "hunger_shortfall": 0,
+              "need": 50,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 0,
+              "people": 235,
+              "productive_workers": 152,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/69",
+            "numbers": {
+              "as_of": 69,
+              "capacity_shortfall": 12,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/70/613d540d2e126ade9aa84046",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/69",
+            "numbers": {
+              "source_month": 69,
+              "unhoused_stayers": 0,
+              "workers_after": 154,
+              "workers_before": 154,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/69"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 149,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 70,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 149,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 154,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/70",
+            "numbers": {
+              "as_of": 70,
+              "capacity_shortfall": 12,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/71/1c78a23c3819f095a4328588",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/70",
+            "numbers": {
+              "source_month": 70,
+              "unhoused_stayers": 0,
+              "workers_after": 151,
+              "workers_before": 151,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/70"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 146,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 1,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 71,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 146,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 216,
+              "water_need": 22,
+              "water_used": 22
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 3,
+              "household_formation_workers": 2,
+              "people": 236,
+              "productive_workers": 151,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/71",
+            "numbers": {
+              "as_of": 71,
+              "capacity_shortfall": 12,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        },
+        {
+          "batch": "batch/72/8ceb33039ea1d45e36b368f6",
+          "completed_public_work": [],
+          "housing_labor_settled": {
+            "basis": "housing/lingnan/71",
+            "numbers": {
+              "source_month": 71,
+              "unhoused_stayers": 0,
+              "workers_after": 155,
+              "workers_before": 155,
+              "workers_lost": 0
+            },
+            "refs": [
+              "housing/lingnan/71"
+            ]
+          },
+          "industrial_labor": {
+            "basis": "",
+            "numbers": {
+              "agricultural_workers": 151,
+              "bast_establishment_workers": 0,
+              "land_labor_used": 0,
+              "workers": 4
+            },
+            "refs": []
+          },
+          "month": 72,
+          "region_environment_settled": {
+            "basis": "",
+            "numbers": {
+              "able_workers": 151,
+              "consumed": 51,
+              "hunger_shortfall": 0,
+              "need": 51,
+              "production": 0,
+              "water_need": 0,
+              "water_used": 0
+            },
+            "refs": []
+          },
+          "region_social_settled": {
+            "basis": "",
+            "numbers": {
+              "care_workers": 2,
+              "household_formation_workers": 0,
+              "people": 236,
+              "productive_workers": 155,
+              "public_labor_used": 0,
+              "qualified_service_workers": 6,
+              "service_workers": 0,
+              "students": 3,
+              "teachers": 1
+            },
+            "refs": []
+          },
+          "regional_shelter_balance": {
+            "basis": "housing/lingnan/72",
+            "numbers": {
+              "as_of": 72,
+              "capacity_shortfall": 12,
+              "housing_capacity": 224,
+              "kin_hosted": 0,
+              "people": 236,
+              "service_hosted": 0,
+              "unsheltered": 0
+            },
+            "refs": []
+          }
+        }
+      ],
+      "gzip_sha256": "4285d48fa28c3b75fb384e9923fdf1ed030f0b877a90b795726b20bab895f258",
+      "input": "../qa-independent/feedback-final-98a-no-cabinet/pressure/world.json.gz",
+      "interventions": [],
+      "months": 72,
+      "options": {
+        "BlockedRoutes": [],
+        "Details": false,
+        "HistoryEnabled": true,
+        "Parameters": {
+          "building_assets": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "cabinet_opportunity": {
+            "Numbers": {
+              "enabled": 0
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "outcome_feedback": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {}
+          },
+          "repair_procurement": {
+            "Numbers": {
+              "enabled": 1
+            },
+            "Refs": [],
+            "Text": {
+              "mode": "purchase"
+            }
+          }
+        },
+        "Profile": "jianghuai_shallow_storage",
+        "Relief": true,
+        "Seed": 0,
+        "Shock": true,
+        "StartYear": 1640
+      },
+      "source": "226453a96e35e65e5aa83446dfc86261392d0a90b018f5057266318972c08186",
+      "state_sha256": "816353f45a45a5c3354749f20891005e2dd7010ab2567a2bf826f911912326bd"
+    }
+  },
+  "comparisons": {
+    "held": {
+      "end": 63,
+      "physical_differences": [],
+      "start": 54
+    },
+    "off": {
+      "end": 72,
+      "physical_differences": [
+        {
+          "housing_work_loss": [
+            0,
+            0
+          ],
+          "month": 57,
+          "physical_differences": {
+            "able_workers": [
+              146,
+              147
+            ]
+          },
+          "public_labor": [
+            1,
+            0
+          ]
+        },
+        {
+          "housing_work_loss": [
+            0,
+            0
+          ],
+          "month": 62,
+          "physical_differences": {
+            "able_workers": [
+              148,
+              149
+            ]
+          },
+          "public_labor": [
+            1,
+            0
+          ]
+        },
+        {
+          "housing_work_loss": [
+            0,
+            0
+          ],
+          "month": 64,
+          "physical_differences": {
+            "able_workers": [
+              149,
+              150
+            ],
+            "production": [
+              221,
+              222
+            ]
+          },
+          "public_labor": [
+            1,
+            0
+          ]
+        }
+      ],
+      "start": 54
+    }
+  },
+  "limits": [
+    "hosted people and released beds are not automatically released workers",
+    "held receipt run ends at month63, not month72",
+    "public_labor_used is allocation; only local_recovery_completed is proof of completed service"
+  ],
+  "scope": "read-only same-region final shelter effects; separate from baseline Core6d evidence",
+  "source": "226453a96e35e65e5aa83446dfc86261392d0a90b018f5057266318972c08186"
+}

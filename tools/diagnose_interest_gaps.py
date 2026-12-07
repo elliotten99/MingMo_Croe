@@ -100,7 +100,42 @@ def inspect(path, out, late):
              'actual_recent_tax_rows':sum(bool(r['actual_recent_tax']) for r in rows),
              'actual_recent_service_rows':sum(bool(r['actual_recent_performed_service']) for r in rows),
              'scope':'Observed fact prerequisites only; no threshold/weight changes. Private counterparty supply is recorded physically but is not promoted to a public region receipt. Unresolved rows remain unresolved.'}
+    cross_supply=[]
+    for pool in pools:
+        if pool['Kind']!='trade' or pool['Status']!='settled' or pool['StartMonth']<late or pool['Grain']<=0:continue
+        seller,buyer=loc(pool['Origin']),loc(pool['Destination'])
+        if seller not in at[pool['StartMonth']] or buyer not in at[pool['StartMonth']]:continue
+        selling_polity,buying_polity=at[pool['StartMonth']][seller],at[pool['StartMonth']][buyer]
+        if selling_polity==buying_polity:continue
+        related=[o for o in signals if pool['Id'] in o['Values']['Refs']]
+        addressed=[o for o in related if o['Recipient']=='region:'+buyer and o['Topic']=='trade_received']
+        relayed=[o for o in signals if o['Topic']=='civil_alignment' and o['Recipient']=='polity:'+buying_polity and any(r['Id'] in o['Values']['Refs'] for r in addressed)]
+        local_phase=min(doc['months']+1,pool['SettledMonth']+3)
+        need=latest('region:'+buyer,'region:'+buyer,'regional_return',local_phase)
+        repayments=[p for p in pools if p['Kind']=='payment' and p['Basis']==pool['Id'] and p['Status']=='settled']
+        relay_decisions=[]
+        for relay in relayed:
+            month=relay['ReceivedMonth']+1
+            if month>doc['months']:continue
+            allfacts=[f for g in batches[str(month)]['Facts'].values() for f in g]
+            relay_decisions.append({'decision_month':month,'actual_received_relay':relay,
+                'supplier_return_at_receiving_cabinet':latest('polity:'+buying_polity,'region:'+seller,'regional_return',month),
+                'supplier_own_local_need':latest('region:'+seller,'region:'+seller,'regional_return',month),
+                'actual_supplier_rank':[f for f in allfacts if f['Topic']=='cabinet_opportunity_rank' and f['Subject']==buying_polity and f['Text']['region']==seller],
+                'actual_cabinet_plan':[f for f in allfacts if f['Topic']=='aggregate_cabinet_plan' and f['Subject']==buying_polity]})
+        cross_supply.append({'actual_goods_pool':pool,'later_upper_decision_observations':relay_decisions,'origin_region':seller,'destination_region':buyer,
+            'supplier_controller_at_dispatch':selling_polity,'receiver_controller_at_dispatch':buying_polity,
+            'same_goods_settled_payment_pools':repayments,'related_actual_statistics':related,
+            'addressed_public_region_goods_receipts':addressed,'upper_relay_of_same_local_receipt':relayed,
+            'local_need_before_next_possible_relay':need,
+            'scope':'Physical private/local trade is not automatically a public regional receipt or cabinet interest.'})
+    summary['late_actual_cross_polity_trade_pools']=len(cross_supply)
+    summary['late_actual_cross_polity_trade_grain']=sum(x['actual_goods_pool']['Grain'] for x in cross_supply)
+    summary['late_same_goods_actually_returned_silver']=sum(p['Silver'] for x in cross_supply for p in x['same_goods_settled_payment_pools'])
+    summary['cross_supply_with_public_local_receipt']=sum(bool(x['addressed_public_region_goods_receipts']) for x in cross_supply)
+    summary['cross_supply_relayed_to_own_cabinet']=sum(bool(x['upper_relay_of_same_local_receipt']) for x in cross_supply)
     out.mkdir(parents=True,exist_ok=False)
+    with gzip.open(out/'cross-polity-supply.json.gz','wt',encoding='utf-8') as f:json.dump(cross_supply,f,ensure_ascii=False)
     (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     with gzip.open(out/'rows.json.gz','wt',encoding='utf-8') as f:json.dump(rows,f,ensure_ascii=False)
     print(json.dumps(summary,ensure_ascii=False),flush=True)

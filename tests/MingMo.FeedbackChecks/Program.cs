@@ -80,10 +80,10 @@ namespace MingMo.FeedbackChecks
             if(!new[]{"ordinary","pressure","buffer"}.Contains(scenario)||months<13||output==null||Directory.Exists(output))throw new ArgumentException("New output, >=13 months and known scenario required");
             Directory.CreateDirectory(output);var options=Options(scenario,seed);
             foreach(var s in settings){if(!options.Parameters.ContainsKey(s.Item1))options.Parameters[s.Item1]=new Record();options.Parameters[s.Item1].Numbers[s.Item2]=s.Item3;}
-            var opening=Geography.Create(options);var world=Game.Open(options);var initial=world.State;bool replay=false;
+            var opening=Geography.Create(options);var world=Game.Open(options);var initial=world.State;bool replay=false;string replayHash="";
             if(hold==null) {
                 world.AdvanceTo(359);string save=world.Save();File.WriteAllText(Path.Combine(output,"day359.mms"),save);
-                world.AdvanceTo(390);var resumed=Game.Restore(save);resumed.AdvanceTo(390);replay=world.StateHash()==resumed.StateHash();Check(replay,"cross-year same-version replay at day390");
+                world.AdvanceTo(390);var resumed=Game.Restore(save);resumed.AdvanceTo(390);replayHash=world.StateHash();replay=replayHash==resumed.StateHash();Check(replay,"cross-year same-version replay at day390");
             } else {
                 world.AdvanceTo(holdMonth*30);var before=world.State;
                 Check(before.SignalPools.ContainsKey(hold)&&before.SignalPools[hold].Status=="pending","intervention requires one actual pending statistic");
@@ -96,7 +96,7 @@ namespace MingMo.FeedbackChecks
             if(hold!=null)Check(state.Interventions.Count==1&&state.SignalPools[hold].Status=="withheld"&&!state.Known.Values.Any(o=>o.Id==hold),"exactly one withheld reply never arrives");
             using(var file=File.Create(Path.Combine(output,"world.json.gz")))using(var gzip=new GZipStream(file,CompressionLevel.Optimal))JsonSerializer.Serialize(gzip,new{source=SourceIdentity.Sha256,scenario,seed,months,options,opening,initial=initial.Accounts,state_sha256=world.StateHash(),world=state},Json);
             File.WriteAllText(Path.Combine(output,"final.mms"),world.Save());
-            var receipt=new{passed=failures.Count==0,source=SourceIdentity.Sha256,scenario,seed,months,assertions,failures,cross_year_replay_day390=replay,interventions=state.Interventions,state_sha256=world.StateHash(),details=options.Details};
+            var receipt=new{passed=failures.Count==0,source=SourceIdentity.Sha256,scenario,seed,months,assertions,failures,cross_year_replay_day390=replay,replay_day390_state_sha256=replayHash,interventions=state.Interventions,state_sha256=world.StateHash(),details=options.Details};
             File.WriteAllText(Path.Combine(output,"checks.json"),JsonSerializer.Serialize(receipt,Json)+"\n");Console.WriteLine(JsonSerializer.Serialize(receipt,Json));return failures.Count==0?0:1;
         }
     }

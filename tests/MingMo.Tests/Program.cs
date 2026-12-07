@@ -12,6 +12,7 @@ namespace MingMo.Tests
                 Check("environment",EnvironmentChecks.Run);
                 Check("environment-dynamics",EnvironmentDynamicsChecks.Run);
                 Check("environment-recovery",EnvironmentRecoveryChecks.Run);
+                Check("nature-feedback",NatureFeedbackChecks.Run);
                 Check("economy",EconomyChecks.Run);
                 Check("polities",PolitiesChecks.Run);
                 Check("cabinet-opportunities",CabinetOpportunityChecks.RunQuick);

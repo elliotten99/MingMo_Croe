@@ -33,6 +33,10 @@ evidence=json.loads(files["verification.json"])
 if evidence.get("candidate_options"):
     for name in ("NAT02_PHYSICAL_ACCEPTANCE.md","REGIONAL_SOURCE_BOUNDS.md"):
         files["docs/"+name]=(root/"docs"/name).read_bytes()
+if "--outcome-feedback" in evidence.get("candidate_options",[]):
+    for name in ("DATA_QUERY_FILTER_STATUS.md","DATA_FEEDBACK_EVIDENCE.md"):
+        files["docs/"+name]=(root/"docs"/name).read_bytes()
+    files["tools/audit_outcome_feedback.py"]=(root/"tools/audit_outcome_feedback.py").read_bytes()
 if evidence["core_dll_sha256"] != hashlib.sha256(files["cli/MingMo.Core.dll"]).hexdigest():
     raise ValueError("Verification evidence belongs to a different core DLL")
 if args.reference_db:
@@ -72,10 +76,11 @@ files["README.md"]=("运行需要 .NET 8 Runtime。解压后执行：\n\n"
     "史料查询示例：python research/world_reference.py query research/opening.sqlite --year 1640 --term 黄册。角色当时所知使用 CLI 的 --actor 与 --recall-month。\n\nunity 子目录包含同一规则源码与程序集定义。当前版本的 Player 尚待宿主回放验证。\n").encode()
 if evidence.get("candidate_options"):
     candidate_flags=" ".join(evidence["candidate_options"])
+    cutoff=evidence.get("end_day",1440)
     files["README.md"] += (
         "\n本候选与冻结 PR #12 分开验收。运行与原账相同的复合压力样件：\n\n"
-        f"`dotnet cli/MingMo.Cli.dll --start-year {evidence['start_year']} --seed {evidence['seed']} --opening-profile {evidence['profile']} {candidate_flags} --day 1440`\n\n"
-        "从随包 day359.mms 续至第1440日可核对 verification.json 的终态。"
+        f"`dotnet cli/MingMo.Cli.dll --start-year {evidence['start_year']} --seed {evidence['seed']} --opening-profile {evidence['profile']} {candidate_flags} --day {cutoff}`\n\n"
+        f"从随包 day359.mms 续至第{cutoff}日可核对 verification.json 的终态。"
         "在不加候选选项的通常开局中，内阁与公料采购沿用冻结行为。\n").encode()
 files["contents.sha256"]="".join(hashlib.sha256(files[k]).hexdigest()+"  "+k+"\n" for k in sorted(files)).encode()
 with ZipFile(args.output,"w") as z:
