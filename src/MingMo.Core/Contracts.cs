@@ -28,7 +28,8 @@ namespace MingMo.Core
     public sealed class RegionSpec : Record
     {
         public string Id="", Label="", Polity="", LegalPolity="", Controller="", Basin="";
-        public long Fiber, Yarn, Cloth;
+        public long Fiber, BastFiber, Yarn, Cloth;
+        public SortedDictionary<string,long> SectorStock=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public long People, Grain, Silver, YieldPerMonth, NeedPerMonth;
         public long WaterNeed, SoilCapacity, OpeningSoilWater, SoilEvaporationBp;
         public int CropCycleMonths=1, SaleReserveMonths=1;
@@ -81,7 +82,12 @@ namespace MingMo.Core
 
     public sealed class IndustrySettlement
     {
-        public long FiberProduced, FiberUsed, YarnProduced, YarnUsed, ClothProduced, ClothUsed, WorkersUsed;
+        public long FiberProduced, FiberUsed, BastFiberProduced, BastFiberUsed;
+        public long YarnProduced, YarnUsed, ClothProduced, ClothUsed, WorkersUsed;
+        public long SectorWorkers, FoodDelivered;
+        public SortedDictionary<string,long> SectorProduced=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> SectorUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> FoodInputs=new SortedDictionary<string,long>(StringComparer.Ordinal);
     }
 
     public sealed class Opening
@@ -115,14 +121,16 @@ namespace MingMo.Core
         public long People, Grain, Silver, Produced, Consumed, Births, Deaths, MigrationIn, MigrationOut;
         public long Need, LastYield, Shortfall, AbleWorkers, MigrationPressure, WaterPercent=100;
         public long QualifiedWorkers, QualifiedServiceWorkers;
-        public long NonfarmWorkers, JudicialHoursUsed, Fiber,Yarn,Cloth,TaxRemitted,WorkingCapital;
-        public long FiberProduced,FiberUsed,YarnProduced,YarnUsed,ClothProduced,ClothUsed;
+        public long ProvisionConsumed, IndustryFoodProduced, CareMedicine, MedicineConsumed, ServiceLaborDue, ServiceWorkers;
+        public SortedDictionary<string,long> SectorStock=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public long NonfarmWorkers, JudicialHoursUsed, Fiber,BastFiber,Yarn,Cloth,TaxRemitted,WorkingCapital;
+        public long FiberProduced,FiberUsed,BastFiberProduced,BastFiberUsed,YarnProduced,YarnUsed,ClothProduced,ClothUsed;
         public long CivilCapacityBonus, PublicLaborDue, PublicWorks, PublicBacklog;
     }
 
     public sealed class RegionSettlement
     {
-        public long NonfarmWorkers;
+        public long NonfarmWorkers, MedicineUsed, ServiceWorkers;
         public long QualifiedWorkers, QualifiedServiceWorkers;
         public long Produced, Consumed, Births, Deaths, Need, AbleWorkers, MigrationPressure, WaterPercent=100;
     }
@@ -130,6 +138,7 @@ namespace MingMo.Core
     public sealed class Jurisdiction
     {
         public string Region="", LegalPolity="", Controller="", Collector="", Basis="";
+        public int ControllerSince, CollectorSince;
     }
 
     public sealed class Policy
@@ -137,6 +146,27 @@ namespace MingMo.Core
         public string Kind="", Region="", Polity="", Purpose="", Basis="";
         public long Limit;
         public int StartMonth, EndMonth;
+    }
+
+    public class ProvisionOrder
+    {
+        public string Polity="", Region="", Target="", Posture="", Basis="", RenewalOf="";
+        public long Grain, Silver;
+        public int TermMonths=1;
+        public bool PledgeRenewal;
+    }
+
+    public sealed class ProvisionSettlement : ProvisionOrder
+    {
+        public string Id="", Treasury="";
+    }
+
+    public sealed class ServiceAccount
+    {
+        public string Id="", Polity="", Region="", Target="", Posture="", RenewalOf="", RenewedBy="", Status="funded";
+        public long FundedGrain, FundedSilver, ScheduledWork, Worked, Unstaffed, UnrenewedUnits;
+        public int StartMonth, FirstWorkMonth, ThroughMonth, RenewalDueMonth, ArrivedMonth;
+        public string TransitPool="";
     }
 
     public sealed class Modifier
@@ -194,6 +224,7 @@ namespace MingMo.Core
         public SortedDictionary<string,Jurisdiction> Jurisdictions=new SortedDictionary<string,Jurisdiction>(StringComparer.Ordinal);
         public SortedDictionary<string,long> CapacityBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,long> AdminBonus=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public List<ProvisionOrder> Provisions=new List<ProvisionOrder>();
         public List<FlowProposal> Flows=new List<FlowProposal>();
         public List<Signal> Signals=new List<Signal>();
         public List<Policy> Policies=new List<Policy>();
@@ -240,10 +271,13 @@ namespace MingMo.Core
         public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
         public SortedDictionary<string,IndustrySettlement> Industry=new SortedDictionary<string,IndustrySettlement>(StringComparer.Ordinal);
         public SortedDictionary<string,long> OfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> EconomyOfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public int Month, Year, MonthOfYear, CutoffExclusive;
         public SortedDictionary<string,Account> OpeningBalances=new SortedDictionary<string,Account>(StringComparer.Ordinal);
         public SortedDictionary<string,RegionSettlement> Regions=new SortedDictionary<string,RegionSettlement>(StringComparer.Ordinal);
         public SortedDictionary<string,List<Fact>> Facts=new SortedDictionary<string,List<Fact>>(StringComparer.Ordinal);
+        public List<ProvisionSettlement> Provisions=new List<ProvisionSettlement>();
+        public SortedDictionary<string,long> ServiceWorked=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public List<string> PostedFlows=new List<string>(), SettledFlows=new List<string>(), ReachedStatistics=new List<string>();
         public List<Policy> Policies=new List<Policy>();
     }
@@ -258,6 +292,7 @@ namespace MingMo.Core
     {
         public int Day, Month;
         public List<Intervention> Interventions=new List<Intervention>();
+        public SortedDictionary<string,ServiceAccount> ServiceAccounts=new SortedDictionary<string,ServiceAccount>(StringComparer.Ordinal);
         public SortedDictionary<string,CreditAccount> Credits=new SortedDictionary<string,CreditAccount>(StringComparer.Ordinal);
         public SortedDictionary<string,RentAccount> RentClaims=new SortedDictionary<string,RentAccount>(StringComparer.Ordinal);
         public SortedDictionary<string,long> FiberOfferSold=new SortedDictionary<string,long>(StringComparer.Ordinal);

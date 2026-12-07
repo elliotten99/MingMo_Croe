@@ -46,6 +46,7 @@ namespace MingMo.Core
             foreach(string k in new[]{"land_units","tenure_holding_units","tenure_layers_enabled","rent_silver_per_harvest","head_rent_silver_per_harvest","operating_term_months","succession_death_threshold","interim_operating_bp","land_labor_due","fiber_land_units","fiber_start_month","fiber_harvest_month"})Need(r.Numbers.ContainsKey(k)&&r.N(k)>=0,"Missing explicit land profile: "+k);
             Need(r.N("land_units")>0&&r.N("tenure_holding_units")>0&&r.N("tenure_holding_units")<=r.N("land_units")&&r.N("tenure_layers_enabled")>=1&&r.N("tenure_layers_enabled")<=2&&r.N("operating_term_months")>0&&r.N("succession_death_threshold")>0&&r.N("interim_operating_bp")<=10000,"Invalid land profile");
             Need(r.N("fiber_start_month")>=1&&r.N("fiber_start_month")<=r.N("fiber_harvest_month")&&r.N("fiber_harvest_month")<=12&&r.N("fiber_land_units")<=r.N("land_units"),"Invalid fibre season/area");
+            PlantMaterials.Validate(r);
             Need(r.N("tenure_layers_enabled")!=2||(r.Id=="nanjing"&&r.S("land_source_ref")=="xiuning_tenancy_transcription"),"Two-level rent exceeds the registered local source scope");
         }
         public static DomainState Initial(Opening opening)
@@ -61,7 +62,7 @@ namespace MingMo.Core
                 r.Numbers["operating_expires"]=cfg.N("operating_term_months");r.Numbers["operating_transferable"]=1;
                 r.Numbers["seen_deaths"]=0;r.Numbers["inheritance_started"]=0;r.Numbers["last_rent_harvest"]=0;
                 var local=result.Row("area/"+p.Key);local.Text["region"]=p.Key;local.Text["unaffected_title"]=p.Key;local.Text["unaffected_operator"]=p.Key;
-                local.Numbers["land_units"]=cfg.N("land_units");local.Numbers["unaffected_land_units"]=cfg.N("land_units")-cfg.N("tenure_holding_units");local.Numbers["fiber_cycle"]=0;local.Numbers["locked_fiber"]=0;local.Numbers["locked_grain"]=cfg.N("land_units");
+                local.Numbers["land_units"]=cfg.N("land_units");local.Numbers["unaffected_land_units"]=cfg.N("land_units")-cfg.N("tenure_holding_units");local.Numbers["fiber_cycle"]=0;local.Numbers["locked_fiber"]=0;local.Numbers["locked_grain"]=cfg.N("land_units");local.Numbers["locked_bast"]=0;
             }
             return result;
         }
@@ -175,20 +176,27 @@ namespace MingMo.Core
                     long demand=Previous(input,"nonfarm").Where(f=>f.Topic=="nonfarm_labor_requested"&&f.Subject==rid).Select(f=>f.N("workers")).DefaultIfEmpty(0).Max();
                     long shortage=Previous(input,"environment").Where(f=>f.Topic=="region_environment_settled"&&f.Subject==rid).Select(f=>f.N("hunger_shortfall")).DefaultIfEmpty(0).Max();
                     bool canInvest=input.Accounts[rid].Grain>=input.Accounts[rid].Need&&shortage==0;
-                    local.Numbers["locked_fiber"]=Enabled(input,"fiber_enabled")&&demand>0&&canInvest?Math.Min(holdingOperating,cfg.N("fiber_land_units")):0;
-                    local.Numbers["locked_grain"]=operating-local.N("locked_fiber");local.Numbers["fiber_cycle"]=input.Year;
+                    long bastDemand=Previous(input,"nonfarm").Where(f=>f.Topic=="bast_input_requested"&&f.Subject==rid).Select(f=>f.N("units")).DefaultIfEmpty(0).Max();
+                    var crop=PlantMaterials.Choose(cfg,holdingOperating,Enabled(input,"fiber_enabled")&&demand>0&&canInvest?cfg.N("fiber_land_units"):0,Enabled(input,"bast_enabled")&&canInvest?bastDemand:0,input.Accounts[rid]);
+                    local.Numbers["locked_fiber"]=crop.N("fiber_land_units");local.Numbers["locked_bast"]=crop.N("bast_land_units");
+                    local.Numbers["locked_grain"]=operating-local.N("locked_fiber")-local.N("locked_bast");local.Numbers["fiber_cycle"]=input.Year;
                 }
-                long fiber=season?Math.Min(holdingOperating,local.N("locked_fiber")):0;
-                long grain=local.N("fiber_cycle")==input.Year?Math.Min(Math.Max(0,operating-fiber),local.N("locked_grain")):operating;
+                long bast=Math.Min(holdingOperating,local.N("locked_bast"));
+                long fiber=season?Math.Min(holdingOperating-bast,local.N("locked_fiber")):0;
+                long grain=local.N("fiber_cycle")==input.Year?Math.Min(Math.Max(0,operating-fiber-bast),local.N("locked_grain")):operating-bast;
+                var bastCalendar=PlantMaterials.Calendar(cfg,input.Year,input.MonthOfYear);
+                bool bastActive=bast>0&&input.MonthOfYear>=bastCalendar.N("bast_start_month")&&input.MonthOfYear<=bastCalendar.N("bast_harvest_month");
                 bool grainActive=cfg.GrowingMonths.Contains(input.MonthOfYear),fiberActive=fiber>0&&input.MonthOfYear>=cfg.N("fiber_start_month")&&input.MonthOfYear<=cfg.N("fiber_harvest_month");
                 var physical=plan.Land[rid]=new Record();physical.Text["parcel_id"]=parcel.S("parcel_id");physical.Text["region"]=rid;
                 physical.Text["title_owner"]=parcel.S("title_owner");physical.Text["operating_holder"]=parcel.S("operating_holder");
-                physical.Numbers["land_units"]=local.N("land_units");physical.Numbers["case_land_units"]=parcel.N("land_units");physical.Numbers["case_operating_units"]=holdingOperating;physical.Numbers["unaffected_land_units"]=local.N("unaffected_land_units");physical.Numbers["operating_units"]=operating;physical.Numbers["grain_land_units"]=grain;physical.Numbers["fiber_land_units"]=fiber;physical.Numbers["fallow_land_units"]=local.N("land_units")-grain-fiber;
-                physical.Numbers["grain_active_units"]=grainActive?grain:0;physical.Numbers["fiber_active_units"]=fiberActive?fiber:0;
-                physical.Numbers["planted_share_bp"]=Scale(grain,10000,local.N("land_units"));physical.Numbers["water_need_bp"]=Scale((grainActive?grain:0)+(fiberActive?fiber:0),10000,local.N("land_units"));
-                physical.Numbers["land_labor_due"]=(grainActive||fiberActive)?cfg.N("land_labor_due"):0;
+                physical.Numbers["land_units"]=local.N("land_units");physical.Numbers["case_land_units"]=parcel.N("land_units");physical.Numbers["case_operating_units"]=holdingOperating;physical.Numbers["unaffected_land_units"]=local.N("unaffected_land_units");physical.Numbers["operating_units"]=operating;physical.Numbers["grain_land_units"]=grain;physical.Numbers["fiber_land_units"]=fiber;physical.Numbers["bast_land_units"]=bast;physical.Numbers["fallow_land_units"]=local.N("land_units")-grain-fiber-bast;
+                physical.Numbers["grain_active_units"]=grainActive?grain:0;physical.Numbers["fiber_active_units"]=fiberActive?fiber:0;physical.Numbers["bast_active_units"]=bastActive?bast:0;
+                physical.Numbers["planted_share_bp"]=Scale(grain,10000,local.N("land_units"));physical.Numbers["water_need_bp"]=Scale(checked(((grainActive?grain:0)+(fiberActive?fiber:0))*10000+(bastActive?bast:0)*cfg.N("bast_water_need_bp")),1,local.N("land_units"));
+                physical.Numbers["land_labor_due"]=(grainActive||fiberActive||bastActive)?cfg.N("land_labor_due"):0;
                 physical.Numbers["fiber_start_month"]=cfg.N("fiber_start_month");physical.Numbers["fiber_harvest_month"]=cfg.N("fiber_harvest_month");physical.Numbers["fiber_cycle"]=local.N("fiber_cycle");physical.Numbers["right_version"]=parcel.N("right_version");
-                Need(grain+fiber<=operating&&operating<=local.N("land_units")&&fiber<=holdingOperating,"Land area allocated twice");
+                foreach(var field in bastCalendar.Numbers)physical.Numbers[field.Key]=field.Value;
+                physical.Numbers["bast_season"]=local.N("fiber_cycle");
+                Need(grain+fiber+bast<=operating&&operating<=local.N("land_units")&&fiber+bast<=holdingOperating,"Land area allocated twice");
                 plan.State.Rows["plan/"+rid+"/"+Num(input.Month)]=CopyRow(physical);Emit(plan,"land_planned",rid,"land-rights/"+Num(parcel.N("right_version")),physical);
                 Assess(input,plan,rid,cfg,parcel);
             }

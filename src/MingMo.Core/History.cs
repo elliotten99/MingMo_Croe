@@ -9,7 +9,7 @@ namespace MingMo.Core
     // delayed aggregate observation pool. No Unity, native plugin or Python.
     public static class History
     {
-        public const string Version = "history/1";
+        public const string Version = "history/2";
         const string Climate = "https://cp.copernicus.org/articles/20/2287/2024/";
         const string Beijing = "https://www.dpm.org.cn/research_talk/252316.html";
 
@@ -21,12 +21,15 @@ namespace MingMo.Core
                 "No fixed county/month loss percentage is supported.");
             drought.Text["classification"] = "synthetic_magnitude";
             drought.Text["effect_group"] = "chen2024.jianghuai_drought";
-            drought.Text["channel"] = "water_loss_bp";
+            drought.Text["channel"] = "recharge_loss_bp";
+            drought.Text["physics_target"] = "huai_lower";
+            drought.Text["unit"] = "bp"; drought.Text["evidence_class"] = "model_parameter";
             drought.Numbers["value_bp"] = 2500;
             templates.Add("jianghuai.drought.v1", drought);
             var distress = Template("conditional_social", "jianghuai", 1640, 1641, Climate,
                 "chen2024.chongzhen_drought", "Inspect actual local water and food conditions",
                 "No automatic famine, migration or political collapse.");
+            distress.Text["delivery"] = "audit_only_when_regional_monitor_enabled";
             templates.Add("jianghuai.distress.v1", distress);
             var comparison = Template("comparison", "shuntian", 1644, 1644, Beijing,
                 "palace_museum.beijing1644", "Historical Beijing outcome comparison only",
@@ -39,7 +42,35 @@ namespace MingMo.Core
             comparison.Numbers["reference_month"] = 3;
             comparison.Numbers["reference_day"] = 19;
             templates.Add("beijing.1644.v1", comparison);
+            var earthquake = Template("external_pressure", "lingnan", 1641, 1641,
+                "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html", "jieyang_1641_earthquake",
+                "1641-11-26 east of Jieyang; only a synthetic local-asset sample within lingnan.",
+                "No whole-Lingnan intensity, damage rate, casualty, migration or regime outcome is documented here.");
+            earthquake.Text["classification"] = "synthetic_magnitude"; earthquake.Text["evidence_class"] = "model_parameter";
+            earthquake.Text["channel"] = "infrastructure_shock_bp"; earthquake.Text["physics_target"] = "lingnan";
+            earthquake.Text["effect_group"] = "jieyang1641.local_asset_exposure"; earthquake.Text["season_selector"] = "window";
+            earthquake.Text["unit"] = "bp"; earthquake.Text["locality"] = "广东揭阳东材料样区";
+            earthquake.Text["calendar"] = "model_month_aligned_to_gregorian_month;not_lunisolar_conversion";
+            earthquake.Text["reference_date"] = "1641-11-26"; earthquake.Text["reference_calendar"] = "gregorian_as_secondary_reconstruction";
+            earthquake.Text["hazard"] = "earthquake";
+            earthquake.Text["magnitude_derivation"] = "synthetic_sample_asset_share_bp*synthetic_vulnerability_bp/10000;not_from_Ms_or_intensity";
+            earthquake.Numbers["start_month"] = 11; earthquake.Numbers["end_month"] = 11;
+            earthquake.Numbers["synthetic_sample_asset_share_bp"] = 1000; earthquake.Numbers["synthetic_vulnerability_bp"] = 5000;
+            earthquake.Numbers["value_bp"] = 500;
+            templates.Add("jieyang.1641.infrastructure.v1", earthquake);
             return templates;
+        }
+
+        public static Record SyntheticPressure(string region, string physicsTarget, string channel, string effectGroup,
+            int firstYear, int firstMonth, int lastYear, int lastMonth, int valueBp)
+        {
+            var r = Template("external_pressure", region, firstYear, lastYear, "", "synthetic_physical_scenario",
+                "Explicit finite synthetic scenario; not a reconstructed historical event.", "No forced social or political outcome.");
+            r.Text["classification"] = "synthetic_magnitude"; r.Text["evidence_class"] = "synthetic";
+            r.Text["unit"] = "bp"; r.Text["channel"] = channel; r.Text["physics_target"] = physicsTarget;
+            r.Text["effect_group"] = effectGroup; r.Text["season_selector"] = "window";
+            r.Numbers["start_month"] = firstMonth; r.Numbers["end_month"] = lastMonth; r.Numbers["value_bp"] = valueBp;
+            return r;
         }
 
         static Record Template(string mode, string region, int first, int final, string url,
@@ -51,6 +82,8 @@ namespace MingMo.Core
             r.Text["source_scope"] = scope; r.Text["does_not_support"] = unsupported;
             r.Text["classification"] = "historical_window_conditional_rule";
             r.Text["lag_classification"] = "synthetic_aggregate_months";
+            r.Text["input_version"] = "historical-input/1"; r.Text["unit"] = "observation";
+            r.Text["evidence_class"] = "inferred";
             r.Numbers["start_year"] = first; r.Numbers["start_month"] = 1;
             r.Numbers["end_year"] = final; r.Numbers["end_month"] = 12;
             r.Numbers["lag_months"] = 1; r.Refs.Add(source);
@@ -102,14 +135,16 @@ namespace MingMo.Core
                 var t = p.Value;
                 if (String.IsNullOrEmpty(p.Key) || t == null) throw new ArgumentException("Invalid history template.");
                 string mode = RequiredText(t, "mode"); RequiredText(t, "target");
-                RequiredText(t, "source_url"); RequiredText(t, "source_scope");
+                // Source identity, locator and scope are checked against the
+                // frozen catalogue; a synthetic scenario needs no invented URL.
+                RequiredText(t, "source_scope");
                 RequiredText(t, "does_not_support"); RequiredText(t, "classification");
                 if (t.Refs.Count == 0 || t.Refs.Any(String.IsNullOrEmpty)) throw new ArgumentException("History source required.");
                 if (Boundary(t, "start") > Boundary(t, "end")) throw new ArgumentException("Reversed history window.");
                 if (mode == "external_pressure")
                 {
-                    if (RequiredText(t, "channel") != "water_loss_bp" || t.S("classification") != "synthetic_magnitude")
-                        throw new ArgumentException("History may only propose an explicitly synthetic water-loss magnitude.");
+                    if (!new[] { "water_loss_bp", "recharge_loss_bp", "recharge_gain_bp", "freeze_water_bp", "infrastructure_shock_bp" }.Contains(RequiredText(t, "channel"), StringComparer.Ordinal) || t.S("classification") != "synthetic_magnitude")
+                        throw new ArgumentException("History may only propose an explicitly synthetic physical exposure magnitude.");
                     Required(t, "value_bp", 0, 10000); RequiredText(t, "effect_group");
                 }
                 else if (mode == "conditional_social" || mode == "comparison")
@@ -119,8 +154,26 @@ namespace MingMo.Core
                     { RequiredText(t, "original_controller"); RequiredText(t, "historical_successor"); RequiredText(t, "reference_calendar"); }
                 }
                 else throw new ArgumentException("Unknown historical mode.");
+                OpeningEvidence.ValidateHistoricalInput(o, p.Key, t);
             }
         }
+
+        public static void ValidateOptions(Opening opening, WorldOptions options)
+        {
+            if (opening == null || options == null) throw new ArgumentNullException();
+            const string prefix = "history_input/";
+            foreach (var entry in options.Parameters.Where(p => p.Key.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                string id = entry.Key.Substring(prefix.Length); var value = entry.Value;
+                if (!opening.HistoryTemplates.ContainsKey(id)) throw new ArgumentException("Unknown historical input switch: " + id);
+                if (value == null || value.Numbers.Count != 1 || !value.Numbers.TryGetValue("enabled", out var enabled) ||
+                    (enabled != 0 && enabled != 1) || value.Text.Count != 0 || value.Refs.Count != 0)
+                    throw new ArgumentException("A historical input switch requires only enabled=0 or enabled=1.");
+            }
+        }
+
+        static bool InputEnabled(MonthInput input, string id)
+        { return !input.Options.Parameters.TryGetValue("history_input/" + id, out var selected) || selected.N("enabled") == 1; }
 
         public static DomainState Initial(Opening opening)
         {
@@ -138,6 +191,7 @@ namespace MingMo.Core
                 if (opening.Regions.TryGetValue(t.S("target"), out var region)) row.Text["actual_controller"] = region.Controller;
                 row.Refs.AddRange(t.Refs);
             }
+            HistoryCrisis.Initial(opening, state);
             return state;
         }
 
@@ -158,7 +212,7 @@ namespace MingMo.Core
         public static DomainPlan Plan(MonthInput input)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
-            Validate(input.Opening);
+            Validate(input.Opening); ValidateOptions(input.Opening, input.Options);
             if (input.Month < 1 || input.Day < 0 || input.Seed < 0 || input.Year < 1 || input.MonthOfYear < 1 || input.MonthOfYear > 12)
                 throw new ArgumentException("Invalid history period.");
             if (!input.State.Rows.TryGetValue("meta", out var meta) || meta.S("version") != Version)
@@ -174,13 +228,23 @@ namespace MingMo.Core
             foreach (var p in input.Opening.HistoryTemplates)
             {
                 string id = p.Key; var t = p.Value; string target = t.S("target"), mode = t.S("mode");
-                if (now < Boundary(t, "start")) continue;
+                if (!InputEnabled(input, id))
+                {
+                    if (!plan.State.Rows.ContainsKey("evaluation/" + id + "/disabled"))
+                        Audit(plan, id + "/disabled", id, t, input, "observed", "single_input_disabled");
+                    continue;
+                }
+                // A physical window is proposed one model month ahead. No
+                // actor receives its future date; only the authoritative physics
+                // modifier is scheduled. Social/comparison reports remain due-only.
+                if (now < Boundary(t, "start") && (mode != "external_pressure" || now + 1 < Boundary(t, "start"))) continue;
                 if (!input.Opening.Regions.TryGetValue(target, out var cfg))
                 { if (!plan.State.Rows.ContainsKey("evaluation/" + id)) Audit(plan, id, id, t, input, "diverged", "region_not_in_content"); continue; }
                 if (mode == "external_pressure") Pressure(plan, input, p.Key, t, cfg, opening, now);
                 else if (mode == "conditional_social") Condition(plan, input, p.Key, t, now);
                 else Compare(plan, input, p.Key, t, now);
             }
+            HistoryCrisis.Plan(input, plan);
             plan.State.Row("meta").Numbers["last_month"] = input.Month;
             return plan;
         }
@@ -190,25 +254,30 @@ namespace MingMo.Core
             if (now > Boundary(t, "end")) return;
             if (!input.Options.HistoryEnabled || !input.Options.Shock)
             { Audit(plan, id + "/" + input.Year, id, t, input, "observed", "external_pressure_disabled"); return; }
-            var months = cfg.GrowingMonths.OrderBy(m => m).ToList();
+            var months = (t.S("season_selector") == "window" ? Enumerable.Range(1, 12) : cfg.GrowingMonths).OrderBy(m => m).ToList();
             if (months.Count == 0 || months.Distinct().Count() != months.Count || months.Any(m => m < 1 || m > 12))
                 throw new ArgumentException("Explicit local growing months required.");
+            string physicsTarget = t.S("physics_target", t.S("target"));
+            if (t.S("channel").StartsWith("recharge_", StringComparison.Ordinal) && (!input.Opening.Basins.ContainsKey(physicsTarget) || cfg.Basin != physicsTarget))
+                throw new ArgumentException("Recharge loss must name the affected region's real basin.");
+            if ((t.S("channel") == "freeze_water_bp" || t.S("channel") == "infrastructure_shock_bp") && physicsTarget != t.S("target")) throw new ArgumentException("Regional exposure must name its actual region.");
             var groups = new List<List<int>>();
             foreach (int m in months)
             { if (groups.Count == 0 || m != groups.Last().Last() + 1) groups.Add(new List<int>()); groups.Last().Add(m); }
             foreach (var group in groups)
             {
-                string key = "pressure/" + t.S("effect_group") + "/" + t.S("target") + "/" + input.Year.ToString(CultureInfo.InvariantCulture) + "/" + group.First() + "-" + group.Last();
+                string key = "pressure/" + t.S("effect_group") + "/" + physicsTarget + "/" + t.S("channel") + "/" + input.Year.ToString(CultureInfo.InvariantCulture) + "/" + group.First() + "-" + group.Last() + "/" + t.N("start_month") + "-" + t.N("end_month");
                 if (plan.State.Rows.TryGetValue("evaluation/" + key, out var previous))
                 { if (previous.N("value_bp") != t.N("value_bp")) throw new ArgumentException("Conflicting same-source pressure."); continue; }
                 var remaining = group.Where(m => m > input.MonthOfYear && Serial(input.Year, m) >= Boundary(t, "start") && Serial(input.Year, m) <= Boundary(t, "end")).ToList();
                 if (remaining.Count == 0) continue;
-                var modifier = new Modifier { Key = key, Target = t.S("target"), Channel = "water_loss_bp", Source = key,
+                var modifier = new Modifier { Key = key, Target = physicsTarget, Channel = t.S("channel"), Source = t.S("effect_group"),
                     Value = t.N("value_bp"), StartMonth = checked((int)(Serial(input.Year, remaining.First()) - opening + 1)),
                     EndMonth = checked((int)(Serial(input.Year, remaining.Last()) - opening + 1)) };
                 plan.Modifiers.Add(modifier);
                 var row = Audit(plan, key, id, t, input, "applied", "finite_future_crop_exposure");
                 row.Text["magnitude_classification"] = "synthetic"; row.Numbers["value_bp"] = modifier.Value;
+                row.Text["channel"] = modifier.Channel; row.Text["physics_target"] = modifier.Target;
                 row.Numbers["start_month"] = modifier.StartMonth; row.Numbers["end_month"] = modifier.EndMonth;
             }
         }
@@ -243,6 +312,7 @@ namespace MingMo.Core
             foreach (var n in values.Numbers) audit.Numbers["observed_" + n.Key] = n.Value;
             foreach (var s in values.Text) audit.Text["observed_" + s.Key] = s.Value;
             if (!known || (!pressure && !distress)) return;
+            if (t.S("delivery") == "audit_only_when_regional_monitor_enabled" && HistoryCrisis.Enabled(input)) return;
             values.Text["proposal"] = distress ? "civil_supply_review" : "monitor_water_supply";
             values.Text["reason"] = reason; values.Text["historical_causation_claimed"] = "false";
             Signal(plan, input, id, t, key, "historical_condition_report", values);

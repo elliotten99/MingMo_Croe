@@ -21,6 +21,8 @@ namespace MingMo.Core
             public bool Rejected;
             public int ResponseMonth;
             public bool ObservedShortage;
+            public bool Recovery;
+            public bool CompletedService;
             public string Basis = "";
         }
 
@@ -43,6 +45,8 @@ namespace MingMo.Core
             if (order != 0) return order;
             order = Preferred(goal, right).CompareTo(Preferred(goal, left));
             if (order != 0) return order;
+            order=right.CompletedService.CompareTo(left.CompletedService);
+            if(order!=0)return order;
             order = right.Need.CompareTo(left.Need);
             if (order != 0) return order;
             order = right.ObservedShortage.CompareTo(left.ObservedShortage);
@@ -132,6 +136,7 @@ namespace MingMo.Core
             {
                 foreach (var obs in input.Known.Values)
                 {
+                    if (obs.Topic=="relief_arrived" && obs.Values.S("purpose")=="recovery_service") continue;
                     if (obs.SourceMonth < 0 || obs.SourceMonth >= input.Month ||
                         obs.ReceivedMonth <= obs.SourceMonth || obs.ReceivedMonth > input.Month) continue;
                     string key = Key(obs.Recipient, obs.Topic, obs.Source);
@@ -211,9 +216,10 @@ namespace MingMo.Core
             }
             string holder = local.S("collector");
             var report = known.Read(address, "fiscal_capacity", PolityAddress(holder));
-            if (local.S("controller") != holder && report != null && report.Values.S("region")==rid &&
+            bool contested=MacroPolitics.Resolve(input,plan,rid,local);
+            if (!contested && local.S("controller") != holder && report != null && report.Values.S("region")==rid &&
                 report.Values.S("polity")==holder && report.Values.N("tax_received") > 0 &&
-                report.Values.N("fiscal_month",-1) >= local.N("since") && report.Values.N("fiscal_month") < month)
+                report.Values.N("latest_departure_month",report.Values.N("fiscal_month",-1)) >= Math.Max(local.N("since"),Math.Max(local.N("contested_since"),local.N("assumed_month"))) && report.Values.N("fiscal_month") < month)
             {
                 var fact = new Fact { Topic="aggregate_administration_changed", Subject=rid, Basis=local.S("basis") };
                 fact.Text["former"] = local.S("controller");
@@ -243,6 +249,8 @@ namespace MingMo.Core
                 s.Values.Text["collector"] = holder;
                 s.Values.Text["controller"] = local.S("controller");
                 s.Values.Numbers["since"] = local.N("since");
+                s.Values.Numbers["strategic_pressure"]=local.N("outstanding_pressure");
+                s.Values.Numbers["maintained_guard"]=local.N("maintained_guard");
                 plan.Signals.Add(s);
             }
         }
@@ -295,15 +303,16 @@ namespace MingMo.Core
             s.Values.Text["polity"] = pid;
             s.Values.Numbers["fiscal_month"] = taxes.SourceMonth;
             s.Values.Numbers["tax_received"] = amount;
+            s.Values.Numbers["latest_departure_month"]=taxes.Values.N("latest_departure_month",taxes.SourceMonth);
             s.Values.Refs.AddRange(taxes.Values.Refs);
             plan.Signals.Add(s);
         }
 
         private static void Authorize(DomainPlan plan, string kind, string pid, string rid,
-                                      int month, long limit, string basis)
+                                      int month, long limit, string basis, bool recovery=false)
         {
             plan.Policies.Add(new Policy {Kind=kind, Polity=pid, Region=rid, Limit=limit,
-                Purpose=kind=="tax"?"civil_levy":"food_relief", StartMonth=month, EndMonth=month, Basis=basis});
+                Purpose=kind=="tax"?"civil_levy":recovery?"recovery_service":"food_relief", StartMonth=month, EndMonth=month, Basis=basis});
         }
 
         private static void PlanCabinet(MonthInput input, Reports known, DomainPlan plan, string pid, PolitySpec spec)
@@ -331,6 +340,7 @@ namespace MingMo.Core
                 f.Numbers["source_month"]=reported.N("source_month");
                 plan.Facts.Add(f);
             }
+            MacroDiplomacy.Consider(input,plan,spec,cabinet,cash);
             var candidates=new List<Candidate>();
             foreach (var pair in input.Opening.Regions)
             {
@@ -344,6 +354,10 @@ namespace MingMo.Core
                 long tax=report.Values.N("available_silver");
                 if (holder && tax>0) Authorize(plan,"tax",pid,rid,month,Math.Min(3,tax),source);
                 long need=report.Values.N("food_need");
+                var recovery=known.Read(address,"local_recovery_return",RegionAddress(rid));
+                bool serviceNeeded=recovery!=null && month-recovery.SourceMonth<=4 &&
+                    recovery.Values.S("controller")==pid && recovery.Values.N("recovery_need")>0;
+                if(serviceNeeded) need=Math.Max(need,recovery.Values.N("recovery_need"));
                 if (need<=0) continue;
                 var campaign=plan.State.Row("campaign/"+ValueKey(pid,rid));
                 long confirmed=district.N("fiscal_month",-100);
@@ -351,8 +365,10 @@ namespace MingMo.Core
                 long observed=district.N("condition_observed_month",-1);
                 bool corroborated=district.S("civil_proposal")=="civil_supply_review" && district.N("observed_shortfall")>0
                     && observed>=0 && observed<=district.N("condition_source_month") && month-observed<=4;
-                candidates.Add(new Candidate{Region=rid, Need=need, ObservedShortage=corroborated, Grant=spec.N(holder?"home_grant":"challenger_grant",holder?2:5),
-                    ReportMonth=report.SourceMonth, Basis=source, Incumbent=holder,
+                candidates.Add(new Candidate{Region=rid, Need=need, Recovery=serviceNeeded && report.Values.N("food_need")<need, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
+                        recovery.Values.S("sponsor")==pid && recovery.Values.N("grant_sessions")>0),
+                    Grant=spec.N(holder?"home_grant":"challenger_grant",holder?2:5),
+                    ReportMonth=report.SourceMonth, Basis=serviceNeeded && report.Values.N("food_need")<need?recovery.Id:source, Incumbent=holder,
                     Confirmed=month-confirmed<=3, Rejected=month-district.N("lost_at",-100)<3,
                     Continuing=campaign.N("last_plan",-2)==month-1 && month-anchor<=spec.N("persistence",1),
                     ResponseMonth=(int)district.N("source_month",0)});
@@ -367,6 +383,7 @@ namespace MingMo.Core
                     outstanding=checked(outstanding+cabinet.N("pledge/"+Num(m%3)));
             long available=Math.Min(spec.N("aid_ceiling",10),Math.Max(0,cash-spec.N("reserve",1)-outstanding));
             long ceiling=available;
+            available-=MacroPolitics.Choose(input,plan,spec,cabinet,available);
             var selected=new HashSet<string>(StringComparer.Ordinal);
             var summary=new Fact {Topic="aggregate_cabinet_plan",Subject=pid,Basis="treasury/"+pid+"/"+Num(cashMonth)};
             summary.Text["strategy"]=priority;
@@ -386,7 +403,7 @@ namespace MingMo.Core
                 if (selected.Count>=spec.N("partners",2) || available<=0) continue;
                 long amount=Math.Min(available,Math.Min(item.Need,item.Grant));
                 if (amount<=0) continue;
-                Authorize(plan,"relief",pid,item.Region,month,amount,item.Basis);
+                Authorize(plan,"relief",pid,item.Region,month,amount,item.Basis,item.Recovery);
                 summary.Numbers["grant/"+item.Region]=amount;
                 summary.Text["decision/"+item.Region]=item.Continuing?"continue_service":"fund_service";
                 selected.Add(item.Region);

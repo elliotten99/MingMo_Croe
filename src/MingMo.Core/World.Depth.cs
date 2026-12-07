@@ -26,7 +26,7 @@ namespace MingMo.Core
             if(domain=="nonfarm"||domain=="land")
             {
                 input.Known=Table(state.Known.Where(kv=>domain=="nonfarm"
-                    ?kv.Value.Topic=="fiber_offer"||kv.Value.Topic=="fiber_received"||kv.Value.Topic=="fiber_paid"||
+                    ?kv.Value.Topic=="craft_report"||kv.Value.Topic=="fiber_offer"||kv.Value.Topic=="fiber_received"||kv.Value.Topic=="fiber_paid"||
                      kv.Value.Topic=="working_capital_request"||kv.Value.Topic=="loan_settled"
                     :kv.Value.Topic=="rent_settled"||kv.Value.Topic=="inheritance_warrant"||
                      kv.Value.Topic=="inheritance_petition"&&kv.Value.Source==kv.Value.Recipient)
@@ -48,9 +48,20 @@ namespace MingMo.Core
             var prior=state.Batches[state.Month];
             if(rules.ContainsKey("nonfarm")&&(domain=="environment"||domain=="public"||domain=="land"))
             {
-                var topic=domain=="public"?"cloth_provided":"nonfarm_labor_requested";
-                var facts=prior.Facts.TryGetValue("nonfarm",out var produced)?produced:new List<Fact>();
-                input.PreviousFacts["nonfarm"]=WorldSave.Copy(facts.Where(f=>f.Topic==topic).ToList());
+                var facts=prior.Facts["nonfarm"];
+                var visible=facts.Where(f=>domain=="public" ? f.Topic=="cloth_provided" :
+                    f.Topic=="nonfarm_labor_requested" ||
+                    domain=="land"&&f.Topic=="bast_input_requested" ||
+                    domain=="environment"&&f.Topic=="bast_processing_requested");
+                input.PreviousFacts["nonfarm"]=WorldSave.Copy(visible.ToList());
+                if(domain=="public"||domain=="environment")
+                    foreach(var issued in facts.Where(f=>f.Topic=="regional_supplies_delivered"))
+                    {
+                        var local=new Fact{Topic=issued.Topic,Subject=issued.Subject,Basis=issued.Basis};
+                        foreach(string key in domain=="public"?new[]{"tools","building_material"}:new[]{"medicine"})
+                            local.Numbers[key]=issued.N(key);
+                        input.PreviousFacts["nonfarm"].Add(local);
+                    }
             }
             if(domain=="land" ||domain=="nonfarm")
             {
@@ -82,23 +93,30 @@ namespace MingMo.Core
                 var v=item.Value;
                 if(!opening.Regions.ContainsKey(item.Key)||v==null)throw new InvalidOperationException("Unknown industrial location");
                 var a=draft.Accounts[item.Key];
-                if(v.WorkersUsed<0||v.WorkersUsed>a.NonfarmWorkers||v.FiberProduced<0||v.FiberUsed<0||
+                if(v.WorkersUsed<0||v.WorkersUsed>a.NonfarmWorkers||v.FiberProduced<0||v.FiberUsed<0||v.BastFiberProduced<0||v.BastFiberUsed<0||
                     v.YarnProduced<0||v.YarnUsed<0||v.ClothProduced<0||v.ClothUsed<0||
-                    v.FiberUsed>a.Fiber||v.YarnUsed>a.Yarn||v.ClothUsed>a.Cloth||
-                    v.YarnProduced>v.FiberUsed||v.ClothProduced>v.YarnUsed||
-                    v.WorkersUsed==0&&(v.FiberProduced>0||v.YarnProduced>0||v.ClothProduced>0))
+                    v.FiberUsed>a.Fiber||v.BastFiberUsed>a.BastFiber||v.YarnUsed>a.Yarn||v.ClothUsed>a.Cloth||
+                    v.YarnProduced!=checked(v.FiberUsed+v.BastFiberUsed)||v.ClothProduced!=v.YarnUsed||
+                    v.WorkersUsed==0&&(v.FiberProduced>0||v.BastFiberProduced>0||v.YarnProduced>0||v.ClothProduced>0))
                     throw new InvalidOperationException("Industry exceeds opening stock, conversion or shared labor");
                 var cap=capacities[item.Key];
-                if(v.FiberProduced>cap.HarvestCeiling||v.YarnProduced>cap.Frames||v.ClothProduced>cap.Frames||
-                    checked(cap.HarvestLabor(v.FiberProduced)+v.YarnProduced+v.ClothProduced)>v.WorkersUsed)
+                if(v.FiberProduced>cap.HarvestCeiling||v.BastFiberProduced>cap.BastHarvestCeiling||
+                    v.BastFiberUsed>cap.BastProcessingWater||v.BastFiberUsed>0&&!cap.BastSpinningEnabled||
+                    v.YarnProduced>cap.Frames||v.ClothProduced>cap.Frames||v.SectorWorkers<0||
+                    checked(cap.RequiredLabor(v)+v.SectorWorkers)>v.WorkersUsed)
                     throw new InvalidOperationException("Industry exceeds real land, water, frames or person-months");
                 checked
                 {
+                    PostSectors(a,v,plan.Facts.Where(f=>f.Topic=="regional_supplies_delivered"&&f.Subject==item.Key));
+                    a.BastFiber+=v.BastFiberProduced-v.BastFiberUsed;
+                    a.BastFiberProduced+=v.BastFiberProduced;a.BastFiberUsed+=v.BastFiberUsed;
                     a.Fiber+=v.FiberProduced-v.FiberUsed;a.Yarn+=v.YarnProduced-v.YarnUsed;a.Cloth+=v.ClothProduced-v.ClothUsed;
                     a.FiberProduced+=v.FiberProduced;a.FiberUsed+=v.FiberUsed;a.YarnProduced+=v.YarnProduced;
                     a.YarnUsed+=v.YarnUsed;a.ClothProduced+=v.ClothProduced;a.ClothUsed+=v.ClothUsed;
                 }
             }
+            if(plan.Facts.Any(f=>f.Topic=="regional_supplies_delivered"&&!plan.Industry.ContainsKey(f.Subject)))
+                throw new InvalidOperationException("A regional supply has no matching workshop settlement");
             foreach(var group in plan.Facts.Where(f=>f.Topic=="cloth_provided").GroupBy(f=>f.Subject))
                 if(!plan.Industry.TryGetValue(group.Key,out var v)||group.Any(f=>f.N("amount")<0)||group.Sum(f=>f.N("amount"))>v.ClothUsed)
                     throw new InvalidOperationException("Public cloth exceeds actual stock issued");
@@ -162,7 +180,19 @@ namespace MingMo.Core
                 Limit(c,limits,Key("rent",p.Basis),rent.Assessed-rent.Paid-rent.InPayment);
                 return true;
             }
-            if(!opening.Regions.ContainsKey(p.Origin)||!opening.Regions.ContainsKey(p.Destination))return false;
+            bool regionalPair=opening.Regions.ContainsKey(p.Origin)&&opening.Regions.ContainsKey(p.Destination);
+            if(!regionalPair&&p.Kind=="trade")return AllowMerchantTrade(draft,c,limits);
+            if(!regionalPair)
+            {
+                // A title holder may lend its realised local rent to the resident
+                // account. Both balances and both identities remain distinct.
+                bool lending=p.Kind=="loan", returning=p.Kind=="repayment"||p.Kind=="court_collection";
+                string lender=lending?p.Origin:p.Destination, borrower=lending?p.Destination:p.Origin;
+                if((!lending&&!returning)||!opening.PrivateHolders.TryGetValue(lender,out var h)||
+                    (h.Role!="land_title"&&h.Role!="land_heir")||h.Region!=borrower||
+                    !opening.Regions.ContainsKey(borrower)||p.Route.Count!=0)return false;
+                if(lending&&!state.RentClaims.Values.Any(r=>r.Payee==lender&&r.Region==borrower&&r.Paid>0))return false;
+            }
             if(p.Kind=="fiber_trade")
             {
                 var offer=Received(p.Authorization,"fiber_offer","region:"+p.Destination,month);
@@ -181,8 +211,9 @@ namespace MingMo.Core
                     !draft.Domains["economy"].Rows.TryGetValue("credit/offer/"+p.Basis,out var offer)||offer.Refs.Count==0||
                     offer.S("lender")!=p.Origin||offer.S("borrower")!=p.Destination||offer.S("purpose")!=p.Purpose||
                     offer.N("issue_month")!=month||offer.N("term_months")<=0||offer.N("limit")<=0)return false;
-                var request=Received(offer.Refs[0],"credit_request","region:"+p.Origin,month);
+                var request=Received(offer.Refs[0],"credit_request","region:"+draft.Accounts[p.Origin].Location,month);
                 if(request==null||request.Source!="region:"+p.Destination||request.Values.S("purpose")!=p.Purpose||
+                    request.Values.S("lender")!=p.Origin||request.Values.S("borrower")!=p.Destination||
                     request.Values.N("term_months")!=offer.N("term_months")||draft.Credits.Values.Any(x=>x.Request==request.Id))return false;
                 Limit(c,limits,Key("loan",p.Basis),Math.Min(offer.N("limit"),request.Values.N("limit")));
                 return true;
@@ -272,23 +303,71 @@ namespace MingMo.Core
                 draft.AwardSettled.TryGetValue(pool.Authorization,out var prior);
                 v.Numbers["cumulative_collected"]=draft.AwardSettled[pool.Authorization]=checked(prior+pool.Silver);
             }
-            foreach(string region in new[]{c.Borrower,c.Lender})
-                AddSignal(draft,batch,new Signal{Topic=pool.Kind+"_settled",Sender="region:"+pool.Destination,
+            string source="region:"+draft.Accounts[pool.Destination].Location;
+            var addresses=new[]{draft.Accounts[c.Borrower].Location,draft.Accounts[c.Lender].Location};
+            foreach(string region in addresses.Distinct(StringComparer.Ordinal))
+                AddSignal(draft,batch,new Signal{Topic=pool.Kind+"_settled",Sender=source,
                           Recipient="region:"+region,Values=v},true);
+        }
+
+        private void ValidateRegionalReport(WorldState draft,Batch batch,Signal report)
+        {
+            var data=report.Values;
+            string region=data.S("region");
+            if(!draft.Jurisdictions.TryGetValue(region,out var j)||report.Sender!="region:"+region||
+                data.S("controller")!=j.Controller||data.S("collector")!=j.Collector||
+                data.N("as_of",-1)!=batch.Month)
+                throw new InvalidOperationException("Regional return requires the actual local office and period");
+            bool local=report.Recipient==report.Sender;
+            bool authority=report.Recipient=="polity:"+j.Controller;
+            if(report.Topic=="regional_assessment_return"&&!local ||
+               report.Topic=="regional_register_petition"&&!authority ||
+               report.Topic=="regional_office_return"&&!local&&!authority)
+                throw new InvalidOperationException("Invalid audience for regional administration");
+            if(report.Topic!="regional_office_return")return;
+            // Certification needs the actual survey and its later independent
+            // confirmation. Last register totals are not the counted population.
+            var receipts=data.Refs.Select(id=>Received(id,"regional_assessment_return",report.Sender,batch.Month))
+                .Where(o=>o!=null&&o.Source==report.Sender&&o.Values.S("region")==region&&
+                    o.Values.S("controller")==j.Controller&&o.Values.S("collector")==j.Collector).ToList();
+            long survey=data.N("return_month"),confirmation=data.N("confirmation_month");
+            if(confirmation<=survey||!receipts.Any(o=>o.SourceMonth==survey&&
+                    o.Values.N("people",-1)>=0&&o.Values.N("people")==data.N("registered_people",-1))||
+                !receipts.Any(o=>o.SourceMonth==confirmation))
+                throw new InvalidOperationException("A regional certificate lacks two received matching population returns");
         }
 
         private void ValidateSender(WorldState draft,Batch batch,string domain,Signal s)
         {
+            if(ValidateStrategicReport(draft,batch,domain,s))return;
             string owner;
             switch(s.Topic)
             {
-                case "fiber_offer": case "working_capital_request":owner="nonfarm";break;
-                case "credit_terms": case "credit_request": case "credit_dispute":owner="economy";break;
+                case "craft_report": case "fiber_offer": case "working_capital_request":owner="nonfarm";break;
+                case "port_market_offer": case "regional_assessment_return": case "credit_terms": case "credit_request": case "credit_dispute":owner="economy";break;
                 case "inheritance_petition": case "inheritance_execution_receipt":owner="land";break;
+                case "regional_register_petition": case "regional_office_return":
                 case "justice_award": case "inheritance_warrant": case "justice_service_demand":owner="public";break;
                 default:return;
             }
             if(domain!=owner)throw new InvalidOperationException("Unlicensed domain statistic: "+s.Topic);
+            if(s.Topic=="craft_report"||s.Topic=="port_market_offer")
+            {
+                if(!s.Sender.StartsWith("region:",StringComparison.Ordinal)||!s.Recipient.StartsWith("region:",StringComparison.Ordinal))
+                    throw new InvalidOperationException("Trade and craft reports require regional endpoints");
+                string src=s.Sender.Substring(7),dest=s.Recipient.Substring(7);
+                if(!opening.Regions.ContainsKey(src)||!opening.Regions.ContainsKey(dest)||src==dest||
+                    s.Topic=="craft_report"&&!opening.Routes.Values.Any(e=>e.Origin==src&&e.Destination==dest)||
+                    s.Topic=="port_market_offer"&&(!PortMerchant(s.Values.S("merchant"))||
+                        opening.PrivateHolders[s.Values.S("merchant")].Region!=src||s.Values.S("destination")!=dest))
+                    throw new InvalidOperationException("Invalid local producer, merchant or audience");
+                return;
+            }
+            if(s.Topic=="regional_office_return"||s.Topic=="regional_register_petition"||s.Topic=="regional_assessment_return")
+            {
+                ValidateRegionalReport(draft,batch,s);
+                return;
+            }
             if(s.Topic!="justice_award"&&s.Topic!="inheritance_warrant")return;
             var v=s.Values;string rid=v.S("region");
             if(!draft.Jurisdictions.TryGetValue(rid,out var j)||v.S("jurisdiction")!=j.Controller||
@@ -304,7 +383,7 @@ namespace MingMo.Core
             {
                 if(!draft.Credits.TryGetValue(v.S("claim"),out var c)||v.S("debtor")!=rid||
                     c.Borrower!=rid||v.S("creditor")!=c.Lender||v.S("asset")!="silver"||
-                    original.Source!="region:"+c.Lender||batch.Month<c.DueMonth||v.N("limit")>c.Principal)
+                    original.Source!="region:"+draft.Accounts[c.Lender].Location||batch.Month<c.DueMonth||v.N("limit")>c.Principal)
                     throw new InvalidOperationException("Court source or award does not match the actual obligation");
             }
             var duplicate=state.SignalPools.Values.Any(x=>x.Topic==s.Topic&&x.Source==s.Sender&&x.Values.Refs.Contains(original.Id));

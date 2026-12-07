@@ -25,7 +25,11 @@ for rid, account in expected["opening"].items():
             actual += sum(row["silver"] for row in world.get("private_holders", {}).values()
                           if row["region"] == rid)
         assert value == actual, (rid, field, value, actual)
-assert expected["treasuries"] == world["treasuries"]
+treasuries=dict(world["treasuries"])
+# The released aggregate is the sum of two independently budgeted participants.
+if "khorchin" in treasuries:
+    treasuries["steppe"] += treasuries.pop("khorchin")
+assert expected["treasuries"] == treasuries
 assert not world["details"]
 legacy = fixtures/"pr7-day33.json"
 raw = legacy.read_bytes()

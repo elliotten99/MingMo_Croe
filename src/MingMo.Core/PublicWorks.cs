@@ -57,6 +57,8 @@ namespace MingMo.Core
                 office.Numbers["cloth_receipt_month"]=input.Month-1;
                 office.Numbers["cloth_received"]=checked(office.N("cloth_received")+received);
                 stock=checked(stock+received);
+                foreach(var delivery in industrial.Where(f=>f.Topic=="cloth_provided" && f.Subject==rid))
+                    LocalInstitutions.Store(output.State,rid,"cloth",delivery.N("amount"),delivery,input.Month-1);
             }
             var receipts=input.Observations("region:"+rid,"investment_settled")
                 .OrderBy(v=>v.SourceMonth).ThenBy(v=>v.Source,StringComparer.Ordinal).ThenBy(v=>v.Values.S("purpose"),StringComparer.Ordinal).ToList();
@@ -70,7 +72,11 @@ namespace MingMo.Core
                 office.Numbers["justice_credits"]=checked(office.N("justice_credits")+v.N("amount"));
                 office.Numbers["justice_financed"]=checked(office.N("justice_financed")+v.N("amount"));
             }
-            CivilJustice.Process(input,output,rid,office);
+            long reserved=RegionalOffice.Prepare(input,output,rid);
+            CivilJustice.Process(input,output,rid,office,reserved);
+            RegionalOffice.Work(input,output,rid,reserved);
+            bool localBoard=LocalInstitutions.QualifiedCandidates(input,office,rid)!=long.MaxValue;
+            if(localBoard)LocalInstitutions.OpenSelection(input,output,rid);
             foreach (var notice in receipts.Where(o=>o.Values.S("purpose")!="civil_justice"))
             {
                 var v=notice.Values;
@@ -81,6 +87,7 @@ namespace MingMo.Core
                 long funded=v.N("amount"), service=Math.Min(remaining,funded);
                 if (purpose=="commission_review")
                 {
+                    if(localBoard){LocalInstitutions.Commission(input,output,rid,notice);continue;}
                     long left=Math.Max(0,input.Accounts[rid].QualifiedServiceWorkers-output.OfficeHoursUsed[rid]);
                     service=Math.Min(Math.Min(service,left),backlog);
                     output.OfficeHoursUsed[rid]=checked(output.OfficeHoursUsed[rid]+service);
@@ -101,15 +108,18 @@ namespace MingMo.Core
                 var fact=new Fact { Topic="public_service_performed",Subject=rid,Basis=notice.BatchId };
                 fact.Text["purpose"]=purpose; fact.Text["polity"]=pid;
                 fact.Numbers["units"]=service; fact.Numbers["funded"]=funded; fact.Numbers["effective_month"]=input.Month+1;
+                if(purpose=="route_upkeep" && clothRequired)LocalInstitutions.Consume(output.State,rid,"cloth",service,fact);
                 output.Facts.Add(fact);
             }
+            if(localBoard)LocalInstitutions.SelectOfficers(input,output,rid,office,ref backlog,ref slots);
+            long recoveryLabor=LocalInstitutions.Work(input,output,rid,office,used,ref stock,ref clothUsed);
             office.Numbers["cloth_stock"]=stock;
             office.Numbers["cloth_used_this_month"]=clothUsed;
             office.Numbers["cloth_used"]=checked(office.N("cloth_used")+clothUsed);
             office.Numbers["works"]=works;
             office.Numbers["backlog"]=backlog;
             office.Numbers["slots"]=slots;
-            office.Numbers["public_labor"]=used;
+            office.Numbers["public_labor"]=checked(used+recoveryLabor);
             output.AdminBonus[rid]=slots;
             if (works>0)
             {
@@ -129,10 +139,20 @@ namespace MingMo.Core
             {
                 var report=input.Observations("polity:"+p.Id,"regional_return").FirstOrDefault(o=>o.Source=="region:"+r.Id);
                 long court=CivilJustice.FundingDemand(input,p.Id,r.Id);
-                if (r.Id!=p.Seat && court==0 && (report==null || !report.Values.Numbers.ContainsKey("public_works"))) continue;
+                var register=RegionalOffice.Application(input,previous,p.Id,r.Id);
+                if (r.Id!=p.Seat && register==null && court==0 && (report==null || !report.Values.Numbers.ContainsKey("public_works"))) continue;
                 var seat=output.State.Row(p.Seat);
                 var route=roads.Find(p.Seat,r.Id);
                 if(route==null)continue;
+                if(register!=null)
+                {
+                    string awaiting="register_waiting_since/"+r.Id;
+                    if(!previous.Numbers.ContainsKey(awaiting))previous.Numbers[awaiting]=register.SourceMonth;
+                    long age=Math.Max(0,input.Month-previous.N(awaiting));
+                    long priority=Math.Min(3,register.Values.N("register_due"))+age/3;
+                    choices.Add((r.Id,RegionalOffice.Purpose,priority,0,route,register.Id));
+                }
+                else previous.Numbers.Remove("register_waiting_since/"+r.Id);
                 if(court>0)
                 {
                     var notice=input.Observations("polity:"+p.Id,"justice_service_demand").First(n=>n.Source=="region:"+r.Id);
@@ -147,15 +167,38 @@ namespace MingMo.Core
                     report?.BatchId??"seat/"+p.Seat));
             }
             if (choices.Count==0) return;
-            var c=choices.OrderByDescending(x=>x.Need).ThenBy(x=>x.Works).ThenBy(x=>x.Place==previous.S("region"))
+            // A fresh unmet register can secure a turn after another service has
+            // been funded. It cannot monopolize the next appropriation.
+            var pool=choices.AsEnumerable();
+            if(previous.S("purpose")==RegionalOffice.Purpose && choices.Any(x=>x.Purpose!=RegionalOffice.Purpose))
+                pool=pool.Where(x=>x.Purpose!=RegionalOffice.Purpose);
+            var completed=RegionalOffice.CompletedCommission(input,previous,p.Id);
+            bool extend=completed!=null && pool.Any(x=>x.Purpose==RegionalOffice.Purpose && x.Place!=completed.Values.S("region"));
+            if(extend)pool=pool.Where(x=>x.Purpose==RegionalOffice.Purpose && x.Place!=completed.Values.S("region"));
+            var c=pool.OrderByDescending(x=>x.Need).ThenBy(x=>x.Works).ThenBy(x=>x.Place==previous.S("region"))
                 .ThenBy(x=>x.Route.Days).ThenBy(x=>x.Place,StringComparer.Ordinal).First();
+            long limit=c.Purpose=="civil_justice"?Math.Min(3,c.Need):2;
+            if(c.Purpose==RegionalOffice.Purpose)
+            {
+                var application=RegionalOffice.Application(input,previous,p.Id,c.Place);
+                limit=Math.Min(2,application.Values.N("units"));
+                previous.Text["last_register_place"]=c.Place;
+                previous.Numbers["register_allocation/"+c.Place]=input.Month;
+                previous.Numbers.Remove("register_waiting_since/"+c.Place);
+            }
             var claim=new FlowProposal { Kind="investment",Origin="treasury:"+p.Id,Destination=c.Place,
-                Route=c.Route.Edges.ToList(),Silver=Math.Min(c.Purpose=="civil_justice"?Math.Min(3,c.Need):2,free),Priority=24,Purpose=c.Purpose,Basis=c.Basis };
+                Route=c.Route.Edges.ToList(),Silver=Math.Min(limit,free),Priority=24,Purpose=c.Purpose,Basis=c.Basis };
             output.Flows.Add(claim);
             previous.Numbers["month"]=input.Month;
             previous.Text["region"]=c.Place;
             previous.Text["purpose"]=c.Purpose;
             var fact=new Fact { Topic="public_appropriation_proposed",Subject=c.Place,Basis=c.Basis };
+            if(extend)
+            {
+                previous.Numbers["completed_commission_used"]=completed.SourceMonth;
+                fact.Text["reason"]="extend_completed_register";fact.Text["previous_office"]=completed.Values.S("region");
+                fact.Refs.Add(completed.Id);fact.Refs.AddRange(completed.Values.Refs);
+            }
             fact.Text["polity"]=p.Id;fact.Text["purpose"]=c.Purpose;fact.Numbers["amount"]=claim.Silver;
             output.Facts.Add(fact);
         }

@@ -19,11 +19,11 @@ namespace MingMo.Tests
         private static WorldOptions Off(string domain,string key,long seed=0)
         {var o=Options(seed);o.Parameters[domain]=new Record();o.Parameters[domain].Numbers[key]=0;return o;}
         private static bool Escrow(string kind){return kind=="trade"||kind=="fiber_trade";}
-        private static long[] Assets(Account a){return new[]{a.Grain,a.Silver,a.People,a.Fiber,a.Yarn,a.Cloth};}
-        private static long[] Assets(FlowPool p){return new[]{p.Grain,p.Silver,p.People,p.Fiber,0L,0L};}
+        private static long[] Assets(Account a){return new[]{a.Grain,a.Silver,a.People,a.Fiber,a.Yarn,a.Cloth,a.BastFiber};}
+        private static long[] Assets(FlowPool p){return new[]{p.Grain,p.Silver,p.People,p.Fiber,0L,0L,0L};}
         private static long[] PhysicalIdentity(WorldState state)
         {
-            var n=new long[6];
+            var n=new long[7];
             checked
             {
                 foreach(var a in state.Accounts.Values)
@@ -32,6 +32,7 @@ namespace MingMo.Tests
                     n[3]+=a.Fiber-a.FiberProduced+a.FiberUsed;
                     n[4]+=a.Yarn-a.YarnProduced+a.YarnUsed;
                     n[5]+=a.Cloth-a.ClothProduced+a.ClothUsed;
+                    n[6]+=a.BastFiber-a.BastFiberProduced+a.BastFiberUsed;
                 }
                 foreach(var p in state.FlowPools.Values.Where(p=>p.Status=="in_transit"))
                 {var a=Assets(p);for(int i=0;i<n.Length;i++)n[i]+=a[i];}
@@ -41,7 +42,7 @@ namespace MingMo.Tests
         private static void Conserved(WorldState state,long[] opening,string context)
         {
             var actual=PhysicalIdentity(state);
-            for(int i=0;i<6;i++)Same(actual[i],opening[i],context+" asset "+i);
+            for(int i=0;i<7;i++)Same(actual[i],opening[i],context+" asset "+i);
             foreach(var account in state.Accounts.Values)
                 Check(Assets(account).All(v=>v>=0),context+" negative physical holder "+account.Id);
             foreach(var c in state.Credits.Values)
@@ -78,13 +79,13 @@ namespace MingMo.Tests
             foreach(var p in state.FlowPools.Values.Where(select))
             {
                 string key=p.Kind+"|"+p.Origin+"|"+p.Destination+"|"+p.StartMonth;
-                if(!d.TryGetValue(key,out var a))d[key]=a=new long[6];
+                if(!d.TryGetValue(key,out var a))d[key]=a=new long[7];
                 var q=Assets(p);for(int i=0;i<a.Length;i++)a[i]+=q[i];
             }
             return d;
         }
         private static bool Different(Dictionary<string,long[]> a,Dictionary<string,long[]> b)
-        {return a.Keys.Union(b.Keys).Any(k=>!(a.TryGetValue(k,out var x)?x:new long[6]).SequenceEqual(b.TryGetValue(k,out var y)?y:new long[6]));}
+        {return a.Keys.Union(b.Keys).Any(k=>!(a.TryGetValue(k,out var x)?x:new long[7]).SequenceEqual(b.TryGetValue(k,out var y)?y:new long[7]));}
         private static void Rejected(Action action,string context)
         {try{action();}catch(InvalidDataException){return;}catch(ArgumentException){return;}catch(InvalidOperationException){return;}throw new InvalidOperationException("Expected explicit rejection: "+context);}
 
@@ -147,14 +148,17 @@ namespace MingMo.Tests
                     foreach(var row in batch.Industry)
                     {
                         var w=row.Value;var start=batch.OpeningBalances[row.Key];
-                        Check(w.FiberUsed<=start.Fiber&&w.YarnUsed<=start.Yarn&&w.ClothUsed<=start.Cloth,"cannot re-use same-batch raw/yarn/cloth or incoming goods "+row.Key);
-                        Check(w.WorkersUsed<=batch.Regions[row.Key].NonfarmWorkers,"industrial work consumes its actual frozen labour allocation");
+                        Check(w.FiberUsed<=start.Fiber&&w.BastFiberUsed<=start.BastFiber&&w.YarnUsed<=start.Yarn&&w.ClothUsed<=start.Cloth,"cannot re-use same-batch raw/yarn/cloth or incoming goods "+row.Key);
+                        Same(w.YarnProduced,w.FiberUsed+w.BastFiberUsed,"cotton and bast enter the same yarn exactly once");
+                        Same(w.ClothProduced,w.YarnUsed,"weaving consumes actual old yarn");
+                        long minimum=(w.FiberProduced+2)/3+(w.BastFiberProduced+1)/2+w.YarnProduced+w.BastFiberUsed+w.ClothProduced;
+                        Check(w.SectorWorkers>=w.SectorProduced.Values.Sum()&&w.WorkersUsed>=minimum+w.SectorWorkers&&w.WorkersUsed<=batch.Regions[row.Key].NonfarmWorkers,"industrial work consumes one actual shared frozen labour allocation");
                     }
                     foreach(var row in batch.Land)
                     {
                         var land=row.Value;
-                        Same(land.N("grain_land_units")+land.N("fiber_land_units")+land.N("fallow_land_units"),land.N("land_units"),"grain, fiber and idle land are disjoint");
-                        Check(land.N("fiber_land_units")<=land.N("case_operating_units")&&land.N("operating_units")<=land.N("land_units"),"planted holdings stay in scope");
+                        Same(land.N("grain_land_units")+land.N("fiber_land_units")+land.N("bast_land_units")+land.N("fallow_land_units"),land.N("land_units"),"grain, cotton, bast and idle land are disjoint");
+                        Check(land.N("fiber_land_units")+land.N("bast_land_units")<=land.N("case_operating_units")&&land.N("operating_units")<=land.N("land_units"),"planted holdings stay in scope");
                     }
                 }
                 Check(world.State.Credits.Values.Any(c=>c.Principal>0),"normal world actually receives a loan");
@@ -174,7 +178,9 @@ namespace MingMo.Tests
                 foreach(var r in b.OpeningBalances)Check(Assets(r.Value).SequenceEqual(Assets(before.Accounts[r.Key])),"frozen opening cannot include current receipt "+r.Key);
                 foreach(var r in b.Regions){expected[r.Key][0]+=r.Value.Produced-r.Value.Consumed;expected[r.Key][2]+=r.Value.Births-r.Value.Deaths;}
                 foreach(var r in b.Industry)
-                {var q=r.Value;expected[r.Key][3]+=q.FiberProduced-q.FiberUsed;expected[r.Key][4]+=q.YarnProduced-q.YarnUsed;expected[r.Key][5]+=q.ClothProduced-q.ClothUsed;}
+                {var q=r.Value;expected[r.Key][0]+=q.FoodDelivered;expected[r.Key][3]+=q.FiberProduced-q.FiberUsed;expected[r.Key][4]+=q.YarnProduced-q.YarnUsed;expected[r.Key][5]+=q.ClothProduced-q.ClothUsed;expected[r.Key][6]+=q.BastFiberProduced-q.BastFiberUsed;}
+                foreach(var p in b.Provisions)
+                {expected[p.Region][0]-=p.Grain;expected[p.Region][1]+=p.Silver;expected[p.Treasury][1]-=p.Silver;}
                 foreach(var id in b.SettledFlows)
                 {var p=s.FlowPools[id];var q=Assets(p);for(int i=0;i<q.Length;i++)if(i!=1||!Escrow(p.Kind))expected[p.Destination][i]+=q[i];}
                 foreach(var id in b.PostedFlows)

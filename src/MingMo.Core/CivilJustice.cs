@@ -152,7 +152,7 @@ namespace MingMo.Core
             return docket.N("confirmed_principal")>0;
         }
 
-        internal static void Process(MonthInput input, DomainPlan output, string rid, Record office)
+        internal static void Process(MonthInput input, DomainPlan output, string rid, Record office, long reservedRegisterHours=0)
         {
             string address="region:"+rid;
             foreach (string topic in new[]{"credit_dispute","inheritance_petition"})
@@ -160,7 +160,7 @@ namespace MingMo.Core
             foreach (string topic in new[]{"court_collection_settled","inheritance_execution_receipt"})
                 foreach(var o in input.Observations(address,topic)) TakeReceipt(input,output,rid,o);
             long credits=office.N("justice_credits"), used=0, demand=0;
-            long staff=Math.Max(0,input.Accounts[rid].QualifiedServiceWorkers);
+            long staff=Math.Max(0,input.Accounts[rid].QualifiedServiceWorkers-reservedRegisterHours);
             var docket=output.State.Rows.Where(p=>p.Key.StartsWith("case/",StringComparison.Ordinal) && p.Value.S("region")==rid)
                 .OrderBy(p=>p.Value.N("filed_month")).ThenBy(p=>p.Key,StringComparer.Ordinal);
             foreach(var entry in docket)

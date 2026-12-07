@@ -10,11 +10,23 @@ namespace MingMo.Core
         {
             if (options == null || options.StartYear < 1627 || options.StartYear > 1644 || options.Seed < 0)
                 throw new ArgumentOutOfRangeException(nameof(options));
-            if (options.Profile != "standard" && options.Profile != "jianghuai_limited_water")
+            if (options.Profile != "standard" && options.Profile != "jianghuai_limited_water" && options.Profile != "jianghuai_shallow_storage")
                 throw new ArgumentException("Unknown opening profile.");
-            var o = new Opening { Version="aggregate-opening/3", Profile=options.Profile, Seed=options.Seed,
+            var o = new Opening { Version="aggregate-opening/4", Profile=options.Profile, Seed=options.Seed,
                 StartYear=options.StartYear, StartMonth=options.StartYear == 1644 ? 12 : 1 };
             OpeningRows.Populate(o);
+            var steppe=o.Polities["steppe"];
+            long localTreasury=steppe.TreasurySilver/3;
+            steppe.TreasurySilver-=localTreasury;
+            steppe.Label="草原其余地方集团（聚合）";
+            Polity(o,"khorchin","科尔沁诸部（聚合）","steppe",localTreasury,true,"",4,4,2,2,2,"keep_partners",2);
+            o.Regions["steppe"].Claimants.Add("khorchin");
+            o.Regions["steppe"].AuthorityContacts.Add("khorchin");
+            o.Polities["khorchin"].Text["historical_basis"]="khorchin_treaty_context";
+            o.Metadata.Text["steppe_accounts"]="Finite split of the same synthetic regional treasury; the 1626 agreement attests a distinct political participant only.";
+            o.Metadata.Text["market_registration_model"]="regional_register/1";
+            o.Metadata.Text["strategic_scope"]="macro-regions/1";
+            o.Metadata.Text["strategic_parameters"]="Abstract regional provisioning and administrative contest costs are synthetic; no battle outcome is scripted.";
             // Distinct synthetic growing environments. Seasonal recharge is a water input,
             // so any crop response still has to pass through soil, stores and plant use.
             foreach (var id in new[]{"wei","upper_yellow","steppe"})
@@ -27,22 +39,50 @@ namespace MingMo.Core
             {
                 r.Numbers["qualified_service_slots"]=4+r.People/90;
                 r.Numbers["maturity_months"]=216;
+                // Opening asset capacity in synthetic service units. Recorded events affect only the exposed local share.
+                r.Numbers["irrigation_asset_units"]=Math.Min(r.WaterNeed,o.Basins[r.Basin].ReleaseCapacity);
             }
+            o.Metadata.Text["irrigation_asset_basis"]="Synthetic local water-service capacity; historical asset counts, vulnerability and whole-region losses unknown.";
             o.Metadata.Text["maturity"]="Synthetic opening age distribution is uniform over 216 months; births carry a cohort date; unknown arrival ages retain a conservative waiting assumption.";
             o.Metadata.Text["synthetic_differences"]="The three dry catchment recharge profiles and four to seven local service appointments are experimental parameters, with no historical magnitude assumed.";
-            if (o.Profile == "jianghuai_limited_water")
-                o.Basins["huai_lower"].ReleaseCapacity=o.Regions["jianghuai"].WaterNeed;
+            if (o.Profile == "jianghuai_limited_water" || o.Profile == "jianghuai_shallow_storage")
+            {
+                var basin=o.Basins["huai_lower"];
+                var region=o.Regions["jianghuai"];
+                basin.ReleaseCapacity=region.WaterNeed;
+                if (o.Profile == "jianghuai_shallow_storage")
+                {
+                    // Sensitivity test: an empty store and shallow soil, each holding one period of water demand.
+                    basin.StorageCapacity=region.WaterNeed;
+                    basin.OpeningWater=0;
+                    region.SoilCapacity=region.WaterNeed;
+                    region.OpeningSoilWater=0;
+                    o.Metadata.Text["storage_profile_basis"]="Synthetic one-period reservoir and soil, initially empty; unchanged seasonal recharge and exposure.";
+                }
+            }
             foreach(var key in options.Parameters.Keys)
                 if(key.StartsWith("nonfarm/raw/",StringComparison.Ordinal) && !o.Regions.ContainsKey(key.Substring("nonfarm/raw/".Length)))
                     throw new ArgumentException("Unknown fibre source region.");
+            Connect(o,"southeast","joseon",2,24);
+            foreach(var route in o.Routes.Values)
+            {
+                string corridor=route.Corridor;
+                route.Text["route_transport_class"]=corridor=="joseon:southeast" || corridor=="lingnan:southeast" ||
+                    corridor=="songjiang:southeast"?"sea":corridor.Contains("jianghuai") ||
+                    corridor=="middle_yangtze:nanjing" || corridor=="songjiang:suzhou"?"river":"overland";
+            }
+            Port(o,"lingnan","Macao Portuguese merchant balances",10);
+            Port(o,"southeast","Taiwan VOC-linked merchant balances",11);
+            Port(o,"joseon","Joseon regional merchant balances",6);
+            RegionalProduction.Configure(o);
             Nonfarm.Configure(o);
             LandTenure.ConfigureOpening(o);
-            OpeningEvidence.Apply(o);
             o.HistoryTemplates=History.DefaultTemplates();
             o.Metadata.Text["transport"]="The two directions share a physical corridor; a return payment reserves one slot.";
             o.Metadata.Text["units"]="Synthetic resident, grain, water, labour and silver units.";
             o.Metadata.Text["scope"]="Disjoint aggregate regional accounts. Fiscal figures, local preferences, boundaries and crop calendars are synthetic.";
             o.Metadata.Text["unknown"]="Historical population, treasury balance, parcel ownership and individual entitlements have not been calibrated.";
+            o.Metadata.Text["bast_opening"]="Fujian material subarea within southeast: four opening stock units and at most six land units are synthetic. Other regions have no calibrated bast opening.";
             o.Metadata.Text["opening"]="The 1644 opening is late-year; existing games have their own chronology.";
             foreach (var r in o.Regions.Values)
             {
@@ -51,7 +91,18 @@ namespace MingMo.Core
                     r.People<=0 || r.Grain<0 || r.Silver<0 || r.HarvestMonths.Count==0 || r.MarketContacts.Count==0)
                     throw new InvalidOperationException("Incomplete opening region: "+r.Id);
             }
+            OpeningEvidence.Apply(o);
+            History.ValidateOptions(o,options);
             return o;
+        }
+
+        private static void Port(Opening opening,string region,string label,long silver)
+        {
+            string id="private:"+region+":port_merchants";
+            opening.PrivateHolders.Add(id,new PrivateHolder{Id=id,Region=region,Role="port_merchants",OpeningSilver=silver});
+            opening.Regions[region].Text["port_merchant_group"]=label;
+            opening.Regions[region].Text["port_merchant_policy"]=region=="lingnan"?"turnover":region=="southeast"?"spread":"keep_partners";
+            opening.Regions[region].Text["port_opening_basis"]="synthetic_onshore_silver_partition";
         }
 
         internal static void Region(Opening o,string id,string label,string basin,long people,long grain,long silver,

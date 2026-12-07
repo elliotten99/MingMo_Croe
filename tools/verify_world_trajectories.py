@@ -1,0 +1,104 @@
+"""Run the released CLI and preserve comparable full-map trajectories. No simulator rules are defined here."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cli",required=True,type=Path);parser.add_argument("--dotnet",default="dotnet")
+    parser.add_argument("--out",type=Path,required=True)
+    parser.add_argument("--years",type=int,default=4)
+    parser.add_argument("--workers",type=int,default=2)
+    args=parser.parse_args()
+    if args.years<2 or not 1<=args.workers<=3:raise ValueError("Use at least two years and between one and three workers.")
+    args.out.mkdir(parents=True,exist_ok=True)
+    cli=[args.dotnet,str(args.cli.resolve())]
+    horizon=args.years*360
+    cases={
+        "ordinary":(["--seed","0","--no-history"],horizon),
+        "ordinary_seed7":(["--seed","7","--no-history"],horizon),
+        "no_provisions":(["--seed","0","--no-history","--no-strategic-provision"],horizon),
+        "no_diplomacy":(["--seed","0","--no-history","--no-diplomacy"],horizon),
+        "historical_background":(["--seed","0","--opening-profile","jianghuai_shallow_storage"],horizon),
+        "release_limited_buffer":(["--seed","0","--opening-profile","jianghuai_limited_water","--historical-pressure"],horizon),
+        "pressure_supported":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure"],horizon),
+        "no_jianghuai_drought":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--without-history-input","jianghuai.drought.v1"],horizon),
+        "no_jieyang_quake":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--without-history-input","jieyang.1641.infrastructure.v1"],horizon),
+        "pressure_no_recovery":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--no-local-recovery"],horizon)}
+    def run(item):
+        label,(flags,day)=item
+        command=cli+["--start-year","1640",*flags,"--day",str(day),"--trajectory"]
+        began=time.perf_counter()
+        with tempfile.TemporaryFile() as temp:
+            subprocess.run(command,stdout=temp,check=True)
+            temp.seek(0);data=json.load(temp)
+            file=args.out/(label+".json.gz")
+            temp.seek(0)
+            with file.open("wb") as raw,gzip.GzipFile(fileobj=raw,mode="wb",mtime=0,filename="") as out:
+                while block:=temp.read(1024*1024):out.write(block)
+        periods=data["periods"];assert len(periods)==day//30
+        back=None
+        for i,b in enumerate(periods,1):
+            assert b["period"]==i and len(b["regions"])==19 and len(b["treasury"])>=6
+            if back is not None:assert b["parent"]==back
+            back=b["id"]
+        opening=json.loads(subprocess.check_output(cli+["--start-year","1640",*flags,"--day","0"]))["conservation"]
+        totals=data["conservation"]
+        assert totals["silver"]==opening["silver"]
+        assert totals["people"]==opening["people"]+totals["births"]-totals["deaths"]
+        assert totals["grain"]==opening["grain"]+totals["produced"]-totals["consumed"]
+        grants=[p for b in periods for p in b["provisions"]]
+        traded=[q for b in periods for q in b["actual_settlements"] if q["Kind"]=="trade" and ("private:" in q["Origin"] or "private:" in q["Destination"])]
+        events={}
+        for b in periods:
+            for rows in b["facts"].values():
+                for f in rows:
+                    key=f["Topic"]; x=events.setdefault(key,{"count":0,"first":b["period"],"last":b["period"],"places":set()})
+                    x["count"]+=1;x["last"]=b["period"];x["places"].add(f["Subject"])
+        for e in events.values():e["places"]=sorted(e["places"])
+        return label,dict(command=command[2:],day=day,sha256=digest(file),bytes=file.stat().st_size,
+            wall_seconds=round(time.perf_counter()-began,2),state_sha256=data["state_sha256"],conservation=totals,
+            at_end=periods[-1]["regions"],treasury=periods[-1]["treasury"],events=events,
+            provisioning=dict(batches=len(grants),grain=sum(x["Grain"] for x in grants),silver=sum(x["Silver"] for x in grants)),
+            actual_paid_work=sum(sum(b["worked"].values()) for b in periods),
+            merchant_trade=dict(batches=len(traded),grain=sum(p["Grain"] for p in traded)))
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:results=dict(pool.map(run,cases.items()))
+    pairs=[("ordinary","no_provisions"),("ordinary","no_diplomacy"),("ordinary","ordinary_seed7"),
+           ("historical_background","pressure_supported"),("pressure_supported","pressure_no_recovery")]
+    contrasts={}
+    for left,right in pairs:
+        l,r=results[left],results[right]
+        changes={k:[field for field in l["at_end"][k] if l["at_end"][k][field]!=r["at_end"][k][field]]
+            for k in l["at_end"]}
+        contrasts[left+"/"+right]={"regions":{k:v for k,v in changes.items() if v},
+            "unchanged_regions":[k for k,v in changes.items() if not v],
+            "treasuries":[k for k in l["treasury"] if l["treasury"][k]!=r["treasury"][k]]}
+        assert any(changes.values()),(left,right,"no regional consequences")
+    assert results["ordinary"]["provisioning"]["grain"]>0 and results["no_provisions"]["provisioning"]["grain"]==0
+    assert results["ordinary"]["actual_paid_work"]>0 and results["no_provisions"]["actual_paid_work"]==0
+    assert results["ordinary"]["events"].get("regional_compact_acknowledged",{}).get("count",0)>0
+    assert "regional_compact_acknowledged" not in results["no_diplomacy"]["events"]
+    for left,right in (("pressure_supported","no_jianghuai_drought"),("pressure_supported","no_jieyang_quake")):
+        l,r=results[left],results[right]
+        changes={k:[f for f in l["at_end"][k] if l["at_end"][k][f]!=r["at_end"][k][f]] for k in l["at_end"]}
+        contrasts[left+"/"+right]={"regions":{k:v for k,v in changes.items() if v},
+            "unchanged_regions":[k for k,v in changes.items() if not v],
+            "treasuries":[k for k in l["treasury"] if l["treasury"][k]!=r["treasury"][k]]}
+    quake="infrastructure_shock_received"
+    assert results["pressure_supported"]["events"].get(quake,{}).get("count")==1
+    assert quake not in results["no_jieyang_quake"]["events"] and quake not in results["ordinary"]["events"]
+    destination=args.out/"index.json"
+    destination.write_text(json.dumps({"cases":results,"comparisons":contrasts},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps({"cases":len(results),"contrasts":len(contrasts),"index":str(destination)}))
+
+if __name__=="__main__":main()

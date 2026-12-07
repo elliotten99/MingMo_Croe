@@ -22,4 +22,5 @@ jobs:
       - run: python tools/core_identity.py
       - run: python tools/check_opening_migration.py --cli src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll
       - run: python tests/MingMo.Tests/verify_cli.py --cli src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll --legacy tests/MingMo.Tests/fixtures/pr7-day33.json --timeout 120
+      - run: python tests/MingMo.Tests/verify_reference.py --cli src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll
       - run: python -B -m unittest discover -s tests -q

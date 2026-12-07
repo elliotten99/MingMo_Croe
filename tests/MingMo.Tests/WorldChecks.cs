@@ -120,10 +120,10 @@ namespace MingMo.Tests
                     SameTotals(state,total,"seed "+seed+" month "+month);
                     var waterState=state.Domains["environment"];
                     var heldWater=waterState.Rows.Where(p=>p.Key.StartsWith("basin/",StringComparison.Ordinal)).Sum(p=>p.Value.N("water"))
-                                 +waterState.Rows.Where(p=>p.Key.StartsWith("region/",StringComparison.Ordinal)).Sum(p=>p.Value.N("soil_water"))
+                                 +waterState.Rows.Where(p=>p.Key.StartsWith("region/",StringComparison.Ordinal)).Sum(p=>p.Value.N("soil_water")+p.Value.N("frozen_water"))
                                  +waterState.Rows.Where(p=>p.Key.StartsWith("flow/",StringComparison.Ordinal)).Sum(p=>p.Value.N("amount"));
                     var water=waterState.Rows["water_totals"];
-                    Same(water.N("initial_water")+water.N("recharge"),heldWater+water.N("evaporation")+water.N("pressure_loss")+water.N("crop_use")+water.N("spill"),"actual basin, soil and travelling water");
+                    Same(water.N("initial_water")+water.N("recharge"),heldWater+water.N("evaporation")+water.N("pressure_loss")+water.N("crop_use")+water.N("processing_use")+water.N("spill"),"actual basin, soil and travelling water");
                     var batch=state.Batches[month];
                     Check(batch.Regions.Keys.SequenceEqual(opening.Regions.Keys),"one frozen cutoff covers every official region once");
                     foreach(var observation in state.Known.Values)
@@ -171,6 +171,9 @@ namespace MingMo.Tests
                     expected[row.Key][0]+=row.Value.Produced-row.Value.Consumed;
                     expected[row.Key][2]+=row.Value.Births-row.Value.Deaths;
                 }
+                foreach(var p in batch.Industry)expected[p.Key][0]+=p.Value.FoodDelivered;
+                foreach(var p in batch.Provisions)
+                {expected[p.Region][0]-=p.Grain;expected[p.Region][1]+=p.Silver;expected[p.Treasury][1]-=p.Silver;}
                 foreach(var id in batch.SettledFlows)
                 {
                     var flow=state.FlowPools[id];
@@ -241,20 +244,39 @@ namespace MingMo.Tests
 
         private static void UnfundedPoliticsCannotChangeCollectorOrController()
         {
-            var options=Normal(); options.Relief=false;
-            var world=Game.Open(options);
-            var original=world.State.Jurisdictions;
-            var total=Totals(world.State);
-            world.AdvanceTo(720);
-            var state=world.State;
-            Check(state.Known.Values.Any(o=>o.Topic=="regional_return"),"counterfactual still receives actual regional statistics");
-            Check(!state.FlowPools.Values.Any(p=>p.Kind=="relief" && p.Silver>0),"authorization cut must prevent real relief debit");
-            foreach(var row in state.Jurisdictions)
-            {
-                Check(row.Value.Collector==original[row.Key].Collector,"no funds: no changed tax collector");
-                Check(row.Value.Controller==original[row.Key].Controller,"no funds: no claimed actual administration");
+            // Relief and strategically purchased service are independent real
+            // sources of local support. A no-funding control must close both.
+            void Advance(World w,string branch) {
+                for(int month=1;month<=24;month++)try {w.AdvanceTo(month*30);}
+                    catch(Exception e){throw new InvalidOperationException(branch+" failed advancing to M"+month+" from D"+w.State.Day,e);}
             }
-            SameTotals(state,total,"unfunded counterfactual");
+            var options=Normal();options.Relief=false;
+            options.Parameters["strategic"]=new Record();options.Parameters["strategic"].Numbers["provision_enabled"]=0;
+            var world=Game.Open(options);var original=world.State.Jurisdictions;var total=Totals(world.State);
+            Advance(world,"both political funding channels closed");var state=world.State;
+            Check(state.Known.Values.Any(o=>o.Topic=="regional_return"),"counterfactual still receives actual regional statistics");
+            Check(!state.FlowPools.Values.Any(p=>p.Kind=="relief"&&p.Silver>0),"relief cut prevents real relief debit");
+            Same(state.Batches.Values.Sum(b=>b.Provisions.Count),0,"strategic cut also stops real military salary and grain purchases");
+            foreach(var row in state.Jurisdictions) {
+                Check(row.Value.Collector==original[row.Key].Collector,"no political funds: no changed tax collector");
+                Check(row.Value.Controller==original[row.Key].Controller,"no political funds: no claimed actual administration");
+            }
+            SameTotals(state,total,"both political funding channels closed");
+
+            var independent=Normal();independent.Relief=false;var funded=Game.Open(independent);var initial=Totals(funded.State);
+            Advance(funded,"no relief but genuinely paid strategic service");var positive=funded.State;
+            Check(!positive.FlowPools.Values.Any(p=>p.Kind=="relief"&&p.Silver>0),"strategic positive counterpart still has no relief");
+            Check(positive.Batches.Values.SelectMany(b=>b.Provisions).Any(p=>p.Grain>0&&p.Silver>0),"the other legitimate channel uses actual grain and salary");
+            bool witnessed=false;
+            foreach(var change in Facts(positive,"aggregate_contested_control")) {
+                var f=change.Item2;
+                var backing=f.Refs.Where(positive.SignalPools.ContainsKey).Select(id=>positive.SignalPools[id]).Where(o=>o.Topic=="muster_ready"&&o.Recipient=="region:"+f.Subject&&o.Values.S("polity")==f.S("polity")&&o.ReceivedMonth<change.Item1.Month).ToList();
+                var serviceIds=new HashSet<string>(backing.Select(o=>o.Values.S("service_id")),StringComparer.Ordinal);
+                var work=f.Refs.Where(positive.SignalPools.ContainsKey).Select(id=>positive.SignalPools[id]).Where(o=>o.Topic=="service_performed"&&o.Recipient=="region:"+f.Subject&&serviceIds.Contains(o.Values.S("service_id"))&&o.ReceivedMonth<change.Item1.Month&&o.Values.N("units")>0);
+                if(backing.Any(o=>o.Values.Refs.Any(id=>positive.Batches.Values.SelectMany(b=>b.Provisions).Any(p=>p.Id==id&&p.Grain>0&&p.Silver>0)))&&work.Any(o=>positive.ServiceAccounts[o.Values.S("service_id")].ArrivedMonth>0))witnessed=true;
+            }
+            Check(witnessed,"closing relief alone leaves a genuinely funded and locally known strategic route to changed control");
+            SameTotals(positive,initial,"legitimate independently funded strategic channel");
         }
 
         private static Dictionary<string,long[]> SettledFlows(WorldState state)
@@ -273,17 +295,26 @@ namespace MingMo.Tests
 
         private static void OnePhysicalWaterExposureChangesOtherRegions()
         {
-            var baselineOptions=new WorldOptions { Seed=0, StartYear=1640, Profile="jianghuai_limited_water", Shock=false };
-            var exposureOptions=new WorldOptions { Seed=0, StartYear=1640, Profile="jianghuai_limited_water", Shock=true };
+            var baselineOptions=new WorldOptions { Seed=0, StartYear=1640, Profile="jianghuai_shallow_storage", Shock=true };
+            baselineOptions.Parameters["history_input/jianghuai.drought.v1"]=new Record();
+            baselineOptions.Parameters["history_input/jianghuai.drought.v1"].Numbers["enabled"]=0;
+            var exposureOptions=new WorldOptions { Seed=0, StartYear=1640, Profile="jianghuai_shallow_storage", Shock=true };
+            var bufferOff=new WorldOptions { Seed=0,StartYear=1640,Profile="jianghuai_limited_water",Shock=true };
+            bufferOff.Parameters["history_input/jianghuai.drought.v1"]=new Record();bufferOff.Parameters["history_input/jianghuai.drought.v1"].Numbers["enabled"]=0;
+            var bufferOn=new WorldOptions { Seed=0,StartYear=1640,Profile="jianghuai_limited_water",Shock=true };
+            var protectedControl=Game.Open(bufferOff);var protectedPressure=Game.Open(bufferOn);protectedControl.AdvanceTo(390);protectedPressure.AdvanceTo(390);
+            Same(protectedPressure.State.Accounts["jianghuai"].Produced,protectedControl.State.Accounts["jianghuai"].Produced,"release-only limit retains real soil/storage production buffering");
+            Check((protectedPressure.State.Domains["environment"].Rows["water_totals"].N("pressure_loss")>protectedControl.State.Domains["environment"].Rows["water_totals"].N("pressure_loss")||protectedPressure.State.Domains["environment"].Rows["water_totals"].N("recharge")<protectedControl.State.Domains["environment"].Rows["water_totals"].N("recharge")),"buffering is not absence of a real physical exposure");
             var baseline=Game.Open(baselineOptions); var exposed=Game.Open(exposureOptions);
             var a=Totals(baseline.State); var b=Totals(exposed.State);
-            bool remoteBalance=false;
+            bool remoteBalance=false,actualHarvestLoss=false;
             var affected=new HashSet<string>(StringComparer.Ordinal);
-            for(int month=1;month<=24;month++)
+            for(int month=1;month<=48;month++)
             {
                 baseline.AdvanceTo(month*30); exposed.AdvanceTo(month*30);
                 var normalState=baseline.State; var exposedState=exposed.State;
                 SameTotals(normalState,a,"normal water"); SameTotals(exposedState,b,"exposed water");
+                actualHarvestLoss|=exposedState.Accounts["jianghuai"].Produced<normalState.Accounts["jianghuai"].Produced;
                 remoteBalance |= normalState.Accounts.Any(p=>p.Key!="jianghuai" &&
                     (p.Value.Grain!=exposedState.Accounts[p.Key].Grain || p.Value.Silver!=exposedState.Accounts[p.Key].Silver
                      || p.Value.People!=exposedState.Accounts[p.Key].People));
@@ -300,31 +331,37 @@ namespace MingMo.Tests
                 if(month==13)
                 {
                     Check(exposedState.Accounts["jianghuai"].Produced<normalState.Accounts["jianghuai"].Produced,"finite water loss has already reduced real harvest by the first comparison window");
-                    Check(affected.Count==0,"the opening inventory buffers remote transactions for the first thirteen periods");
-                    Console.WriteLine("World water: thirteen-period harvest loss is buffered before later real cross-region effects");
+                    Console.WriteLine("World water: release-only soil/storage buffering is retained; separate shallow storage produces a real harvest loss");
                 }
             }
-            Check(exposed.State.Accounts["jianghuai"].Produced<baseline.State.Accounts["jianghuai"].Produced,"finite actual water shortage must reduce actual harvest");
+            Func<WorldState,string> otherInputs=s=>string.Join(";",s.Modifiers.Where(m=>m.Source!="chen2024.jianghuai_drought").OrderBy(m=>m.Key,StringComparer.Ordinal).Select(m=>m.Key+"|"+m.Target+"|"+m.Channel+"|"+m.Value+"|"+m.StartMonth+"|"+m.EndMonth));
+            Check(otherInputs(exposed.State)==otherInputs(baseline.State),"single Jianghuai source control must retain the same other historical inputs");
+            Check(!baseline.State.Modifiers.Any(m=>m.Source=="chen2024.jianghuai_drought")&&exposed.State.Modifiers.Any(m=>m.Source=="chen2024.jianghuai_drought"),"only the selected drought source is actually enabled/disabled");
+            Check(actualHarvestLoss,"finite actual water shortage must reduce an actual harvest, while later recovery may close or reverse the cumulative gap");
             Check(affected.Count>=2,"source exposure changes real settled trade/fiscal/population flows for several other holders; observed "+string.Join(",",affected));
             Check(remoteBalance,"physical exposure must reach another actual grain/silver/people balance at some cutoff, not only the final source harvest");
         }
 
         private static void OneActuallyPendingPaymentStatisticChangesTheNextActualMarketChoice()
         {
-            var normal=Game.Open(Normal());normal.AdvanceTo(300);
+            const string seller="sichuan",buyer="xian";
+            var normal=Game.Open(Normal());normal.AdvanceTo(240);
             var state=normal.State;
             var samples=state.SignalPools.Values.Where(o=>o.Status=="pending" && o.Topic=="trade_paid"
-                && o.Recipient=="region:jianghuai" && o.Values.S("destination")=="central_plains").ToList();
+                && o.Recipient=="region:"+seller && o.Values.S("destination")==buyer).ToList();
             Check(samples.Count>0,"the counterfactual needs an actual pending payment observation from a completed market relationship");
             var sample=samples.OrderBy(o=>o.Id,StringComparer.Ordinal).First();
+            Same(sample.SourceMonth,8,"actual returned-payment source period of this frozen national witness");
             var paid=sample.Values.Refs.Where(state.FlowPools.ContainsKey).Select(id=>state.FlowPools[id])
                            .Where(p=>p.Kind=="payment" && p.Status=="settled").ToList();
             Check(paid.Count>0 && paid.Sum(p=>p.Silver)>0,"knowledge intervention follows real returned money");
             var interrupted=Game.Restore(normal.Save());
+            var holdings=state.Accounts.ToDictionary(p=>p.Key,p=>new[]{p.Value.Grain,p.Value.Silver,p.Value.People});
             var beforeHash=interrupted.StateHash();
             var physical=Totals(interrupted.State);
             interrupted.WithholdStatistic(sample.Id,"hold-one-market-statistic");
             SameTotals(interrupted.State,physical,"holding information cannot undo physical payment");
+            foreach(var p in holdings)Check(new[]{interrupted.State.Accounts[p.Key].Grain,interrupted.State.Accounts[p.Key].Silver,interrupted.State.Accounts[p.Key].People}.SequenceEqual(p.Value),"holding a report cannot move any existing real holder balance "+p.Key);
             Check(interrupted.StateHash()!=beforeHash,"recorded intervention is a genuine stored input");
             var recorded=interrupted.StateHash();
             interrupted.WithholdStatistic(sample.Id,"hold-one-market-statistic");
@@ -337,16 +374,17 @@ namespace MingMo.Tests
             Check(normal.State.Known.Values.Any(o=>o.Id==sample.Id),"original statistic actually reaches its recipient");
             Check(!interrupted.State.Known.Values.Any(o=>o.Id==sample.Id),"withheld statistic is not substituted by global facts");
             var sameBatch=normal.State.Batches[sample.DueMonth];
-            Check(!sameBatch.Facts["economy"].Any(f=>f.Topic=="aggregate_market_choice" && f.Subject=="central_plains"
-                && f.S("partner")=="jianghuai" && f.S("payment_batch")==sample.BatchId),"receipt at cutoff cannot rewrite the already frozen batch");
-            // In the depth economy the changed quote does not clear a new
-            // purchase at M14. The same real M10 payment first changes actual
-            // central-plains buying at M18; keep the original cash/receipt guards.
-            normal.AdvanceTo(540);interrupted.AdvanceTo(540);
-            Check(Facts(normal.State,"aggregate_market_choice").Any(f=>f.Item2.Subject=="central_plains"
-                && f.Item2.S("partner")=="jianghuai" && f.Item2.S("payment_batch")==sample.BatchId),"later actual partner choice uses the completed payment knowledge");
+            Check(sameBatch.InputHash==interrupted.State.Batches[sample.DueMonth].InputHash,"a statistic first arriving at cutoff cannot change this batch frozen input");
+            Check(!sameBatch.Facts["economy"].Any(f=>f.Topic=="aggregate_market_choice" && f.Subject==buyer
+                && f.S("partner")==seller && f.S("payment_batch")==sample.BatchId),"receipt at cutoff cannot rewrite the already frozen batch");
+            // In the national economy the received M8 Sichuan/Xian payment
+            // changes a later quote, then actual M12 procurement. The original
+            // returned silver and same-cutoff exclusion remain independently checked.
+            normal.AdvanceTo(360);interrupted.AdvanceTo(360);
+            Check(Facts(normal.State,"aggregate_market_choice").Any(f=>f.Item2.Subject==buyer
+                && f.Item2.S("partner")==seller && f.Item2.S("payment_batch")==sample.BatchId),"later actual partner choice uses the completed payment knowledge");
             Func<WorldState,string> purchases=s=>string.Join(";",s.FlowPools.Values.Where(p=>p.Kind=="trade"
-                && p.Destination=="central_plains" && p.StartMonth>sample.DueMonth)
+                && p.Destination==buyer && p.StartMonth>sample.DueMonth)
                 .GroupBy(p=>p.StartMonth+"|"+p.Origin).OrderBy(g=>g.Key,StringComparer.Ordinal)
                 .Select(g=>g.Key+":"+g.Sum(p=>p.Grain)+":"+g.Sum(p=>p.Silver)));
             Check(purchases(normal.State)!=purchases(interrupted.State),"one removed knowledge mediator changes an actual later debited market transaction");

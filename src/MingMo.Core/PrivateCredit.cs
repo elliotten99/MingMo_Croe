@@ -46,9 +46,41 @@ namespace MingMo.Core
         private static long HouseholdReserve(Account a)
         { return Math.Max(2, a.Need / 3) + Math.Max(0, a.Need - a.Grain); }
 
+        private static string Place(MonthInput i, string holder)
+        {
+            if (i.Opening.Regions.ContainsKey(holder)) return holder;
+            return i.Opening.PrivateHolders.TryGetValue(holder, out var person) ? person.Region : "";
+        }
+
+        private static bool LocalSeason(MonthInput i, string region)
+        {
+            var spec = i.Opening.Regions[region];
+            return Enabled(i, "local_seasonal_credit_enabled") && i.Year >= 1627 && i.Year <= 1644 &&
+                spec.N("seasonal_working_credit_allowed") == 1 &&
+                (spec.S("seasonal_working_credit_basis") == "chen_jiru_seasonal_credit" ||
+                 spec.N("seasonal_working_credit_extrapolation") == 1);
+        }
+
+        private static IEnumerable<Observation> PaidRents(MonthInput i, PrivateHolder owner)
+        {
+            return Known(i, owner.Region, "rent_settled", 12).Where(o =>
+                o.Source == Region(owner.Region) && o.Values.S("region") == owner.Region &&
+                o.Values.S("payee") == owner.Id && o.Values.S("payer") != owner.Id &&
+                o.Values.S("obligation_id").Length > 0 && o.Values.N("paid") > 0 && o.Values.Refs.Count > 0);
+        }
+
+        private static bool IsRentalHolder(PrivateHolder h) => h.Role == "land_title" || h.Role == "land_heir";
+
         private static long Lendable(MonthInput i, DomainPlan plan, string lender)
         {
             var a = i.Accounts[lender];
+            if (i.Opening.PrivateHolders.TryGetValue(lender, out var owner))
+            {
+                if (!IsRentalHolder(owner) || !LocalSeason(i,owner.Region)) return 0;
+                // The synthetic one-silver reserve stays on the landlord's own account.
+                // An applicant cannot spend or pledge a future rent instalment.
+                return Math.Max(0, BalanceAfterProposals(i,plan,lender) - 1);
+            }
             if (a.People == 0) return 0;
             return Math.Min(Math.Max(4, a.Need / 3),
                 Math.Max(0, BalanceAfterProposals(i, plan, lender) - HouseholdReserve(a)) / 3);
@@ -61,7 +93,17 @@ namespace MingMo.Core
             if (bilateral.Any(c => Math.Max(c.N("advanced"), c.N("principal")) > c.N("repaid"))) return 0;
             long repaid = bilateral.Sum(c => c.N("repaid"));
             long charge = bilateral.Sum(c => c.N("written_off_total"));
-            var initial = Math.Max(4, Math.Min(8, i.Accounts[lender].Need / 6));
+            long initial = Math.Max(4, Math.Min(8, i.Accounts[lender].Need / 6));
+            if (i.Opening.PrivateHolders.TryGetValue(lender, out var owner))
+            {
+                if (owner.Region != borrower) return 0;
+                // A recent rent receipt establishes the relationship. Count each obligation
+                // once even if part-payments generated several cumulative statements.
+                long rents = PaidRents(i,owner).GroupBy(o => o.Values.S("obligation_id"), Id)
+                    .Sum(g => g.Max(o => o.Values.N("paid")));
+                if (rents == 0) return 0;
+                initial = Math.Min(8, rents);
+            }
             var limit = initial + Math.Min(6, repaid / 3);
             // A recovered written-down claim can reopen business, on narrower terms.
             if (charge > 0) limit = Math.Max(1, limit / 2);
@@ -101,19 +143,27 @@ namespace MingMo.Core
                          n.Topic == "court_collection_settled").OrderBy(n => n.SourceMonth).ThenBy(n => n.Id, Id))
             {
                 var v = o.Values; var lender = v.S("creditor"); var borrower = v.S("debtor"); var claim = v.S("claim");
+                string lenderPlace = Place(i,lender);
                 if (o.SourceMonth < 0 || o.SourceMonth >= i.Month || o.ReceivedMonth < 1 ||
                     o.ReceivedMonth > i.Month || o.ReceivedMonth < o.SourceMonth || claim.Length == 0 ||
-                    lender == borrower || !i.Opening.Regions.ContainsKey(lender) || !i.Opening.Regions.ContainsKey(borrower) ||
-                    o.Source != Region(o.Topic == "loan_settled" ? borrower : lender) ||
-                    (o.Recipient != Region(lender) && o.Recipient != Region(borrower)) ||
-                    v.N("principal") <= 0 || v.N("cumulative_repaid") > v.N("principal") || v.N("due_month") <= 0) continue;
-                var row = Book(plan, o.Recipient == Region(lender), claim, lender, borrower);
-                row.Numbers["principal"] = Math.Max(row.N("principal"), v.N("principal"));
-                row.Numbers["repaid"] = Math.Max(row.N("repaid"), v.N("cumulative_repaid"));
-                row.Numbers["due_month"] = v.N("due_month");
-                if (v.S("purpose").Length > 0) row.Text["purpose"] = v.S("purpose");
-                row.Text[o.Topic == "loan_settled" ? "opening_receipt" : "return_receipt"] = o.Id;
+                    lender == borrower || lenderPlace.Length == 0 || !i.Opening.Regions.ContainsKey(borrower) ||
+                    o.Source != Region(o.Topic == "loan_settled" ? borrower : lenderPlace) ||
+                    v.N("principal") <= 0 || v.N("cumulative_repaid") < 0 ||
+                    v.N("cumulative_repaid") > v.N("principal") || v.N("due_month") <= 0) continue;
+                // Two local holders share a postal address, but maintain separate books.
+                if (o.Recipient == Region(lenderPlace)) PostReceipt(Book(plan,true,claim,lender,borrower),o);
+                if (o.Recipient == Region(borrower)) PostReceipt(Book(plan,false,claim,lender,borrower),o);
             }
+        }
+
+        private static void PostReceipt(Record row, Observation o)
+        {
+            var v = o.Values;
+            row.Numbers["principal"] = Math.Max(row.N("principal"), v.N("principal"));
+            row.Numbers["repaid"] = Math.Max(row.N("repaid"), v.N("cumulative_repaid"));
+            row.Numbers["due_month"] = v.N("due_month");
+            if (v.S("purpose").Length > 0) row.Text["purpose"] = v.S("purpose");
+            row.Text[o.Topic == "loan_settled" ? "opening_receipt" : "return_receipt"] = o.Id;
         }
 
         private static void AccountAndFile(MonthInput i, DomainPlan plan)
@@ -140,7 +190,8 @@ namespace MingMo.Core
                     f.Numbers["new_loss"] = newLoss; f.Numbers["reported_recovery"] = recovered;
                     f.Numbers["known_outstanding"] = outstanding; plan.Facts.Add(f);
                 }
-                if (arrears == 0 || row.N("filed_month") > 0 || !Enabled(i, "credit_filing_enabled")) continue;
+                if (arrears == 0 || row.N("filed_month") > 0 || !Enabled(i, "credit_filing_enabled") ||
+                    i.Opening.PrivateHolders.ContainsKey(lender)) continue;
                 var s = new Signal { Sender = Region(lender), Recipient = Region(borrower), Topic = "credit_dispute", Lag = 1 };
                 var v = s.Values;
                 v.Text["claim"] = v.Text["observation_key"] = claim; v.Text["region"] = borrower;
@@ -159,7 +210,7 @@ namespace MingMo.Core
                          .GroupBy(c => c.S("debtor"), Id).OrderBy(g => g.Key, Id))
             {
                 var debtor = group.Key; var a = i.Accounts[debtor];
-                var eligible = group.Where(c => roads.Find(debtor, c.S("creditor")) != null).ToDictionary(c => c.S("claim"), Id);
+                var eligible = group.Where(c => roads.Find(debtor, Place(i,c.S("creditor"))) != null).ToDictionary(c => c.S("claim"), Id);
                 var remaining = eligible.ToDictionary(x => x.Key, x => x.Value.N("principal") -
                     Math.Max(x.Value.N("repaid"), x.Value.N("dispatched")), Id);
                 var warrants = new Dictionary<string, Observation>(Id);
@@ -181,7 +232,7 @@ namespace MingMo.Core
                     var c = eligible[share.Key]; var lender = c.S("creditor");
                     plan.Flows.Add(new FlowProposal { Kind = "court_collection", Origin = debtor, Destination = lender,
                         Silver = share.Value, Basis = share.Key, Authorization = warrants[share.Key].Id, Purpose = c.S("purpose"),
-                        Route = roads.Find(debtor,lender).Edges.ToList(), Priority = 10 });
+                        Route = roads.Find(debtor,Place(i,lender)).Edges.ToList(), Priority = 10 });
                     remaining[share.Key] -= share.Value;
                 }
                 if (!Enabled(i, "voluntary_repayment_enabled")) continue;
@@ -191,7 +242,7 @@ namespace MingMo.Core
                     var c = eligible[share.Key]; var lender = c.S("creditor");
                     plan.Flows.Add(new FlowProposal { Kind = "repayment", Origin = debtor, Destination = lender,
                         Silver = share.Value, Basis = share.Key, Purpose = c.S("purpose"), Priority = 25,
-                        Route = roads.Find(debtor,lender).Edges.ToList() });
+                        Route = roads.Find(debtor,Place(i,lender)).Edges.ToList() });
                 }
             }
         }
@@ -238,10 +289,15 @@ namespace MingMo.Core
                 if (need == null || Books(plan.State,"credit/debtor/").Any(c => c.S("debtor") == borrower && c.S("purpose") == need.Purpose &&
                       c.N("repaid") < c.N("principal") && i.Month <= c.N("due_month"))) continue;
                 var contacts = i.Opening.Regions[borrower].MarketContacts;
-                var quote = Known(i, borrower, "credit_terms", 3).Where(o =>
-                    contacts.Contains(o.Values.S("lender")) && o.Source == Region(o.Values.S("lender")) &&
-                    o.Values.S("borrower") == borrower && o.Values.N("limit") > 0)
-                    .OrderByDescending(o => Math.Min(o.Values.N("limit"), need.Amount))
+                var quote = Known(i, borrower, "credit_terms", 3).Where(o => {
+                    string source = o.Values.S("lender");
+                    bool local = i.Opening.PrivateHolders.TryGetValue(source,out var holder) &&
+                        IsRentalHolder(holder) && holder.Region == borrower && LocalSeason(i,borrower) &&
+                        need.Purpose == "working_capital" && o.Values.Refs.Count > 0;
+                    return (local || contacts.Contains(source)) && o.Source == Region(Place(i,source)) &&
+                           o.Values.S("borrower") == borrower && o.Values.N("limit") > 0;
+                }).OrderByDescending(o => Math.Min(o.Values.N("limit"), need.Amount))
+                    .ThenByDescending(o => i.Opening.PrivateHolders.ContainsKey(o.Values.S("lender")))
                     .ThenByDescending(o => o.Values.N("prior_repaid"))
                     .ThenBy(o => o.Values.S("lender") == previous.S("lender")).ThenBy(o => o.Source, Id).FirstOrDefault();
                 if (quote == null) continue;
@@ -254,7 +310,8 @@ namespace MingMo.Core
                 row.Numbers["term_months"] = need.Purpose == "working_capital" &&
                     i.Opening.Regions[borrower].N("seasonal_working_credit_allowed") > 0 ? 4 : 2;
                 row.Refs.Add(need.Source.Id); row.Refs.Add(quote.Id);
-                plan.Signals.Add(new Signal { Sender = Region(borrower), Recipient = Region(lender), Topic = "credit_request", Values = row, Lag = 1 });
+                if (i.Opening.PrivateHolders.ContainsKey(lender)) row.Refs.AddRange(quote.Values.Refs);
+                plan.Signals.Add(new Signal { Sender = Region(borrower), Recipient = Region(Place(i,lender)), Topic = "credit_request", Values = row, Lag = 1 });
                 var marker = new Record(); marker.Text["lender"] = lender; marker.Numbers["month"] = i.Month;
                 marker.Text["purpose"] = need.Purpose; plan.State.Rows["credit/solicitation/" + borrower] = marker;
             }
@@ -262,9 +319,16 @@ namespace MingMo.Core
 
         private static void QuotesAndAdvances(MonthInput i, DomainPlan plan, Economy.Roads roads)
         {
-            foreach (var lender in i.Opening.Regions.Keys)
+            var lenders = i.Opening.Regions.Keys.Concat(i.Opening.PrivateHolders.Values
+                .Where(h => IsRentalHolder(h) && LocalSeason(i,h.Region)).Select(h => h.Id));
+            foreach (var lender in lenders)
             {
-                var contacts = i.Opening.Regions[lender].MarketContacts.Distinct(Id).OrderBy(r => r, Id).ToList();
+                bool local = i.Opening.PrivateHolders.TryGetValue(lender, out var owner);
+                string address = Place(i,lender);
+                var lastRent = local ? PaidRents(i,owner).FirstOrDefault() : null;
+                if (local && lastRent == null) continue;
+                var contacts = local ? new List<string> { owner.Region } :
+                    i.Opening.Regions[lender].MarketContacts.Distinct(Id).OrderBy(r => r, Id).ToList();
                 var limits = new Dictionary<string, long>(Id);
                 foreach (var borrower in contacts)
                 {
@@ -276,17 +340,26 @@ namespace MingMo.Core
                     terms.Numbers["prior_repaid"] = related.Sum(c => c.N("repaid"));
                     terms.Numbers["overdue"] = related.Sum(c => c.N("arrears"));
                     terms.Numbers["as_of"] = i.Month;
-                    plan.Signals.Add(new Signal { Sender = Region(lender), Recipient = Region(borrower), Topic = "credit_terms", Values = terms, Lag = 1 });
+                    if (local)
+                    {
+                        terms.Text["facility"] = "rent_funded_seasonal_working_capital";
+                        terms.Text["observation_key"] = lender;
+                        terms.Text["institution_basis"] = i.Opening.Regions[borrower].S("seasonal_working_credit_basis");
+                        terms.Refs.Add(lastRent.Id);
+                    }
+                    plan.Signals.Add(new Signal { Sender = Region(address), Recipient = Region(borrower), Topic = "credit_terms", Values = terms, Lag = 1 });
                 }
                 var bids = new Dictionary<string, Observation>(Id);
                 var wants = new Dictionary<string, long>(Id);
-                foreach (var request in Known(i, lender, "credit_request", 3))
+                foreach (var request in Known(i, address, "credit_request", 3))
                 {
                     var v = request.Values; var borrower = v.S("borrower"); var purpose = v.S("purpose");
                     if (bids.ContainsKey(borrower) || request.Source != Region(borrower) || v.S("lender") != lender ||
                         !limits.TryGetValue(borrower, out var line) || line <= 0 || v.N("limit") <= 0 || v.Refs.Count == 0 ||
                         (purpose != "working_capital" && purpose != "food_purchase") ||
-                        (v.N("term_months") != 2 && v.N("term_months") != 4) || roads.Find(lender, borrower, true) == null) continue;
+                        (v.N("term_months") != 2 && v.N("term_months") != 4) || roads.Find(address, borrower, true) == null) continue;
+                    if (local && (purpose != "working_capital" || v.N("term_months") != 4 ||
+                        !PaidRents(i,owner).Any(o => v.Refs.Contains(o.Id)))) continue;
                     var used = plan.State.Rows.Any(pair => pair.Key.StartsWith("credit/offer/", StringComparison.Ordinal) &&
                         pair.Value.Refs.Contains(request.Id) && plan.State.Rows.ContainsKey("credit/account/" + pair.Value.S("claim")));
                     if (used) continue;
@@ -302,11 +375,18 @@ namespace MingMo.Core
                     offer.Text["purpose"] = purpose; offer.Text["claim"] = id;
                     offer.Numbers["issue_month"] = i.Month; offer.Numbers["term_months"] = request.Values.N("term_months");
                     offer.Numbers["limit"] = item.Value; offer.Refs.Add(request.Id);
+                    if (local)
+                    {
+                        offer.Text["facility"] = "rent_funded_seasonal_working_capital";
+                        offer.Text["institution_basis"] = i.Opening.Regions[borrower].S("seasonal_working_credit_basis");
+                        offer.Refs.AddRange(request.Values.Refs);
+                    }
                     plan.State.Rows["credit/offer/" + id] = offer;
                     plan.Flows.Add(new FlowProposal { Kind = "loan", Origin = lender, Destination = borrower, Basis = id, Purpose = purpose,
-                        Silver = item.Value, Route = roads.Find(lender, borrower, true).Edges.ToList(), Priority = 28 });
+                        Silver = item.Value, Route = roads.Find(address, borrower, true).Edges.ToList(), Priority = 28 });
                     var fact = new Fact { Topic = "private_finance_authorized", Subject = borrower, Basis = request.Id };
                     fact.Text["lender"] = lender; fact.Text["claim"] = id; fact.Text["purpose"] = purpose;
+                    if (local) fact.Text["facility"] = offer.S("facility");
                     fact.Numbers["limit"] = item.Value; fact.Refs.AddRange(request.Values.Refs); plan.Facts.Add(fact);
                 }
             }

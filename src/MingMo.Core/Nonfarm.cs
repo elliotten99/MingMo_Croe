@@ -59,8 +59,13 @@ namespace MingMo.Core
             long frames=limits.Frames;
             long workers=balance.NonfarmWorkers;
             var output=new IndustrySettlement();
+            long otherWork=RegionalProduction.Plan(input,region,balance,previous,local,plan,output);
+            workers-=otherWork;
             output.FiberProduced=Math.Min(limits.HarvestCeiling,checked(workers*IndustryCapacity.FiberPerWorker));
             workers-=limits.HarvestLabor(output.FiberProduced);
+            output.BastFiberProduced=Math.Min(limits.BastHarvestCeiling,
+                checked(workers*IndustryCapacity.BastFiberPerWorker));
+            workers-=limits.BastHarvestLabor(output.BastFiberProduced);
             // Prioritise the slower-selling stage only while there is unmet local use.
             // No current harvest can be spun and no current yarn can be woven again.
             long householdNeed=balance.People==0?0:Math.Max(1,(balance.People+159)/160);
@@ -69,11 +74,37 @@ namespace MingMo.Core
                 Math.Max(0,clothGoal-balance.Cloth));
             output.YarnUsed=output.ClothProduced;
             workers-=output.ClothProduced;
-            output.YarnProduced=Math.Min(Math.Min(Math.Min(frames,balance.Fiber),workers),
-                Math.Max(0,2*frames-balance.Yarn+output.YarnUsed));
-            output.FiberUsed=output.YarnProduced;
-            workers-=output.YarnProduced;
+            long desiredYarn=Math.Min(frames,Math.Max(0,2*frames-balance.Yarn+output.YarnUsed));
+            output.FiberUsed=Math.Min(desiredYarn,Math.Min(workers,balance.Fiber));
+            workers-=output.FiberUsed;
+            long uncoveredYarn=desiredYarn-output.FiberUsed;
+            bool spinBast=limits.BastSpinningEnabled;
+            long bastLabor=1+IndustryCapacity.ExtraBastSpinningLabor;
+            if(spinBast)
+                output.BastFiberUsed=Math.Min(Math.Min(uncoveredYarn,balance.BastFiber),
+                    Math.Min(limits.BastProcessingWater,workers/bastLabor));
+            workers-=bastLabor*output.BastFiberUsed;
+            output.YarnProduced=checked(output.FiberUsed+output.BastFiberUsed);
             output.WorkersUsed=balance.NonfarmWorkers-workers;
+
+            // Local crop and water authorities act on these records in the following batch.
+            // Wet processing can be requested for newly harvested stock only after it exists.
+            long waterRequest=0;
+            if(region.N("bast_crop_enabled")!=0 || balance.BastFiber>0)
+            {
+                long localBastDemand=spinBast?Math.Max(0,desiredYarn-balance.Fiber):0;
+                var crop=LocalFact("bast_input_requested",id,input.Month);
+                crop.Numbers["units"]=localBastDemand;
+                plan.Facts.Add(crop);
+                long remainingBast=balance.BastFiber+output.BastFiberProduced-output.BastFiberUsed;
+                waterRequest=Math.Min(localBastDemand,remainingBast);
+                var processing=LocalFact("bast_processing_requested",id,input.Month);
+                processing.Numbers["water_units"]=waterRequest;
+                plan.Facts.Add(processing);
+                local.Numbers["bast_processing_water"]=limits.BastProcessingWater;
+                local.Numbers["bast_input_requested"]=localBastDemand;
+                local.Numbers["bast_input_used"]=output.BastFiberUsed;
+            }
 
             // The physical public allotment leaves private custody before it reaches the office.
             long clothForHomes=Math.Min(balance.Cloth,householdNeed);
@@ -87,8 +118,11 @@ namespace MingMo.Core
             }
             long nextMonth=input.MonthOfYear%12+1;
             long harvestNeed=nextMonth==limits.HarvestMonth ? limits.HarvestLabor(limits.RawCapacity) : 0;
+            if(nextMonth==limits.BastHarvestMonth)
+                harvestNeed+=limits.BastHarvestLabor(limits.BastRawCapacity);
+            long additionalProcessingLabor=waterRequest*IndustryCapacity.ExtraBastSpinningLabor;
             long nextWorkers=Math.Min(2*frames,Math.Max(0,clothGoal-balance.Cloth+output.ClothUsed))
-                +harvestNeed;
+                +harvestNeed+additionalProcessingLabor+(region.N("sector_enabled")==1?2:0);
             var request=LocalFact("nonfarm_labor_requested",id,input.Month);
             request.Numbers["workers"]=nextWorkers;
             plan.Facts.Add(request);
@@ -125,7 +159,11 @@ namespace MingMo.Core
 
             long onOrder=input.Pools.Where(p=>p.Kind=="fiber_trade" && p.Destination==region.Id
                 && p.Status=="in_transit").Sum(p=>p.Fiber);
-            long target=Math.Max(0,2*frames-available-onOrder);
+            // Repeat only the substitution that was feasible locally. An expected harvest
+            // or unreceived water is not a binding offer of raw material.
+            long localCover=Math.Min(industry.BastFiberUsed,balance.BastFiber-industry.BastFiberUsed);
+            long target=Math.Max(0,2*frames-available-onOrder-localCover);
+            local.Numbers["cotton_order_not_needed"]=Math.Min(localCover,Math.Max(0,2*frames-available-onOrder));
             if(target==0) return;
             long ordinary=Math.Max(0,balance.Silver-Math.Max(2,balance.Need/3));
             long spendable=Math.Min(balance.Silver,Math.Max(ordinary,balance.WorkingCapital));

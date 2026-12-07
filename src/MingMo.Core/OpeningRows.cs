@@ -31,6 +31,9 @@ namespace MingMo.Core
             Geography.Social(o.Regions["later_jin"], 2300, 120, 3, 1, 3, 4, 4, 1500, 1000, "training_first");
             Geography.Region(o, "southeast", "浙江福建", "coast", 224, 166, 130, 232, 48, 24, 48, 24, 300, new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, new int[]{4, 7, 11}, 2, "coarse_background");
             Geography.Social(o.Regions["southeast"], 2300, 120, 3, 1, 3, 3, 4, 1500, 1000, "training_first");
+            var fujian=o.Regions["southeast"];
+            PlantMaterials.Configure(fujian,6,3,new[]{6,9},"minshu_fujian_bast_textiles","福建材料样区");
+            fujian.BastFiber=4;
             Geography.Region(o, "middle_yangtze", "湖广江西", "middle_yangzi", 340, 270, 72, 452, 72, 30, 60, 30, 300, new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, new int[]{4, 7, 11}, 2, "coarse_background");
             Geography.Social(o.Regions["middle_yangtze"], 2500, 150, 5, 1, 5, 3, 4, 1200, 1000, "care_first");
             Geography.Region(o, "sichuan", "四川", "upper_yangzi", 278, 226, 65, 368, 58, 27, 54, 27, 300, new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, new int[]{4, 7, 11}, 2, "coarse_background");

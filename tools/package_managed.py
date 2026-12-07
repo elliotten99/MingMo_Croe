@@ -10,6 +10,9 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output",type=Path)
 parser.add_argument("--save",required=True,type=Path)
 parser.add_argument("--evidence",required=True,type=Path)
+parser.add_argument("--reference-db",type=Path)
+parser.add_argument("--trajectories",type=Path)
+parser.add_argument("--reference-check",type=Path)
 args=parser.parse_args()
 core=root/"src/MingMo.Core"
 bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
@@ -18,19 +21,40 @@ for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.C
     files["cli/"+name]=(bin_dir/name).read_bytes()
 for path in [*core.glob("*.cs"),core/"MingMo.Core.asmdef",core/"link.xml"]:
     files["unity/Runtime/"+path.name]=path.read_bytes()
-files["unity/package.json"]=json.dumps({"name":"org.mingmo.world","version":"0.2.0","displayName":"MingMo aggregate world","unity":"2023.2","description":"Headless aggregate world rules."},indent=2).encode()
-for name in ("MACRO_WORLD.md","MANAGED_WORLD.md","MANAGED_RESULT.md","DEPTH_WORLD.md"):
+files["unity/package.json"]=json.dumps({"name":"org.mingmo.world","version":"0.4.0","displayName":"MingMo aggregate world","unity":"2023.2","description":"Headless aggregate world rules."},indent=2).encode()
+for name in ("MACRO_WORLD.md","MANAGED_WORLD.md","MANAGED_RESULT.md","DEPTH_WORLD.md","REGIONAL_WORLD.md","WORLD_GATE_ONE.md","GATE_ONE_EXECUTION.md","LOCAL_INSTITUTIONS_REVIEW.md"):
     files["docs/"+name]=(root/"docs"/name).read_bytes()
+files["docs/QA_01_02.md"]=(root/"tests/MingMo.Tests/QA_01_02.md").read_bytes()
 files["day359.mms"]=args.save.read_bytes()
 files["verification.json"]=args.evidence.read_bytes()
 evidence=json.loads(files["verification.json"])
 if evidence["core_dll_sha256"] != hashlib.sha256(files["cli/MingMo.Core.dll"]).hexdigest():
     raise ValueError("Verification evidence belongs to a different core DLL")
+if args.reference_db:
+    import sqlite3
+    with sqlite3.connect(args.reference_db.resolve().as_uri()+"?mode=ro",uri=True) as db:
+        sources={row[0] for row in db.execute("SELECT DISTINCT rules_sha FROM release")}
+    source_text=files["unity/Runtime/SourceIdentity.cs"].decode()
+    if len(sources)!=1 or next(iter(sources)) not in source_text:
+        raise ValueError("Content index and core have different rule identities")
+    files["research/opening.sqlite"]=args.reference_db.read_bytes()
+    files["research/world_reference.py"]=(root/"tools/world_reference.py").read_bytes()
+if args.trajectories:
+    index=json.loads((args.trajectories/"index.json").read_bytes())
+    for key, row in index["cases"].items():
+        name=key+".json.gz"
+        payload=(args.trajectories/name).read_bytes()
+        if hashlib.sha256(payload).hexdigest()!=row["sha256"]:
+            raise ValueError("Trajectory differs from its receipt: "+key)
+        files["trajectories/"+name]=payload
+    files["trajectories/index.json"]=(args.trajectories/"index.json").read_bytes()
+if args.reference_check:
+    files["research/smoke.json"]=args.reference_check.read_bytes()
 files["README.md"]=("运行需要 .NET 8 Runtime。解压后执行：\n\n"
     "`dotnet cli/MingMo.Cli.dll --no-history --seed 0 --day 720`\n\n"
     "`dotnet cli/MingMo.Cli.dll --load day359.mms --day 720`\n\n"
-    "本包实跑与范围见 docs/DEPTH_WORLD.md 及 verification.json。docs/MANAGED_RESULT.md 记录上一版 PR #10 的基线。\n"
-    "unity 子目录包含同一规则源码与程序集定义。当前版本的 Player 尚待宿主回放验证。\n").encode()
+    "全图责任、可验证回路和缺口见 docs/WORLD_GATE_ONE.md。按月记录在 trajectories/，存读回执在 verification.json。\n"
+    "史料查询示例：python research/world_reference.py query research/opening.sqlite --year 1640 --term 黄册。角色当时所知使用 CLI 的 --actor 与 --recall-month。\n\nunity 子目录包含同一规则源码与程序集定义。当前版本的 Player 尚待宿主回放验证。\n").encode()
 files["contents.sha256"]="".join(hashlib.sha256(files[k]).hexdigest()+"  "+k+"\n" for k in sorted(files)).encode()
 with ZipFile(args.output,"w") as z:
     for name,payload in sorted(files.items()):
