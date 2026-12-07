@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 from urllib.parse import quote
 
@@ -149,6 +150,7 @@ def query(args):
         print(packed({"view": "content_research", "collection": args.collection, "opening_year": args.year, "entries": entries}))
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
     build_args = commands.add_parser("build")

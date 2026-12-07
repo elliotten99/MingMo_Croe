@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -15,8 +16,9 @@ def check(condition, message):
     if not condition:
         raise AssertionError(message)
 
-def run(command):
-    return json.loads(subprocess.check_output([str(x) for x in command]))
+def run(command, env=None):
+    output = subprocess.check_output([str(x) for x in command], env=env)
+    return json.loads(output.decode("utf-8"))
 
 def verify(args, work):
     cli = [args.dotnet, str(args.cli.resolve())]
@@ -25,7 +27,8 @@ def verify(args, work):
                   "--output", dbpath, "--first", 1640, "--last", 1640])
     before = hashlib.sha256(dbpath.read_bytes()).hexdigest()
     query = [sys.executable, INDEX, "query", dbpath, "--year", 1640]
-    museum = run(query + ["--term", "故书00035600001", "--grade", "primary"])
+    museum = run(query + ["--term", "故书00035600001", "--grade", "primary"],
+                 env={**os.environ, "PYTHONIOENCODING": "cp1252"})
     source, = [r for r in museum["entries"] if r["id"] == "source/chen_jiru_seasonal_credit"]
     check("00035600001" in source["locator"] and source["source_url"], "Museum object must have a collection locator")
     check(source["source_from"] is None and source["source_to"] is None, "Undated letter acquired a date")
@@ -80,6 +83,7 @@ def verify(args, work):
                 state_sha256=full["state_sha256"])
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--dotnet", default="dotnet")
