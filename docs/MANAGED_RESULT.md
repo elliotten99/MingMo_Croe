@@ -1,5 +1,7 @@
 # 正式 C# 首批宏观迁移结果
 
+> 历史快照：首批 C# 迁移的测试范围和未运行项仅对本页注明的版本成立。当前 Unity 与跨平台证明见[证据索引](STATUS.md)。
+
 复验规则源码标识 `19a0096375c573127a12364a9df849589ad5992feca730ac53ff2d20bfa99651`。使用 .NET SDK 8.0.428，Linux x64；无玩家、无模型、无图形。CLI 与独立验收引用同一 .NET Standard 2.1 程序集。仓内双平台 CI 按本次 PR 的实际提交回报状态。Unity Editor、Player 与 OhMyGame 试玩未运行。
 
 ## 普通世界
