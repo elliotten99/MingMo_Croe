@@ -39,7 +39,11 @@ namespace MingMo.Core
                 if(!RepairDelivery(p.Kind))continue;
                 var f=new Fact{Topic="repair_materials_delivered",Subject=state.Accounts[p.Destination].Location,Basis=p.Id};
                 f.Refs.AddRange(new[]{p.Id,p.Authorization,p.Basis});
-                f.Text["case_id"]=p.Purpose;f.Text["seller"]=p.Origin;
+                f.Text["case_id"]=p.Purpose;f.Text["seller"]=p.Origin;f.Text["kind"]=p.Kind;
+                if(state.SignalPools.TryGetValue(p.Basis,out var order) && order.Topic=="public_material_request")
+                {
+                    f.Text["family"]=order.Values.S("family");f.Text["operation"]=order.Values.S("operation");
+                }
                 f.Numbers["settled_month"]=p.SettledMonth;f.Numbers["tools"]=1;f.Numbers["building_material"]=1;f.Numbers["as_of"]=p.SettledMonth;
                 deliveries.Add(f);
             }
@@ -101,6 +105,7 @@ namespace MingMo.Core
                 bool loss=state.Month>0 && state.Batches[state.Month].Facts["environment"].Any(f=>f.Topic=="group_pressure" &&
                     f.Subject==region && f.N("infrastructure_damage")>0 && v.Refs.Contains(
                     f.Basis.Length==0?f.Topic+"/"+region+"/"+Number(state.Month):f.Basis));
+                if(v.S("family").Length>0)loss=AuthorizedAssetRequest(draft,v,b.Month);
                 bool signed=draft.Domains["public"].Rows.TryGetValue("repair_request/"+region,out var application) &&
                     application.S("case_id")==id && application.S("controller")==pid &&
                     application.N("issued")==b.Month && application.N("uncovered")==1 &&

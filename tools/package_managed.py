@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output",type=Path)
+parser.add_argument("--cli-dir",type=Path,default=root/"src/MingMo.Cli/bin/Release/net8.0",help="Directory containing the exact verified Release assemblies.")
 parser.add_argument("--save",required=True,type=Path)
 parser.add_argument("--evidence",required=True,type=Path)
 parser.add_argument("--reference-db",type=Path)
@@ -15,7 +16,7 @@ parser.add_argument("--trajectories",type=Path)
 parser.add_argument("--reference-check",type=Path)
 args=parser.parse_args()
 core=root/"src/MingMo.Core"
-bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
+bin_dir=args.cli_dir
 files={}
 for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
     files["cli/"+name]=(bin_dir/name).read_bytes()
@@ -44,7 +45,12 @@ if args.reference_db:
     files["research/world_reference.py"]=(root/"tools/world_reference.py").read_bytes()
 if args.trajectories:
     index=json.loads((args.trajectories/"index.json").read_bytes())
+    for identity, member in (("core_sha256","MingMo.Core.dll"),("cli_sha256","MingMo.Cli.dll")):
+        if identity in index and index[identity] != hashlib.sha256(files["cli/"+member]).hexdigest():
+            raise ValueError("Trajectory index and packaged assembly differ: "+member)
     for key, row in index["cases"].items():
+        if row["rules_sha"] not in files["unity/Runtime/SourceIdentity.cs"].decode():
+            raise ValueError("Trajectory belongs to another rule version: "+key)
         name=key+".json.gz"
         payload=(args.trajectories/name).read_bytes()
         if hashlib.sha256(payload).hexdigest()!=row["sha256"]:

@@ -83,6 +83,12 @@ def add_year(db, compiled):
                 fields = ((field + "." + sub, v) for sub, v in sorted(value.items())) if isinstance(value, dict) else [(field, value)]
                 for name, content in fields:
                     evidence_id = scope_for(section, subject)
+                    if section == "Regions" and name.startswith(("Numbers.asset/","Text.asset/")):
+                        family = name.split("/",2)[1]
+                        evidence_id = data["Text"]["asset/"+family+"/basis"]
+                        binding = rows[evidence_id]
+                        if binding["Text"].get("region") != subject or binding["Text"].get("domain") != "asset/"+family:
+                            raise ValueError(f"Building configuration has a mismatched regional binding: {subject} {name}")
                     if section == "Metadata" and name.startswith("Numbers.history_crisis/"):
                         evidence_id = "parameter/" + name[len("Numbers."):]
                     identifier = "/".join(quote(token, safe="") for token in ("opening", section, subject, name))
@@ -100,7 +106,8 @@ def build(args):
             with db:
                 db.executescript(SCHEMA)
                 for year in range(args.first, args.last + 1):
-                    raw = subprocess.check_output([args.dotnet, str(args.cli), "--start-year", str(year), "--content-pack"])
+                    flags = ["--building-assets"] if args.building_assets else []
+                    raw = subprocess.check_output([args.dotnet, str(args.cli), "--start-year", str(year), *flags, "--content-pack"])
                     add_year(db, json.loads(raw))
                 if list(db.execute("PRAGMA foreign_key_check")) or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise ValueError("Index integrity failed")
@@ -157,6 +164,7 @@ if __name__ == "__main__":
     build_args = commands.add_parser("build")
     build_args.add_argument("--cli", required=True, type=Path)
     build_args.add_argument("--dotnet", default="dotnet")
+    build_args.add_argument("--building-assets", action="store_true", help="Index the declared synthetic building scenario and regional units.")
     build_args.add_argument("--first", type=int, default=1627)
     build_args.add_argument("--last", type=int, default=1644)
     build_args.add_argument("--output", type=Path, required=True)

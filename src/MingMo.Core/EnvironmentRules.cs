@@ -437,7 +437,8 @@ namespace MingMo.Core
             IReadOnlyDictionary<string, PopulationSnapshot> accounts, IReadOnlyList<EnvironmentalModifier> modifiers,
             int month, int day, int year, int monthOfYear, long seed,
             IReadOnlyDictionary<string, Record> land = null, IReadOnlyDictionary<string, long> nonfarm = null,
-            IReadOnlyDictionary<string,long> processing = null, IReadOnlyDictionary<string,Record> recovery = null)
+            IReadOnlyDictionary<string,long> processing = null, IReadOnlyDictionary<string,Record> recovery = null,
+            IReadOnlyDictionary<string,long> waterCapacity = null, IReadOnlyDictionary<string,ShelterWorkPressure> shelter = null)
         {
             ValidateDefinition(content); ValidateState(content, state);
             Require(month == state.LastMonth+1 && day >= 0 && seed >= 0, "Environment requires a consecutive World month");
@@ -445,6 +446,7 @@ namespace MingMo.Core
             Require(year == content.StartYear+offset/12 && monthOfYear == offset%12+1, "Wrong authoritative calendar");
             Require(accounts != null && accounts.Keys.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(Keys(content.Regions)) && modifiers != null, "Incomplete account snapshot");
             foreach (var a in accounts.Values) { Require(a != null, "Missing account"); foreach (long n in new[] { a.People, a.Grain, a.Births, a.Deaths, a.MigrationIn, a.MigrationOut, a.PublicLaborDue, a.BastFiber, a.CareMedicine, a.ServiceLaborDue }) Nonnegative(n); }
+            if(waterCapacity!=null)foreach(var cap in waterCapacity)Require(content.Regions.ContainsKey(cap.Key)&&cap.Value>=0,"Unknown or negative classified water capacity");
             var active = ActiveModifiers(content, modifiers, month); var next = state.Copy();
             var plan = new EnvironmentPlan { State = next }; var budget = new WaterBudget { OpeningWater = WaterInCustody(state) };
             foreach (var id in Keys(state.Basins)) budget.Basins.Add(id, new BasinWaterLedger { OpeningWater = state.Basins[id].Water });
@@ -464,9 +466,11 @@ namespace MingMo.Core
                     string eventKey=Uri.EscapeDataString(shock.Source)+"/"+Uri.EscapeDataString(id);
                     if(next.ShockEvents.ContainsKey(eventKey))continue;
                     long remaining=Math.Max(0,cfg.InfrastructureAssetUnits-r.InfrastructureDamage);
-                    long damaged=checked((long)((BigInteger)remaining*shock.Value/Bp));r.InfrastructureDamage+=damaged;r.ShockDamageCreated+=damaged;
+                    bool classifiedWater=waterCapacity!=null&&waterCapacity.ContainsKey(id);
+                    long damaged=classifiedWater?0:checked((long)((BigInteger)remaining*shock.Value/Bp));r.InfrastructureDamage+=damaged;r.ShockDamageCreated+=damaged;
                     var received=new Record();received.Text["source"]=shock.Source;received.Text["region"]=id;received.Text["asset_kind"]="declared_irrigation_capacity";
                     received.Numbers["accepted_month"]=month;received.Numbers["exposure_bp"]=shock.Value;received.Numbers["asset_capacity"]=cfg.InfrastructureAssetUnits;received.Numbers["undamaged_before"]=remaining;received.Numbers["damage_applied"]=damaged;received.Numbers["infrastructure_after"]=r.InfrastructureDamage;
+                    if(classifiedWater)received.Numbers["classified_water_owner"]=1;
                     next.ShockEvents.Add(eventKey,received);
                     plan.Facts.Add(new EnvironmentFact{Kind="infrastructure_shock_received",Subject=id,Month=month,Day=day,Sources=new List<string>{shock.Source},Values=new Dictionary<string,long>(received.Numbers,StringComparer.Ordinal)});
                 }
@@ -476,7 +480,13 @@ namespace MingMo.Core
                 r.SoilWater -= evaporated; budget.Evaporation += evaporated; budget.Regions[id].Evaporation = evaporated;
                 r.WaterNeed = land != null && land.TryGetValue(id,out var rights) ? checked((long)((BigInteger)cfg.WaterNeed*rights.N("water_need_bp")/Bp)) : (cfg.GrowingMonths.Contains(monthOfYear) ? cfg.WaterNeed : 0);
                 long demand=checked(r.WaterNeed+cfg.SoilCapacity-r.SoilWater-r.FrozenWater);
-                if(r.InfrastructureDamage>0)demand=Math.Min(demand,Math.Max(0,cfg.WaterNeed-r.InfrastructureDamage));
+                if(waterCapacity!=null&&waterCapacity.TryGetValue(id,out var classifiedCapacity))
+                {
+                    demand=Math.Min(demand,classifiedCapacity);
+                    plan.Facts.Add(new EnvironmentFact{Kind="classified_water_capacity",Subject=id,Month=month,Day=day,
+                        Values=new Dictionary<string,long>{{"capacity",classifiedCapacity},{"water_need",r.WaterNeed},{"legacy_damage_ignored",r.InfrastructureDamage}}});
+                }
+                else if(r.InfrastructureDamage>0)demand=Math.Min(demand,Math.Max(0,cfg.WaterNeed-r.InfrastructureDamage));
                 demands.Add(id,demand);
             }
             foreach (var id in Keys(content.Basins))
@@ -509,7 +519,7 @@ namespace MingMo.Core
                 if(row.FloodWater>0)
                 {
                     var exposed=Allocate(row.FloodWater,Keys(content.Regions).Where(rid=>content.Regions[rid].Basin==id).ToDictionary(rid=>rid,rid=>content.Regions[rid].SoilCapacity,StringComparer.Ordinal));
-                    foreach(var exposure in exposed){var r=next.Regions[exposure.Key];r.FloodExposureWater=exposure.Value;r.FloodDamageCreated=Math.Min(Math.Max(0,content.Regions[exposure.Key].InfrastructureAssetUnits-r.InfrastructureDamage),(exposure.Value+3)/4);r.InfrastructureDamage+=r.FloodDamageCreated;}
+                    foreach(var exposure in exposed){var r=next.Regions[exposure.Key];r.FloodExposureWater=exposure.Value;r.FloodDamageCreated=waterCapacity!=null&&waterCapacity.ContainsKey(exposure.Key)?0:Math.Min(Math.Max(0,content.Regions[exposure.Key].InfrastructureAssetUnits-r.InfrastructureDamage),(exposure.Value+3)/4);r.InfrastructureDamage+=r.FloodDamageCreated;}
                 }
                 plan.Facts.Add(new EnvironmentFact { Kind = "basin_water_settled", Subject = id, Month = month, Day = day, Sources = allSources.Select(x => x.Source).Distinct(StringComparer.Ordinal).ToList(), Values = new Dictionary<string, long> { ["potential_recharge"] = row.PotentialRecharge, ["recharge_foregone"] = row.RechargeForegone, ["recharge_added"] = row.RechargeAdded, ["flood_water"] = row.FloodWater, ["recharge"] = row.Recharge, ["pressure_loss"] = row.PressureLoss, ["irrigation"] = row.Irrigation, ["processing_use"] = row.ProcessingUse, ["closing_water"] = row.ClosingWater } });
             }
@@ -566,6 +576,19 @@ namespace MingMo.Core
                     plan.Facts.Add(new EnvironmentFact { Kind = "region_social_settled", Subject = id, Month = month, Day = day, Values = society.Audit.Values() });
                 }
                 else {serviceWorkers=Math.Min(workers,a.ServiceLaborDue);workers-=serviceWorkers;workers -= Math.Min(workers, a.PublicLaborDue); units = workers; }
+                if(shelter!=null&&shelter.TryGetValue(id,out var housing))
+                {
+                    long beforeHousing=workers,housingLoss=AssetExposureRules.WorkLoss(housing,workers,a.People);
+                    workers-=housingLoss;units=beforeHousing==0?0:Quotient((BigInteger)units*workers,beforeHousing,out rem);
+                    pressure.Audit.Numbers["housing_work_loss"]=housingLoss;
+                    var socialFact=plan.Facts.LastOrDefault(f=>f.Kind=="region_social_settled"&&f.Subject==id);
+                    if(socialFact!=null){socialFact.Values["housing_work_loss"]=housingLoss;socialFact.Values["productive_after_housing"]=workers;}
+                    plan.Facts.Add(new EnvironmentFact{Kind="housing_labor_settled",Subject=id,Month=month,Day=day,
+                        Sources=housing.Basis.Length==0?new List<string>():new List<string>{housing.Basis},
+                        Values=new Dictionary<string,long>{{"assessed",housing.Assessed?1:0},{"source_month",housing.SourceMonth},
+                            {"unhoused_stayers",housing.UnhousedStayers},{"work_loss_bp",housing.WorkLossBp},
+                            {"workers_before",beforeHousing},{"workers_lost",housingLoss},{"workers_after",workers}}});
+                }
                 long beforeAllocation=workers;
                 long landWork=landRow==null?0:Math.Min(workers,Math.Max(0,landRow.N("land_labor_due")));workers-=landWork;
                 long bastEstablishmentWorkers=0;
@@ -736,7 +759,9 @@ namespace MingMo.Core
             if(spinning&&input.PreviousFacts.TryGetValue("nonfarm",out var materialFacts))foreach(var id in input.Opening.Regions.Keys)processing[id]=materialFacts.Where(f=>f.Topic=="bast_processing_requested"&&f.Subject==id).Select(f=>f.N("water_units")).DefaultIfEmpty(0).Max();
             var recovery=new Dictionary<string,Record>(StringComparer.Ordinal);
             if(input.PreviousFacts.TryGetValue("public",out var completedServices))foreach(var id in input.Opening.Regions.Keys){var completed=completedServices.SingleOrDefault(f=>f.Topic=="local_recovery_completed"&&f.Subject==id);if(completed!=null){Require(completed.N("as_of")==input.Month-1,"Public recovery is not a completed prior service");recovery[id]=completed;}}
-            var result = PlanMonth(cfg,Decode(input.State),accounts,modifiers,input.Month,input.Day,input.Year,input.MonthOfYear,input.Seed,input.Land.Count==0?null:input.Land,labor,processing,recovery);
+            var waterLimits=AssetExposureRules.WaterLimits(input);var housing=AssetExposureRules.HousingPressure(input);
+            var result = PlanMonth(cfg,Decode(input.State),accounts,modifiers,input.Month,input.Day,input.Year,input.MonthOfYear,input.Seed,input.Land.Count==0?null:input.Land,labor,processing,recovery,
+                waterLimits.Count==0?null:waterLimits,housing.Count==0?null:housing);
             var plan = new DomainPlan { State = Encode(result.State) };
             foreach (var p in result.Regions) plan.Regions.Add(p.Key,new RegionSettlement { Produced = p.Value.Produced, Consumed = p.Value.Consumed, Births = p.Value.Births, Deaths = p.Value.Deaths, Need = p.Value.Need, AbleWorkers = p.Value.AbleWorkers, NonfarmWorkers = p.Value.NonfarmWorkers, MedicineUsed = p.Value.MedicineUsed, ServiceWorkers = p.Value.ServiceWorkers, MigrationPressure = p.Value.MigrationPressure, WaterPercent = p.Value.WaterPercent, QualifiedWorkers = p.Value.QualifiedWorkers, QualifiedServiceWorkers = p.Value.QualifiedServiceWorkers });
             foreach (var f in result.Facts)
@@ -750,6 +775,7 @@ namespace MingMo.Core
                     plan.Signals.Add(new Signal{Sender="region:"+f.Subject,Recipient="region:"+f.Subject,Topic="group_pressure",Lag=1,Values=values});
                 }
             }
+            AssetExposureRules.Plan(input,plan);
             return plan;
         }
     }

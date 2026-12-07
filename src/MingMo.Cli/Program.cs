@@ -44,6 +44,9 @@ namespace MingMo.Cli
                     case "--seed": options.Seed=long.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--start-year": options.StartYear=int.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--opening-profile": options.Profile=Next();newOptions=true;break;
+                    case "--building-assets":
+                        options.Parameters["building_assets"]=new Record();
+                        options.Parameters["building_assets"].Numbers["enabled"]=1;newOptions=true;break;
                     case "--repair-mode":
                         string repairMode=Next();
                         if(repairMode!="purchase" && repairMode!="gift" && repairMode!="refuse")
@@ -113,7 +116,7 @@ namespace MingMo.Cli
                     case "--provenance": provenance=true;break;
                     case "--audit": audit=true;break;
                     case "--help":
-                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --building-assets --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }
@@ -173,7 +176,7 @@ namespace MingMo.Cli
                     .ToDictionary(p=>p.Key,p=>new {region=p.Value.Location,silver=p.Value.Silver});
                 object evidence=null;
                 if (audit)
-                    evidence=new {s.Batches,s.Domains,s.FlowPools,s.SignalPools,s.Known,s.AdminBonus,s.CapacityBonus,s.Credits,s.RentClaims,s.AwardDebits};
+                    evidence=new {s.Batches,s.Domains,s.FlowPools,s.SignalPools,s.Known,s.AdminBonus,s.CapacityBonus,s.Credits,s.RentClaims,s.AwardDebits,s.Assets,s.AssetProjects,s.AssetExposures,s.AssetFundingUsed};
                 Print(new {day=s.Day,month=s.Month,seed=options.Seed,start_year=options.StartYear,details=options.Details,
                     regions=areas,treasuries,private_holders=privateHolders,state_sha256=world.StateHash(),conservation=totals.Numbers,
                     settled=s.FlowPools.Values.Where(p=>p.Status=="settled").GroupBy(p=>p.Kind)

@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MingMo.Core
+{
+    public static class BuildingAssets
+    {
+        public static bool Enabled(WorldOptions o) =>
+            o.Parameters.TryGetValue("building_assets",out var config) && config.N("enabled")==1;
+        public static string ExposureKey(string region,string family,string eventKey) =>
+            string.Join("/",new[]{region,family,eventKey}.Select(Uri.EscapeDataString));
+    }
+
+    public sealed partial class World
+    {
+        private bool AssetsEnabled => BuildingAssets.Enabled(options);
+        private static readonly string[] AssetFamilies={"housing","granary","public_service","waterworks"};
+
+        private void OpenAssets()
+        {
+            if(!AssetsEnabled)return;
+            foreach(var pair in opening.Regions)
+            foreach(var family in AssetFamilies)
+            {
+                string prefix="asset/"+family+"/"; var r=pair.Value;
+                if(!r.Numbers.TryGetValue(prefix+"opening",out var count))continue; // Unmeasured is distinct from zero.
+                var stock=new AssetStock{Region=pair.Key,Family=family,Unit=r.S(prefix+"unit"),CapacityUnit=r.S(prefix+"capacity_unit"),
+                    Segment=r.S(prefix+"segment"),Opening=count,Sound=count,Basis=r.S(prefix+"basis"),
+                    CapacityPerUnit=r.N(prefix+"capacity_per_unit",-1),DamagedCapacityBp=r.N(prefix+"damaged_capacity_bp")};
+                if(count<0 || stock.CapacityPerUnit<0 || (stock.CapacityPerUnit>0 && stock.CapacityUnit.Length==0) || stock.Unit.Length==0 || stock.Basis.Length==0 || stock.DamagedCapacityBp<0 ||
+                    stock.DamagedCapacityBp>10000 || (family=="waterworks" && stock.Segment.Length==0))
+                    throw new ArgumentException("Invalid regional asset declaration: "+pair.Key+"/"+family);
+                CheckAssetStock(stock);
+                state.Assets.Add(pair.Key+"/"+family,stock);
+            }
+        }
+
+        private bool AuthorizeHousingMove(WorldState draft,Claim claim,Dictionary<string,long> limits)
+        {
+            var move=claim.Order;int month=state.Month+1;
+            if(!AssetsEnabled || !draft.Assets.ContainsKey(move.Origin+"/housing") ||
+                !draft.Assets.ContainsKey(move.Destination+"/housing") ||
+                !opening.Regions[move.Origin].MarketContacts.Contains(move.Destination))return false;
+            string source="region:"+move.Origin,host="region:"+move.Destination;
+            var invitation=Received(move.Basis,"regional_offer",source,month);
+            if(invitation==null || invitation.Source!=host || invitation.Values.S("region")!=move.Destination ||
+                month-invitation.SourceMonth>3 || invitation.Values.N("as_of")!=invitation.SourceMonth)return false;
+            string knownKey=Key(source,"regional_offer",host,invitation.Values.S("observation_key"));
+            if(!state.Known.TryGetValue(knownKey,out var latest) || latest.Id!=invitation.Id)return false;
+            long capacity=Math.Min(invitation.Values.N("host_places"),invitation.Values.N("housing_room",invitation.Values.N("host_places")));
+            if(capacity<=0)return false;
+            claim.HostOffer=Key("housing-offer",invitation.Id);
+            if(!limits.ContainsKey(claim.HostOffer))limits.Add(claim.HostOffer,capacity);
+            if(string.IsNullOrEmpty(move.Authorization))return true;
+            var service=Received(move.Authorization,"local_recovery_return",host,month);
+            if(service==null || service.Source!=host || service.Values.S("region")!=move.Destination ||
+                service.Values.S("controller")!=draft.Jurisdictions[move.Destination].Controller ||
+                service.Values.N("valid_until")<month || service.Values.N("as_of")!=service.SourceMonth ||
+                service.Values.N("hosting_places")<=0 || service.Values.Refs.Count==0)return false;
+            claim.HostSupport=Key("housing-host-service",service.Id);
+            if(!limits.ContainsKey(claim.HostSupport))
+            {
+                long committed=state.FlowPools.Values.Where(p=>p.Kind=="migration" && p.Destination==move.Destination &&
+                    p.Authorization==service.Id).Sum(p=>p.People);
+                limits.Add(claim.HostSupport,Math.Max(0,service.Values.N("hosting_places")-committed));
+            }
+            return true;
+        }
+
+        private static long OfficeCapacity(WorldState d,string region,long qualified) =>
+            d.Assets.TryGetValue(region+"/public_service",out var stock)?Math.Min(qualified,stock.UsableCapacity):qualified;
+
+        private static void CheckAssetStock(AssetStock a)
+        {
+            if(a.Sound<0 || a.Damaged<0 || a.Destroyed<0 || a.Repairing<0 || a.Rebuilding<0 || a.NewBuilding<0 ||
+                checked(a.Sound+a.Damaged+a.Destroyed+a.Repairing+a.Rebuilding)!=checked(a.Opening+a.NewCompleted) ||
+                a.UnderConstruction<0 || a.UsableCapacity<0)
+                throw new InvalidOperationException("Asset custody mismatch at "+a.Region+"/"+a.Family);
+        }
+
+        private static Fact Posting(Fact source,string topic,int month)
+        {
+            var f=WorldSave.Copy(source);
+            f.Topic=topic; f.Numbers["source_month"]=source.N("as_of"); f.Numbers["applied_month"]=month;
+            return f;
+        }
+
+        private static AssetStock Asset(WorldState d,Fact f)
+        {
+            if(!d.Assets.TryGetValue(f.Subject+"/"+f.S("family"),out var a) || f.Basis.Length==0)
+                throw new InvalidOperationException("Missing declared region, family, or receipt identity");
+            return a;
+        }
+
+        private static string FloodKey(int month,string rid) => "flood/"+Number(month)+"/"+rid;
+
+        // The domain estimates family-specific damage. Only a real, contemporaneous local event can underwrite it.
+        private string ExposureEvent(Batch source,Fact f)
+        {
+            if(f.S("channel")=="flood")
+            {
+                string id=FloodKey(source.Month,f.Subject);
+                var evidence=source.Facts["environment"].SingleOrDefault(x=>x.Topic=="region_environment_settled" && x.Subject==f.Subject);
+                long wet=evidence?.N("flood_exposure_water")??0;
+                long need=opening.Regions[f.Subject].WaterNeed;
+                long intensity=need>0?(long)System.Numerics.BigInteger.Min(10000,(System.Numerics.BigInteger)wet*10000/need):0;
+                if(evidence==null || wet<=0 || f.N("intensity_bp",-1)!=intensity || f.S("source")!="flood" ||
+                    !f.Refs.Contains("region_environment_settled/"+f.Subject+"/"+Number(source.Month)))
+                    throw new InvalidOperationException("Flood claim lacks a settled local exposure");
+                return id;
+            }
+            var physical=state.Modifiers.SingleOrDefault(m=>f.Refs.Contains(m.Key) && (m.Target==f.Subject || m.Target=="region/"+f.Subject) &&
+                m.Channel==f.S("channel") && m.Source==f.S("source") && m.Value>0 &&
+                m.StartMonth<=source.Month && m.EndMonth>=source.Month);
+            if(physical==null || physical.Channel!="infrastructure_shock_bp" || f.N("intensity_bp",-1)!=physical.Value)
+                throw new InvalidOperationException("Asset shock lacks an effective local modifier");
+            return physical.Key;
+        }
+
+        private bool AuthorizedAssetRequest(WorldState draft,Record request,int month)
+        {
+            string region=request.S("region"),family=request.S("family"),op=request.S("operation");
+            if(!AssetsEnabled || state.Month==0 || !draft.Assets.TryGetValue(region+"/"+family,out var a) ||
+                !request.Refs.Contains(a.Basis))return false;
+            var prior=state.Batches[state.Month].Facts["environment"].Where(x=>x.Subject==region);
+            bool Cited(Fact f)=> request.Refs.Contains(f.Basis.Length>0?f.Basis:f.Topic+"/"+region+"/"+Number(state.Month));
+            var social=prior.SingleOrDefault(f=>f.Topic=="region_social_settled");
+            var pressure=prior.SingleOrDefault(f=>f.Topic=="group_pressure");
+            bool source=(social!=null && Cited(social)) || (pressure!=null && Cited(pressure)) ||
+                request.Refs.Any(id=>Received(id,"regional_return","region:"+region,month)!=null);
+            if(!source)return false;
+            if(op=="repair")return a.Damaged>0;
+            if(op=="rebuild")return a.Destroyed>0;
+            if(op!="new_build" || a.CapacityPerUnit<=0 || a.NewBuilding>0)return false;
+            if(family=="housing")return social!=null && Cited(social) && social.N("people")>a.UsableCapacity &&
+                (social.N("migration_in")>0 || (pressure!=null && pressure.N("people_at_risk")>0));
+            if(family=="public_service")return social!=null && Cited(social) && social.N("care_waiting")>a.UsableCapacity;
+            return family=="granary" && request.Refs.Select(id=>Received(id,"regional_return","region:"+region,month))
+                .Any(o=>o!=null && o.Source==o.Recipient && o.Values.N("grain")>a.UsableCapacity);
+        }
+
+        private void ValidateAssetEvidence(WorldState draft,Batch b)
+        {
+            foreach(var group in b.Facts)
+            foreach(var f in group.Value.Where(x=>x.Topic=="asset_exposure" || x.Topic=="asset_project_started" || x.Topic=="asset_project_completed"))
+            {
+                var a=Asset(draft,f);
+                if(f.N("as_of")!=b.Month)throw new InvalidOperationException("Asset receipt is not from this period");
+                if(f.Topic=="asset_exposure")
+                {
+                    string source=ExposureEvent(b,f);
+                    if(group.Key!="environment" || f.Basis!=source+"/"+a.Family || f.N("exposure_bp",-1)!=opening.Regions[a.Region].N("asset/"+a.Family+"/exposure_bp",-2) ||
+                        f.N("exposure_bp",-1)<0 || f.N("intensity_bp",-1)<0 || f.N("intensity_bp")>10000 ||
+                        f.N("exposure_bp")>10000 || f.N("damage_units")<0 || f.N("destroy_units")<0 || f.N("damaged_destroy_units")<0)
+                        throw new InvalidOperationException("Invalid family exposure receipt");
+                    continue;
+                }
+                string op=f.S("operation");long units=f.N("units");
+                if(group.Key!="public" || units<1 || !(op=="repair" || op=="rebuild" || op=="new_build") ||
+                    f.S("controller")!=draft.Jurisdictions[a.Region].Controller)
+                    throw new InvalidOperationException("Invalid local project authority");
+                if(f.Topic=="asset_project_started")
+                {
+                    if(f.Basis!="asset-work/"+Number(b.Month)+"/"+f.Subject+"/"+a.Family+"/"+op ||
+                        f.N("valid_until",b.Month+5)<b.Month+1 || f.N("valid_until",b.Month+5)>int.MaxValue ||
+                        b.Facts["public"].Count(x=>x.Topic==f.Topic && x.Basis==f.Basis)!=1)
+                        throw new InvalidOperationException("Invalid project window or duplicate start");
+                    continue;
+                }
+                if(!draft.AssetProjects.TryGetValue(f.Basis,out var project) || project.Controller!=f.S("controller") ||
+                    project.Region!=a.Region || project.Family!=a.Family || project.Operation!=op ||
+                    project.Units!=units || project.ValidUntil<b.Month ||
+                    b.Facts["public"].Count(x=>x.Topic==f.Topic && x.Basis==f.Basis)!=1)
+                    throw new InvalidOperationException("Completion lacks its own current regional cohort");
+                CheckWorkInputs(draft,b,f);
+            }
+        }
+
+        private static long Held(DomainState domain,string row,string field) =>
+            domain.Rows.TryGetValue(row,out var r)?r.N(field):0;
+
+        private void CheckWorkInputs(WorldState draft,Batch b,Fact f)
+        {
+            var rid=f.Subject;var office=draft.Domains["public"];var old=state.Domains["public"];
+            long units=f.N("units");int labor=b.Month-1;
+            if(labor<1 || f.N("labor_month")!=labor || f.N("workers_used")<units ||
+                !state.Batches.TryGetValue(labor,out var earlier))
+                throw new InvalidOperationException("Public work requires closed local labor");
+            var social=earlier.Facts["environment"].SingleOrDefault(r=>r.Topic=="region_social_settled" && r.Subject==rid);
+            var work=b.Facts["public"].Where(r=>r.Subject==rid &&
+                (r.Topic=="asset_project_completed" || r.Topic=="local_recovery_completed")).ToList();
+            if(social==null || !f.Refs.Contains(social.Basis.Length>0?social.Basis:"region_social_settled/"+rid+"/"+Number(labor)) ||
+                work.Sum(r=>r.N("workers_used"))>social.N("public_labor_used"))
+                throw new InvalidOperationException("Public projects exceed the actual local labor batch");
+            foreach(string item in new[]{"building_material","tools"})
+            {
+                var row="recovery/"+rid;var store="public_store/"+rid+"/"+item;var used=item+"_used";var prefix="input/"+item+"/";
+                var drawn=f.Numbers.Where(k=>k.Key.StartsWith(prefix,StringComparison.Ordinal)).ToList();
+                if(f.N(used)<units || drawn.Sum(k=>k.Value)!=f.N(used) ||
+                    work.Sum(r=>r.N(used))!=Held(office,row,used)-Held(old,row,used))
+                    throw new InvalidOperationException("Public work lacks a physical warehouse debit");
+                foreach(var entry in drawn)
+                {
+                    string lot=entry.Key.Substring(prefix.Length);
+                    long opened=Held(old,store,lot);
+                    // Deliveries from the preceding window can be accepted before this period's job.
+                    long incoming=0;
+                    if(state.FlowPools.TryGetValue(lot,out var kit) && RepairDelivery(kit.Kind) &&
+                        kit.SettledMonth==labor && state.Accounts[kit.Destination].Location==rid)incoming=1;
+                    if(earlier.Facts.TryGetValue("nonfarm",out var supply))
+                        incoming+=supply.Where(r=>r.Topic=="regional_supplies_delivered" && r.Subject==rid &&
+                            (r.Basis.Length>0?r.Basis:r.Topic+"/"+rid+"/"+Number(labor))==lot).Sum(r=>r.N(item));
+                    if(entry.Value<=0 || !f.Refs.Contains(lot) || work.Sum(r=>r.N(entry.Key))!=opened+incoming-Held(office,store,lot))
+                        throw new InvalidOperationException("Unmatched or reused local material lot");
+                }
+            }
+            string fund=f.S("funding_pool");long silver=f.N("silver_used");
+            if(!state.FlowPools.TryGetValue(fund,out var cash) || cash.Status!="settled" || silver<=0 || !f.Refs.Contains(cash.Id))
+                throw new InvalidOperationException("Project requires a settled funding receipt");
+            bool localPaid=f.Refs.Any(id=>state.SignalPools.TryGetValue(id,out var n) && n.Status=="received" && n.Recipient=="region:"+rid &&
+                n.ReceivedMonth<b.Month && n.Values.Refs.Contains(fund) &&
+                ((cash.Kind=="repair_payment" && n.Topic=="repair_seller_paid") ||
+                 (cash.Kind=="relief" && n.Topic=="relief_arrived" && cash.Destination==rid && cash.Purpose=="recovery_service" &&
+                  f.N("grant/"+n.Id)==silver && VerifiedGrantSpend(old,office,n,silver))));
+            if(!localPaid || (cash.Kind=="repair_payment" && (f.N("input/building_material/"+cash.Basis)<=0 ||
+                f.N("input/tools/"+cash.Basis)<=0)) || !(cash.Kind=="relief" || cash.Kind=="repair_payment"))
+                throw new InvalidOperationException("Funding does not belong to this work or its informed custodian");
+            draft.AssetFundingUsed.TryGetValue(fund,out var previous);
+            if(checked(previous+silver)>cash.Silver)throw new InvalidOperationException("Reused project finance");
+            draft.AssetFundingUsed[fund]=previous+silver;
+        }
+
+        private static bool VerifiedGrantSpend(DomainState old,DomainState office,Observation n,long silver)
+        {
+            var key="recovery_grant/"+n.Id;
+            if(!office.Rows.TryGetValue(key,out var now))return false;
+            var available=old.Rows.TryGetValue(key,out var before)?before.N("remaining"):now.N("paid");
+            return now.N("paid")==n.Values.N("amount") && available-now.N("remaining")>=silver;
+        }
+
+        private static void WriteAssetBalance(Record f,string k,AssetStock s)
+        {
+            f.Numbers[k+"sound"]=s.Sound;f.Numbers[k+"damaged"]=s.Damaged;f.Numbers[k+"destroyed_sites"]=s.Destroyed;
+            f.Numbers[k+"repairing"]=s.Repairing;f.Numbers[k+"rebuilding"]=s.Rebuilding;f.Numbers[k+"new_building"]=s.NewBuilding;
+            f.Numbers[k+"existing_structures"]=s.ExistingStructures;f.Numbers[k+"recorded_sites"]=s.RecordedSites;
+            f.Numbers[k+"usable_capacity"]=s.UsableCapacity;f.Numbers[k+"repairs_completed"]=s.RepairsCompleted;
+            f.Numbers[k+"rebuilds_completed"]=s.RebuildsCompleted;f.Numbers[k+"net_new_completed"]=s.NewCompleted;
+            f.Numbers[k+"gross_new_completed"]=s.GrossNewCompletions;
+        }
+
+        private List<Fact> OpenAssetPeriod(WorldState draft,int month)
+        {
+            var changes=new List<Fact>();
+            if(!AssetsEnabled || month==1)return changes;
+            var prior=state.Batches[month-1];
+            // Claims share the previous opening's two disjoint stocks. A fresh injury is not another
+            // event's previously damaged structure. New completions are unavailable to these shocks.
+            var remaining=draft.Assets.ToDictionary(x=>x.Key,x=>x.Value.Damaged,StringComparer.Ordinal);
+            foreach(var f in prior.Facts["environment"].Where(x=>x.Topic=="asset_exposure"))
+            {
+                var a=Asset(draft,f);string site=f.Subject+"/"+a.Family;
+                var eventId=BuildingAssets.ExposureKey(f.Subject,a.Family,ExposureEvent(prior,f));
+                if(draft.AssetExposures.ContainsKey(eventId))continue;
+                draft.AssetExposures[eventId]=month;
+                long lost=Math.Min(a.Sound,f.N("destroy_units")),hurt=Math.Min(a.Sound-lost,f.N("damage_units"));
+                long failed=Math.Min(remaining[site],f.N("damaged_destroy_units"));
+                remaining[site]-=failed;
+                a.Sound-=lost+hurt;a.Damaged=checked(a.Damaged+hurt-failed);a.Destroyed=checked(a.Destroyed+lost+failed);
+                var entry=Posting(f,"asset_exposure_settled",month);
+                entry.Numbers["damage_units"]=hurt;entry.Numbers["destroy_units"]=lost;entry.Numbers["damaged_destroy_units"]=failed;
+                changes.Add(entry);
+            }
+            foreach(var f in prior.Facts["public"].Where(x=>x.Topic=="asset_project_completed"))
+            {
+                var a=Asset(draft,f);var project=draft.AssetProjects[f.Basis];long n=project.Units;
+                if(project.Operation=="repair"){a.Repairing-=n;a.RepairsCompleted=checked(a.RepairsCompleted+n);}
+                else if(project.Operation=="rebuild"){a.Rebuilding-=n;a.RebuildsCompleted=checked(a.RebuildsCompleted+n);}
+                else {a.NewBuilding-=n;a.NewCompleted=checked(a.NewCompleted+n);}
+                a.Sound=checked(a.Sound+n);draft.AssetProjects.Remove(project.Id);
+                changes.Add(Posting(f,"asset_project_commissioned",month));
+            }
+            foreach(var p in draft.AssetProjects.Values.Where(x=>x.ValidUntil<month).ToArray())
+            {
+                var a=draft.Assets[p.Region+"/"+p.Family];
+                if(p.Operation=="repair"){a.Repairing-=p.Units;a.Damaged=checked(a.Damaged+p.Units);}
+                else if(p.Operation=="rebuild"){a.Rebuilding-=p.Units;a.Destroyed=checked(a.Destroyed+p.Units);}
+                else a.NewBuilding-=p.Units;
+                draft.AssetProjects.Remove(p.Id);
+                var entry=new Fact{Topic="asset_project_expired",Subject=p.Region,Basis=p.Id};
+                entry.Text["family"]=p.Family;entry.Text["operation"]=p.Operation;
+                entry.Numbers["units"]=p.Units;entry.Numbers["applied_month"]=month;changes.Add(entry);
+            }
+            foreach(var f in prior.Facts["public"].Where(x=>x.Topic=="asset_project_started"))
+            {
+                var a=Asset(draft,f);string op=f.S("operation");long n=f.N("units");
+                if(draft.AssetProjects.ContainsKey(f.Basis) || (op=="repair" && a.Damaged<n) || (op=="rebuild" && a.Destroyed<n))
+                {changes.Add(Posting(f,"asset_project_unavailable",month));continue;}
+                if(op=="repair"){a.Damaged-=n;a.Repairing=checked(a.Repairing+n);}
+                else if(op=="rebuild"){a.Destroyed-=n;a.Rebuilding=checked(a.Rebuilding+n);}
+                else a.NewBuilding=checked(a.NewBuilding+n);
+                draft.AssetProjects.Add(f.Basis,new AssetProject{Id=f.Basis,StartMonth=prior.Month,
+                    ValidUntil=checked((int)f.N("valid_until",prior.Month+5)),Units=n,Region=f.Subject,Family=a.Family,Operation=op,Controller=f.S("controller")});
+                changes.Add(Posting(f,"asset_project_registered",month));
+            }
+            foreach(var pair in draft.Assets)
+            {
+                CheckAssetStock(pair.Value);
+                var before=state.Assets[pair.Key];var after=pair.Value;
+                if(before.Sound==after.Sound && before.Damaged==after.Damaged && before.Destroyed==after.Destroyed &&
+                    before.Repairing==after.Repairing && before.Rebuilding==after.Rebuilding &&
+                    before.NewBuilding==after.NewBuilding && before.RepairsCompleted==after.RepairsCompleted &&
+                    before.RebuildsCompleted==after.RebuildsCompleted && before.NewCompleted==after.NewCompleted)continue;
+                var journal=new Fact{Topic="asset_stock_closed",Subject=after.Region,Basis=Key("asset-stock",Number(month),pair.Key)};
+                journal.Text["family"]=after.Family;journal.Text["unit"]=after.Unit;journal.Text["capacity_unit"]=after.CapacityUnit;
+                journal.Text["segment"]=after.Segment;journal.Numbers["as_of"]=month;journal.Refs.Add(after.Basis);
+                journal.Refs.AddRange(changes.Where(f=>f.Subject==after.Region && f.S("family")==after.Family).Select(f=>f.Basis).Distinct());
+                WriteAssetBalance(journal,"opening/",before);WriteAssetBalance(journal,"closing/",after);
+                changes.Add(journal);
+            }
+            return changes;
+        }
+    }
+}

@@ -232,8 +232,31 @@ namespace MingMo.Core
         public List<Fact> Facts=new List<Fact>();
     }
 
+    // Physical counts for one declared regional family; capacity is a separate service unit.
+    public sealed class AssetStock
+    {
+        public string Region="", Family="", Unit="", CapacityUnit="", Segment="", Basis="";
+        public long Opening, Sound, Damaged, Destroyed, Repairing, Rebuilding, NewBuilding;
+        public long RepairsCompleted, RebuildsCompleted, NewCompleted, CapacityPerUnit, DamagedCapacityBp;
+        public long ExistingStructures => checked(Sound+Damaged+Repairing);
+        public long RecordedSites => checked(Opening+NewCompleted);
+        public long GrossNewCompletions => checked(NewCompleted+RebuildsCompleted);
+        public long UnderConstruction => checked(Repairing+Rebuilding+NewBuilding);
+        public long UsableCapacity => checked(Sound*CapacityPerUnit+
+            (long)((System.Numerics.BigInteger)Damaged*CapacityPerUnit*DamagedCapacityBp/10000));
+    }
+
+    public sealed class AssetProject
+    {
+        public string Id="", Region="", Family="", Operation="", Controller="";
+        public int StartMonth, ValidUntil;
+        public long Units;
+    }
+
     public sealed class MonthInput
     {
+        public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
         public int Day, Month, Year, MonthOfYear;
         public long Seed;
         public Opening Opening=new Opening();
@@ -290,6 +313,10 @@ namespace MingMo.Core
 
     public sealed class WorldState
     {
+        public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
+        public SortedDictionary<string,AssetProject> AssetProjects=new SortedDictionary<string,AssetProject>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AssetFundingUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public int Day, Month;
         public List<Intervention> Interventions=new List<Intervention>();
         public SortedDictionary<string,ServiceAccount> ServiceAccounts=new SortedDictionary<string,ServiceAccount>(StringComparer.Ordinal);

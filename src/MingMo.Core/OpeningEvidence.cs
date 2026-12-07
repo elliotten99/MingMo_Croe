@@ -288,6 +288,7 @@ namespace MingMo.Core
                 RegionalBindings(opening, r, catalog);
             }
             HistoryCrisis.Configure(opening);
+            BuildingOpening.AddEvidence(opening,catalog);
             FreezeInputsAndResponsibilities(opening, catalog);
             CompleteSchema(catalog);
             opening.Evidence = catalog;
@@ -545,7 +546,11 @@ namespace MingMo.Core
             // Developer/research view of the frozen catalogue, never an actor's
             // inbox. A future publication is not made known to world subjects.
             Validate(opening, region, year);
-            if (domain != "" && !Domains.Concat(RegionalDomains).Contains(domain, StringComparer.Ordinal)) throw new ArgumentException("Unknown evidence domain.");
+            bool buildingDomain = domain.StartsWith("asset/", StringComparison.Ordinal) &&
+                BuildingOpening.Families.Contains(domain.Substring(5), StringComparer.Ordinal) &&
+                opening.Evidence.ContainsKey("binding/"+region+"/"+domain);
+            if (domain != "" && !buildingDomain && !Domains.Concat(RegionalDomains).Contains(domain, StringComparer.Ordinal))
+                throw new ArgumentException("Unknown evidence domain.");
             var result = new SortedDictionary<string, Record>(StringComparer.Ordinal);
             foreach (var name in domain == "" ? Domains : new[] { domain })
             {

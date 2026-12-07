@@ -20,10 +20,13 @@ def main():
     parser.add_argument("--years",type=int,default=4)
     parser.add_argument("--workers",type=int,default=2)
     parser.add_argument("--candidate-policies",action="store_true",help="Enable both review-only cabinet ranking and paid repair procurement across all cases.")
+    parser.add_argument("--building-assets",action="store_true",help="Enable the regional building and group housing candidate throughout the full map.")
     args=parser.parse_args()
     if args.years<2 or not 1<=args.workers<=3:raise ValueError("Use at least two years and between one and three workers.")
     args.out.mkdir(parents=True,exist_ok=True)
     cli=[args.dotnet,str(args.cli.resolve())]
+    core_path=args.cli.resolve().parent/"MingMo.Core.dll"
+    cli_sha,core_sha=digest(args.cli),digest(core_path)
     horizon=args.years*360
     cases={
         "ordinary":(["--seed","0","--no-history"],horizon),
@@ -39,6 +42,8 @@ def main():
     def run(item):
         label,(flags,day)=item
         flags=list(flags)
+        if args.building_assets:
+            flags.append("--building-assets")
         if args.candidate_policies:
             flags.extend(["--cabinet-opportunities","--repair-mode","purchase"])
         command=cli+["--start-year","1640",*flags,"--day",str(day),"--trajectory"]
@@ -70,13 +75,15 @@ def main():
                     key=f["Topic"]; x=events.setdefault(key,{"count":0,"first":b["period"],"last":b["period"],"places":set()})
                     x["count"]+=1;x["last"]=b["period"];x["places"].add(f["Subject"])
         for e in events.values():e["places"]=sorted(e["places"])
-        return label,dict(command=command[2:],day=day,sha256=digest(file),bytes=file.stat().st_size,
+        return label,dict(rules_sha=data["rules_sha"],command=command[2:],day=day,sha256=digest(file),bytes=file.stat().st_size,
             wall_seconds=round(time.perf_counter()-began,2),state_sha256=data["state_sha256"],conservation=totals,
             at_end=periods[-1]["regions"],treasury=periods[-1]["treasury"],events=events,
             provisioning=dict(batches=len(grants),grain=sum(x["Grain"] for x in grants),silver=sum(x["Silver"] for x in grants)),
             actual_paid_work=sum(sum(b["worked"].values()) for b in periods),
             merchant_trade=dict(batches=len(traded),grain=sum(p["Grain"] for p in traded)))
     with ThreadPoolExecutor(max_workers=args.workers) as pool:results=dict(pool.map(run,cases.items()))
+    if len({row["rules_sha"] for row in results.values()})!=1 or (digest(args.cli),digest(core_path))!=(cli_sha,core_sha):
+        raise ValueError("CLI or rule identity changed during trajectory verification")
     pairs=[("ordinary","no_provisions"),("ordinary","no_diplomacy"),("ordinary","ordinary_seed7"),
            ("historical_background","pressure_supported"),("pressure_supported","pressure_no_recovery")]
     contrasts={}
@@ -102,7 +109,7 @@ def main():
     assert results["pressure_supported"]["events"].get(quake,{}).get("count")==1
     assert quake not in results["no_jieyang_quake"]["events"] and quake not in results["ordinary"]["events"]
     destination=args.out/"index.json"
-    destination.write_text(json.dumps({"cases":results,"comparisons":contrasts},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+    destination.write_text(json.dumps({"cli_sha256":cli_sha,"core_sha256":core_sha,"cases":results,"comparisons":contrasts},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({"cases":len(results),"contrasts":len(contrasts),"index":str(destination)}))
 
 if __name__=="__main__":main()

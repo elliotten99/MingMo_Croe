@@ -74,6 +74,7 @@ namespace MingMo.Core
                         Vacancies = a.People == 0 ? 0 : Math.Min(sale / ration, Math.Max(1, a.People / 12)),
                         Spendable = Math.Max(0, a.Silver - a.WorkingCapital - Math.Max(2, a.Need / 3))
                     };
+                    ApplyGranary(id, locals[id], inboundPeople, arriving.Where(p => p.Kind == "trade").Sum(p => p.Grain));
                     PrepareReception(id,locals[id],inboundPeople,inboundGrain);
                 }
             }
@@ -219,6 +220,7 @@ namespace MingMo.Core
                             quote.Numbers["grain"] = regular ? local.Sale : Math.Min(local.Sale, Math.Max(1, (a.Need + 2) / 3));
                             quote.Numbers["unit_price"] = regular || local.Sale > checked(2 * a.Need) ? 1 : 2;
                             quote.Numbers["host_places"] = local.Vacancies;
+                            DescribeBuildingRoom(id, quote);
                             HostHistory(id,buyer,quote);
                             quote.Numbers["food_need"] = local.NeedToBuy;
                             quote.Numbers["buying_budget"] = local.Spendable;

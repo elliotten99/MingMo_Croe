@@ -186,10 +186,11 @@ namespace MingMo.Core
                     place.Reception = proof;
                 }
                 long localBeds = a.People > 0 ? Math.Max(0, Math.Max(1,a.People/12) - settling - inboundPeople) : 0;
+                long housingRoom = ReviewShelter(id, place, ledger, old, proof, ref extra, inboundPeople);
                 long supportReserve = Math.Min(place.Sale, checked(Math.Min(a.MigrationPressure, Math.Max(1,a.People/12)) * place.Ration));
                 place.Sale -= supportReserve;
-                place.OrdinaryPlaces = Math.Min(localBeds, place.Sale / place.Ration);
-                place.Vacancies = Math.Min(localBeds + extra, place.Sale / place.Ration);
+                place.OrdinaryPlaces = Math.Min(housingRoom, Math.Min(localBeds, place.Sale / place.Ration));
+                place.Vacancies = Math.Min(housingRoom, Math.Min(localBeds + extra, place.Sale / place.Ration));
                 place.InboundGrain = inboundGrain;
                 ledger.Numbers["food_kept_for_recovery"] = supportReserve;
                 ledger.Numbers["ordinary_places"] = place.OrdinaryPlaces;
@@ -204,6 +205,7 @@ namespace MingMo.Core
             {
                 var a = input.Accounts[id]; var local = locals[id];
                 var ledger = result.State.Rows["movement/" + id];
+                DescribeBuildingRoom(id, v);
                 v.Numbers["shortfall"] = a.Shortfall; v.Numbers["migration_pressure"] = a.MigrationPressure;
                 v.Numbers["migration_in"] = a.MigrationIn; v.Numbers["migration_out"] = a.MigrationOut;
                 v.Numbers["host_places"] = local.Vacancies; v.Numbers["stalled_people"] = ledger.N("previous_stalled");
@@ -254,6 +256,7 @@ namespace MingMo.Core
 
             private void PlanMovements()
             {
+                if (BuildingNetwork) { PlanBuildingMovements(); return; }
                 if (!Enabled("migration_enabled")) return;
                 var petitions = new Dictionary<string,Dictionary<string,Bid>>(IdOrder);
                 foreach (var source in input.Opening.Regions.Keys)
