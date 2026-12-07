@@ -19,7 +19,12 @@ world = run("--day","0")
 assert set(expected["opening"]) == set(world["regions"])
 for rid, account in expected["opening"].items():
     for field, value in account.items():
-        assert value == world["regions"][rid][field], (rid, field)
+        actual = world["regions"][rid][field]
+        # This edition partitions regional silver into private and residual accounts.
+        if field == "silver":
+            actual += sum(row["silver"] for row in world.get("private_holders", {}).values()
+                          if row["region"] == rid)
+        assert value == actual, (rid, field, value, actual)
 assert expected["treasuries"] == world["treasuries"]
 assert not world["details"]
 legacy = fixtures/"pr7-day33.json"

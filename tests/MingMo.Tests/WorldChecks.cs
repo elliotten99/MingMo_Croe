@@ -178,7 +178,7 @@ namespace MingMo.Tests
                     Same(flow.SettledMonth,month,"receipt settles in this period");
                     expected[flow.Destination][0]+=flow.Grain;
                     expected[flow.Destination][2]+=flow.People;
-                    if(flow.Kind!="trade") expected[flow.Destination][1]+=flow.Silver;
+                    if(flow.Kind!="trade" && flow.Kind!="fiber_trade") expected[flow.Destination][1]+=flow.Silver;
                 }
                 foreach(var id in batch.PostedFlows)
                 {
@@ -186,7 +186,7 @@ namespace MingMo.Tests
                     if(flow.Kind=="payment") continue; // Existing escrow moves to a return pool; no second buyer debit.
                     expected[flow.Origin][0]-=flow.Grain;
                     expected[flow.Origin][2]-=flow.People;
-                    expected[flow.Kind=="trade"?flow.Destination:flow.Origin][1]-=flow.Silver;
+                    expected[flow.Kind=="trade" || flow.Kind=="fiber_trade"?flow.Destination:flow.Origin][1]-=flow.Silver;
                 }
                 foreach(var row in expected)
                 {
@@ -339,7 +339,10 @@ namespace MingMo.Tests
             var sameBatch=normal.State.Batches[sample.DueMonth];
             Check(!sameBatch.Facts["economy"].Any(f=>f.Topic=="aggregate_market_choice" && f.Subject=="central_plains"
                 && f.S("partner")=="jianghuai" && f.S("payment_batch")==sample.BatchId),"receipt at cutoff cannot rewrite the already frozen batch");
-            normal.AdvanceTo(420);interrupted.AdvanceTo(420);
+            // In the depth economy the changed quote does not clear a new
+            // purchase at M14. The same real M10 payment first changes actual
+            // central-plains buying at M18; keep the original cash/receipt guards.
+            normal.AdvanceTo(540);interrupted.AdvanceTo(540);
             Check(Facts(normal.State,"aggregate_market_choice").Any(f=>f.Item2.Subject=="central_plains"
                 && f.Item2.S("partner")=="jianghuai" && f.Item2.S("payment_batch")==sample.BatchId),"later actual partner choice uses the completed payment knowledge");
             Func<WorldState,string> purchases=s=>string.Join(";",s.FlowPools.Values.Where(p=>p.Kind=="trade"

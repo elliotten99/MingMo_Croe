@@ -34,7 +34,8 @@ namespace MingMo.Core
                     throw new ArgumentException("Each domain must name its version and callbacks");
                 this.rules.Add(rule.Id,new DomainRule(rule.Id,rule.Version,rule.Initial,rule.Plan){ImplementationId=rule.ImplementationId});
             }
-            if(!new HashSet<string>(this.rules.Keys).SetEquals(new[]{"environment","economy","polities","history","public"}))
+            if(!new HashSet<string>(new[]{"environment","economy","polities","history","public"}).IsSubsetOf(this.rules.Keys) ||
+                this.rules.Keys.Except(new[]{"environment","economy","polities","history","public","land","nonfarm"}).Any())
                 throw new ArgumentException("The five registered aggregate authorities are required.");
             blocked=new HashSet<string>(options.BlockedRoutes,StringComparer.Ordinal);
             if(!blocked.IsSubsetOf(opening.Routes.Keys)) throw new ArgumentException("Unknown blocked directional route");
@@ -63,13 +64,14 @@ namespace MingMo.Core
             foreach(var pair in opening.Regions)
             {
                 var r=pair.Value;
-                if(!opening.Polities.ContainsKey(r.Polity) || r.People<0 || r.Grain<0 || r.Silver<0 || r.NeedPerMonth<0)
+                if(!opening.Polities.ContainsKey(r.Polity) || r.People<0 || r.Grain<0 || r.Silver<0 || r.Fiber<0 || r.Yarn<0 || r.Cloth<0 || r.NeedPerMonth<0)
                     throw new ArgumentException("Invalid regional holder or opening balance");
                 state.Accounts.Add(pair.Key,new Account{Id=pair.Key,Location=pair.Key,Polity=r.Polity,People=r.People,
-                    Grain=r.Grain,Silver=r.Silver,Need=r.NeedPerMonth,AbleWorkers=r.People});
+                    Grain=r.Grain,Silver=r.Silver,Fiber=r.Fiber,Yarn=r.Yarn,Cloth=r.Cloth,Need=r.NeedPerMonth,AbleWorkers=r.People});
                 state.Jurisdictions.Add(pair.Key,new Jurisdiction{Region=pair.Key,LegalPolity=r.LegalPolity,
                     Controller=r.Controller,Collector=r.Controller,Basis="opening"});
             }
+            OpenPrivateHolders();
             foreach(var p in opening.Polities)
             {
                 if(!opening.Regions.ContainsKey(p.Value.Seat) || p.Value.TreasurySilver<0)
@@ -142,11 +144,15 @@ namespace MingMo.Core
             foreach(var account in state.Accounts.Values)
             {
                 Add(result,"grain",account.Grain);Add(result,"silver",account.Silver);Add(result,"people",account.People);
+                Add(result,"fiber",account.Fiber);Add(result,"yarn",account.Yarn);Add(result,"cloth",account.Cloth);
+                Add(result,"fiber_produced",account.FiberProduced);Add(result,"fiber_used",account.FiberUsed);
+                Add(result,"yarn_produced",account.YarnProduced);Add(result,"yarn_used",account.YarnUsed);
+                Add(result,"cloth_produced",account.ClothProduced);Add(result,"cloth_used",account.ClothUsed);
                 Add(result,"produced",account.Produced);Add(result,"consumed",account.Consumed);
                 Add(result,"births",account.Births);Add(result,"deaths",account.Deaths);
             }
             foreach(var pool in state.FlowPools.Values.Where(x=>x.Status=="in_transit"))
-            {Add(result,"grain",pool.Grain);Add(result,"silver",pool.Silver);Add(result,"people",pool.People);}
+            {Add(result,"fiber",pool.Fiber);Add(result,"grain",pool.Grain);Add(result,"silver",pool.Silver);Add(result,"people",pool.People);}
             return result;
         }
 
@@ -179,6 +185,7 @@ namespace MingMo.Core
             // maturing now. A failing rule cannot reach any committed container.
             return new WorldState{Day=state.Day,Month=state.Month,Accounts=WorldSave.Copy(state.Accounts),
                 Interventions=new List<Intervention>(state.Interventions),FlowPools=Table(state.FlowPools),
+                Credits=WorldSave.Copy(state.Credits),RentClaims=WorldSave.Copy(state.RentClaims),AwardDebits=Table(state.AwardDebits),AwardSettled=Table(state.AwardSettled),FiberOfferSold=Table(state.FiberOfferSold),
                 SignalPools=Table(state.SignalPools),Known=Table(state.Known),Domains=Table(state.Domains),
                 Jurisdictions=WorldSave.Copy(state.Jurisdictions),Batches=new SortedDictionary<int,Batch>(state.Batches),
                 CapacityBonus=Table(state.CapacityBonus),AdminBonus=Table(state.AdminBonus),
@@ -198,6 +205,7 @@ namespace MingMo.Core
             if(domain=="history") input.Environment=WorldSave.Copy(state.Domains["environment"]);
             if(domain=="economy"||domain=="polities"||domain=="public") input.Known=WorldSave.Copy(state.Known);
             if(domain=="economy"||domain=="public") {input.RouteRoom=Table(room);input.Pools=WorldSave.Copy(active);input.Policies=WorldSave.Copy(policies);}
+            DepthInput(input,domain,room,active);
             if(domain=="environment") input.Modifiers=WorldSave.Copy(state.Modifiers.Where(v=>v.StartMonth<=month && month<=v.EndMonth).ToList());
             return input;
         }
@@ -233,10 +241,14 @@ namespace MingMo.Core
                ||r.MigrationPressure<0||r.WaterPercent<0||r.Consumed>r.Need
                ||r.Consumed>checked(a.Grain+r.Produced)||r.Deaths>checked(a.People+r.Births))
                 throw new InvalidOperationException("Regional production, consumption or census exceeds its allowance");
+            if(r.NonfarmWorkers>0 && checked(r.NonfarmWorkers+r.AbleWorkers+r.QualifiedServiceWorkers)>a.People)
+                throw new InvalidOperationException("Multiple occupations commit the same person-month");
             checked{a.Grain+=r.Produced-r.Consumed;a.People+=r.Births-r.Deaths;a.Produced+=r.Produced;
                 a.Consumed+=r.Consumed;a.Births+=r.Births;a.Deaths+=r.Deaths;}
             if(r.QualifiedWorkers<0 || r.QualifiedServiceWorkers<0 || r.QualifiedServiceWorkers>r.QualifiedWorkers)
                 throw new InvalidOperationException("Invalid certified workforce allocation");
+            if(r.NonfarmWorkers<0 || r.NonfarmWorkers>a.People)throw new InvalidOperationException("Invalid nonfarm workforce");
+            a.NonfarmWorkers=r.NonfarmWorkers;a.JudicialHoursUsed=0;
             a.QualifiedWorkers=r.QualifiedWorkers;a.QualifiedServiceWorkers=r.QualifiedServiceWorkers;
             a.Need=r.Need;a.LastYield=r.Produced;a.AbleWorkers=r.AbleWorkers;a.MigrationPressure=r.MigrationPressure;
             a.Shortfall=r.Need-r.Consumed;a.WaterPercent=r.WaterPercent;
@@ -249,6 +261,7 @@ namespace MingMo.Core
         private void CommitMonth(int month)
         {
             var draft=Draft();
+            ReleaseWorkingCapital(draft,month);
             foreach(var rid in opening.Regions.Keys)
             {
                 var a=draft.Accounts[rid];
@@ -261,8 +274,17 @@ namespace MingMo.Core
             var room=RouteRoom(active);
             var lastPolicies=state.Policies.Where(p=>p.StartMonth<=month && p.EndMonth>=month).ToList();
             var plans=new SortedDictionary<string,DomainPlan>(StringComparer.Ordinal);
+            if(rules.ContainsKey("land"))
+            {
+                plans["land"]=Plan("land",Input("land",month,openingBalances,state.Jurisdictions,active,room,lastPolicies));
+                RegisterRents(draft,plans["land"]);
+            }
             foreach(var name in new[]{"environment","history","polities"})
-                plans[name]=Plan(name,Input(name,month,openingBalances,state.Jurisdictions,active,room,lastPolicies));
+            {
+                var input=Input(name,month,openingBalances,state.Jurisdictions,active,room,lastPolicies);
+                if(name=="environment" && plans.TryGetValue("land",out var land)) input.Land=WorldSave.Copy(land.Land);
+                plans[name]=Plan(name,input);
+            }
             var natural=plans["environment"];var civil=plans["polities"];
             if(!natural.Regions.Keys.SequenceEqual(opening.Regions.Keys) || !civil.Jurisdictions.Keys.SequenceEqual(opening.Regions.Keys))
                 throw new InvalidOperationException("Nationwide cutoff is missing a region or civil jurisdiction");
@@ -280,8 +302,27 @@ namespace MingMo.Core
                 draft.Policies.Add(WorldSave.Copy(p));
             }
             var current=draft.Policies.Where(p=>p.StartMonth<=month && p.EndMonth>=month).ToList();
-            foreach(var name in new[]{"public","economy"})
-                plans[name]=Plan(name,Input(name,month,draft.Accounts,draft.Jurisdictions,active,room,current));
+            plans["public"]=Plan("public",Input("public",month,draft.Accounts,draft.Jurisdictions,active,room,current));
+            var market=Input("economy",month,draft.Accounts,draft.Jurisdictions,active,room,current);
+            foreach(var kv in plans["public"].OfficeHoursUsed)
+            {
+                if(!opening.Regions.ContainsKey(kv.Key)||kv.Value<0 || kv.Value>draft.Accounts[kv.Key].QualifiedServiceWorkers)
+                    throw new InvalidOperationException("Civil office exceeds available certified staff");
+                draft.Accounts[kv.Key].JudicialHoursUsed=kv.Value;
+                market.Accounts[kv.Key].QualifiedServiceWorkers-=kv.Value;
+            }
+            plans["economy"]=Plan("economy",market);
+            if(rules.ContainsKey("nonfarm"))
+            {
+                var input=Input("nonfarm",month,draft.Accounts,draft.Jurisdictions,active,room,current);
+                if(plans.TryGetValue("land",out var land))input.Land=WorldSave.Copy(land.Land);
+                foreach(var rid in opening.Regions.Keys)
+                    if(natural.State.Rows.TryGetValue("region/"+rid,out var row))
+                        input.Environment.Row("region/"+rid).Numbers["fiber_water_percent"]=row.N("fiber_water_percent");
+                var ceilings=opening.Regions.Keys.ToDictionary(id=>id,id=>IndustryCapacity.For(input,id),StringComparer.Ordinal);
+                plans["nonfarm"]=Plan("nonfarm",input);
+                PostIndustry(draft,plans["nonfarm"],ceilings);
+            }
             foreach(var p in plans["history"].Modifiers)
             {
                 if(p.StartMonth<=month||p.EndMonth<p.StartMonth||draft.Modifiers.Any(x=>x.Key==p.Key))
@@ -289,12 +330,15 @@ namespace MingMo.Core
                 draft.Modifiers.Add(WorldSave.Copy(p));
             }
             var previous=state.Month>0?state.Batches[state.Month].Id:"opening";
-            var inputs=WorldSave.Digest(configHash,previous,openingBalances,state.Known,state.Domains,state.Modifiers,active,room);
+            var inputs=WorldSave.Digest(configHash,previous,openingBalances,state.Known,state.Domains,state.Modifiers,active,room,state.Credits,state.RentClaims,state.AwardDebits,state.AwardSettled,state.FiberOfferSold);
             var offset=opening.StartMonth-1+month-1;
             var batch=new Batch{Id="batch/"+Number(month)+"/"+WorldSave.Digest(inputs,plans).Substring(0,24),
                 PreviousBatch=previous,Month=month,Year=opening.StartYear+offset/12,MonthOfYear=1+offset%12,
                 CutoffExclusive=month*30,InputHash=inputs,OpeningBalances=openingBalances,
                 Regions=WorldSave.Copy(natural.Regions),Policies=WorldSave.Copy(current)};
+            batch.OfficeHoursUsed=Table(plans["public"].OfficeHoursUsed);
+            if(plans.TryGetValue("land",out var landPlan))batch.Land=WorldSave.Copy(landPlan.Land);
+            if(plans.TryGetValue("nonfarm",out var industrial))batch.Industry=WorldSave.Copy(industrial.Industry);
             foreach(var pair in plans)
             {
                 draft.Domains[pair.Key]=WorldSave.Copy(pair.Value.State);
@@ -309,8 +353,17 @@ namespace MingMo.Core
             Clear(draft,batch,plans,room);
             Settle(draft,batch,active);
             MatureKnowledge(draft,batch);
-            foreach(var name in new[]{"public","history","economy","polities","environment"})
-                foreach(var signal in plans[name].Signals) AddSignal(draft,batch,signal,false);
+            foreach(var court in plans["public"].Signals.Where(s=>s.Topic=="justice_award"||s.Topic=="inheritance_warrant")
+                         .GroupBy(s=>s.Values.S("region")))
+                if(!batch.OfficeHoursUsed.TryGetValue(court.Key,out var charged)||court.Count()>charged)
+                    throw new InvalidOperationException("Warrants exceed real locally assigned court hours");
+            foreach(var pair in plans)
+                foreach(var signal in pair.Value.Signals)
+                {
+                    ValidateSender(draft,batch,pair.Key,signal);
+                    AddSignal(draft,batch,signal,false);
+                }
+            CheckWorkingCapital(draft);
             draft.Batches.Add(month,batch);draft.Day=batch.CutoffExclusive;draft.Month=month;
             state=draft;
         }
@@ -328,7 +381,7 @@ namespace MingMo.Core
             foreach(var p in active)
             {
                 foreach(var e in p.Route)DebitCorridor(room,e,p.Load);
-                if(p.Kind=="trade")foreach(var e in p.ReturnRoute)DebitCorridor(room,e,1);
+                if(IsTrade(p.Kind))foreach(var e in p.ReturnRoute)DebitCorridor(room,e,1);
             }
             return room;
         }
@@ -343,7 +396,8 @@ namespace MingMo.Core
             public FlowProposal Order;
             public string Identity,Limit="";
             public List<string> Back=new List<string>();
-            public long Target,Done,Grain,Silver,People;
+            public long Target,Done,Grain,Silver,People,Fiber,WorkingUsed;
+            public List<string> ExtraLimits=new List<string>();
             public int Days;
         }
 
@@ -354,33 +408,29 @@ namespace MingMo.Core
                                 Dictionary<string,long> limits)
         {
             if(!draft.Accounts.TryGetValue(p.Origin,out var a)||!draft.Accounts.TryGetValue(p.Destination,out var b)
-               ||p.Origin==p.Destination||p.Grain<0||p.Silver<0||p.People<0||p.Priority<0)
+               ||p.Origin==p.Destination||p.Fiber<0||p.Grain<0||p.Silver<0||p.People<0||p.Priority<0)
                 throw new InvalidOperationException("Invalid physical volume or holder");
-            bool trade=p.Kind=="trade"; bool mig=p.Kind=="migration"; bool tax=p.Kind=="tax";
-            if(!(trade||mig||tax||p.Kind=="relief"||p.Kind=="investment"))
-                throw new InvalidOperationException("Unknown aggregate flow");
-            if((p.Kind=="investment")!=(domain=="public") || (trade&&(p.Grain==0||p.Silver==0||p.People!=0))
-               ||(mig&&(p.People==0||p.Grain!=0||p.Silver!=0))
-               ||(!trade&&!mig&&(p.Grain!=0||p.People!=0||p.Silver==0)))
-                throw new InvalidOperationException("The proposed assets do not match this authority");
-            var claim=new Claim{Order=p,Identity=Key(p.Kind,p.Origin,p.Destination,p.Purpose,p.Basis,
-                                                     string.Join("|",p.Route))};
-            if(!trade&&!mig)
+            bool trade=IsTrade(p.Kind),mig=p.Kind=="migration",tax=p.Kind=="tax",money=!trade&&!mig;
+            if(!PermittedFlow(domain,p.Kind) || (p.Kind=="trade"&&(p.Grain==0||p.Fiber!=0)) ||
+               (p.Kind=="fiber_trade"&&(p.Fiber==0||p.Grain!=0)) || trade&&(p.Silver==0||p.People!=0) ||
+               mig&&(p.People==0||p.Grain!=0||p.Fiber!=0||p.Silver!=0) ||
+               money&&(p.Grain!=0||p.Fiber!=0||p.People!=0||p.Silver==0))
+                throw new InvalidOperationException("Asset or authority cannot submit this flow");
+            var claim=new Claim{Order=p,Identity=Key(p.Kind,p.Origin,p.Destination,p.Purpose,p.Basis,p.Authorization,string.Join("|",p.Route))};
+            if(p.Kind=="tax"||p.Kind=="relief"||p.Kind=="investment")
             {
-                var region=tax?p.Origin:p.Destination;
-                var treasury=tax?p.Destination:p.Origin;
-                if(!treasury.StartsWith("treasury:",StringComparison.Ordinal)||!draft.Jurisdictions.TryGetValue(region,out var j))
-                    return null;
+                var region=tax?p.Origin:p.Destination;var treasury=tax?p.Destination:p.Origin;
+                if(!treasury.StartsWith("treasury:",StringComparison.Ordinal)||!draft.Jurisdictions.TryGetValue(region,out var j))return null;
                 var pid=treasury.Substring(9);
-                if(tax&&j.Collector!=pid || p.Kind=="relief"&&!options.Relief
-                    || p.Kind=="investment"&&pid!=j.Collector&&pid!=j.Controller)return null;
+                if(tax&&j.Collector!=pid || p.Kind=="relief"&&!options.Relief ||
+                   p.Kind=="investment"&&pid!=j.Collector&&pid!=j.Controller)return null;
                 if(p.Kind!="investment")
                 {
                     claim.Limit=Key(p.Kind,region,pid);
                     if(!limits.ContainsKey(claim.Limit))return null;
                 }
             }
-            else if(!opening.Regions.ContainsKey(p.Origin)||!opening.Regions.ContainsKey(p.Destination))return null;
+            else if(!AllowPrivateClaim(draft,claim,limits))return null;
             var visited=new HashSet<string>(StringComparer.Ordinal){a.Location};
             string site=a.Location;
             foreach(var id in p.Route)
@@ -397,18 +447,19 @@ namespace MingMo.Core
                 }
             }
             if(site!=b.Location)return null;
-            claim.Target=Gcd(Gcd(p.Grain,p.Silver),p.People);
+            claim.Target=Gcd(Gcd(Gcd(p.Grain,p.Silver),p.People),p.Fiber);
             if(claim.Target==0)return null;
-            claim.Grain=p.Grain/claim.Target;claim.Silver=p.Silver/claim.Target;claim.People=p.People/claim.Target;
+            claim.Fiber=p.Fiber/claim.Target;claim.Grain=p.Grain/claim.Target;claim.Silver=p.Silver/claim.Target;claim.People=p.People/claim.Target;
             return claim;
         }
 
         private bool TakeLot(Claim c,SortedDictionary<string,Account> free,SortedDictionary<string,long> room,Dictionary<string,long> limits)
         {
-            var p=c.Order; var src=free[p.Origin];var payer=free[p.Kind=="trade"?p.Destination:p.Origin];
-            if(src.Grain<c.Grain||src.People<c.People||payer.Silver<c.Silver ||
+            var p=c.Order; var src=free[p.Origin];var payer=free[IsTrade(p.Kind)?p.Destination:p.Origin];
+            long available=p.Kind=="fiber_trade"?payer.Silver:payer.Silver-payer.WorkingCapital;
+            if(src.Grain<c.Grain||src.Fiber<c.Fiber||src.People<c.People||available<c.Silver || c.ExtraLimits.Any(k=>limits[k]<c.Silver) ||
                c.Limit!="" && limits[c.Limit]<c.Silver)return false;
-            long bulk=checked(c.Grain+c.People);long load=bulk!=0?bulk:(c.Done==0?1:0);
+            long bulk=checked(c.Grain+c.People+c.Fiber);long load=bulk!=0?bulk:(c.Done==0?1:0);
             var costs=new Dictionary<string,long>(StringComparer.Ordinal);
             foreach(var e in p.Route)costs[e]=load;
             if(c.Done==0)foreach(var e in c.Back)costs[e]=(costs.TryGetValue(e,out var n)?n:0)+1;
@@ -420,8 +471,14 @@ namespace MingMo.Core
             }
             foreach(var e in costs.Keys)if(room[e]<physical[corridorEdges[e][0]])return false;
             foreach(var charge in physical)DebitCorridor(room,charge.Key,charge.Value);
-            src.Grain-=c.Grain;src.People-=c.People;payer.Silver-=c.Silver;
+            if(p.Kind=="fiber_trade")
+            {
+                long reserved=Math.Min(payer.WorkingCapital,c.Silver);
+                payer.WorkingCapital-=reserved;c.WorkingUsed=checked(c.WorkingUsed+reserved);
+            }
+            src.Fiber-=c.Fiber;src.Grain-=c.Grain;src.People-=c.People;payer.Silver-=c.Silver;
             if(c.Limit!="")limits[c.Limit]-=c.Silver;
+            foreach(var k in c.ExtraLimits)limits[k]-=c.Silver;
             c.Done++;
             return true;
         }
@@ -434,6 +491,7 @@ namespace MingMo.Core
                 var start=batch.OpeningBalances[kv.Key];
                 kv.Value.People=Math.Min(start.People,kv.Value.People);kv.Value.Silver=Math.Min(start.Silver,kv.Value.Silver);
                 kv.Value.Grain=Math.Min(start.Grain,kv.Value.Grain);
+                kv.Value.Fiber=start.Fiber-(batch.Industry.TryGetValue(kv.Key,out var ind)?ind.FiberUsed:0);
             }
             foreach(var pid in opening.Polities)
             {
@@ -447,7 +505,7 @@ namespace MingMo.Core
                 limits[key]=Math.Max(limits.TryGetValue(key,out var n)?n:0,p.Limit);
             }
             var claims=new List<Claim>();
-            foreach(var name in new[]{"public","economy"})
+            foreach(var name in plans.Keys)
                 foreach(var proposal in plans[name].Flows)
                 {
                     var c=Authorize(draft,proposal,name,room,limits);
@@ -469,21 +527,23 @@ namespace MingMo.Core
             }
             foreach(var c in claims.Where(x=>x.Done>0))
             {
-                var p=c.Order;var a=draft.Accounts[p.Origin];var pay=draft.Accounts[p.Kind=="trade"?p.Destination:p.Origin];
+                var p=c.Order;var a=draft.Accounts[p.Origin];var pay=draft.Accounts[IsTrade(p.Kind)?p.Destination:p.Origin];
                 long grain=checked(c.Grain*c.Done),silver=checked(c.Silver*c.Done),people=checked(c.People*c.Done);
-                a.Grain-=grain;pay.Silver-=silver;a.People-=people;
+                long fiber=checked(c.Fiber*c.Done);a.Fiber-=fiber;a.Grain-=grain;pay.Silver-=silver;a.People-=people;
                 if(p.Kind=="migration")a.MigrationOut=checked(a.MigrationOut+people);
-                AddPool(draft,batch,p.Kind,p.Origin,p.Destination,p.Route,c.Back,grain,silver,people,c.Days,p.Purpose,p.Basis,0);
+                BookDeparture(draft,batch,p,silver,fiber);
+                var pool=AddPool(draft,batch,p.Kind,p.Origin,p.Destination,p.Route,c.Back,grain,silver,people,c.Days,p.Purpose,p.Basis,0,fiber,0,p.Authorization);
+                if(c.WorkingUsed>0)UseWorkingCapital(draft,pool,c.WorkingUsed);
             }
             foreach(var key in batch.PostedFlows)
                 if(draft.FlowPools[key].Kind=="tax") FlowSignal(draft,batch,draft.FlowPools[key],"tax_remitted");
         }
 
-        private static void AddPool(WorldState draft,Batch batch,string kind,string origin,string destination,
+        private static FlowPool AddPool(WorldState draft,Batch batch,string kind,string origin,string destination,
             List<string> route,List<string> back,long grain,long silver,long people,int days,string purpose,
-            string basis,long underlyingGrain)
+            string basis,long underlyingGrain,long fiber=0,long underlyingFiber=0,string authorization="")
         {
-            string id=Key("flow",Number(batch.Month),kind,origin,destination,purpose,string.Join("|",route),basis);
+            string id=Key("flow",Number(batch.Month),kind,origin,destination,purpose,string.Join("|",route),basis,authorization);
             if(draft.FlowPools.TryGetValue(id,out var existing))
             {
                 // Several independent grants may require the same clearing cell.
@@ -492,14 +552,16 @@ namespace MingMo.Core
                     throw new InvalidOperationException("Conflicting aggregate identity");
                 existing.Grain=checked(existing.Grain+grain);existing.People=checked(existing.People+people);
                 existing.Silver=checked(existing.Silver+silver);existing.UnderlyingGrain=checked(existing.UnderlyingGrain+underlyingGrain);
-                existing.Load=Math.Max(1,checked(existing.Grain+existing.People));
-                return;
+                existing.Fiber=checked(existing.Fiber+fiber);existing.UnderlyingFiber=checked(existing.UnderlyingFiber+underlyingFiber);
+                existing.Load=Math.Max(1,checked(existing.Grain+existing.People+existing.Fiber));
+                return existing;
             }
             var pool=new FlowPool{Id=id,BatchId=batch.Id,Kind=kind,Origin=origin,Destination=destination,
                 Route=new List<string>(route),ReturnRoute=new List<string>(back),Purpose=purpose,Basis=basis,
-                Grain=grain,Silver=silver,People=people,UnderlyingGrain=underlyingGrain,Load=Math.Max(1,checked(grain+people)),
+                Grain=grain,Fiber=fiber,Silver=silver,People=people,UnderlyingGrain=underlyingGrain,UnderlyingFiber=underlyingFiber,
+                Authorization=authorization,Load=Math.Max(1,checked(grain+people+fiber)),
                 StartMonth=batch.Month,DueMonth=checked(batch.Month+Math.Max(1,(days+29)/30))};
-            draft.FlowPools.Add(id,pool);batch.PostedFlows.Add(id);
+            draft.FlowPools.Add(id,pool);batch.PostedFlows.Add(id);return pool;
         }
 
         private void Settle(WorldState draft,Batch batch,List<FlowPool> active)
@@ -510,13 +572,13 @@ namespace MingMo.Core
                 pool.Status="settled";pool.SettledMonth=batch.Month;
                 draft.FlowPools[pool.Id]=pool;batch.SettledFlows.Add(pool.Id);
                 var recipient=draft.Accounts[pool.Destination];
-                checked{recipient.Grain+=pool.Grain;recipient.People+=pool.People;}
-                if(pool.Kind=="trade")
+                checked{recipient.Grain+=pool.Grain;recipient.People+=pool.People;recipient.Fiber+=pool.Fiber;}
+                if(IsTrade(pool.Kind))
                 {
                     int days=pool.ReturnRoute.Sum(id=>opening.Routes[id].TravelDays);
                     AddPool(draft,batch,"payment",pool.Destination,pool.Origin,pool.ReturnRoute,new List<string>(),
-                        0,pool.Silver,0,days,pool.Purpose,pool.Id,pool.Grain);
-                    FlowSignal(draft,batch,pool,"trade_received");
+                        0,pool.Silver,0,days,pool.Purpose,pool.Id,pool.Grain,0,pool.Fiber);
+                    FlowSignal(draft,batch,pool,pool.Fiber>0?"fiber_received":"trade_received");
                     continue;
                 }
                 recipient.Silver=checked(recipient.Silver+pool.Silver);
@@ -525,11 +587,11 @@ namespace MingMo.Core
                     case "migration":
                         recipient.MigrationIn=checked(recipient.MigrationIn+pool.People);
                         FlowSignal(draft,batch,pool,"migration_arrived");break;
-                    case "payment": FlowSignal(draft,batch,pool,"trade_paid");break;
+                    case "payment": FlowSignal(draft,batch,pool,pool.UnderlyingFiber>0?"fiber_paid":"trade_paid");break;
                     case "investment": FlowSignal(draft,batch,pool,"investment_settled");break;
                     case "tax": FlowSignal(draft,batch,pool,"tax_arrived");break;
                     case "relief": FlowSignal(draft,batch,pool,"relief_arrived");break;
-                    default: throw new InvalidOperationException("Unknown maturing pool");
+                    default: SettleObligation(draft,batch,pool);break;
                 }
             }
         }
@@ -537,7 +599,7 @@ namespace MingMo.Core
         private void FlowSignal(WorldState draft,Batch batch,FlowPool pool,string topic)
         {
             var values=new Record();values.Numbers["as_of"]=batch.Month;values.Refs.Add(pool.Id);
-            values.Numbers["amount"]=pool.Silver;values.Numbers["silver"]=pool.Silver;
+            values.Numbers["fiber"]=pool.Kind=="payment"?pool.UnderlyingFiber:pool.Fiber;values.Numbers["amount"]=pool.Silver;values.Numbers["silver"]=pool.Silver;
             values.Numbers["grain"]=pool.Kind=="payment"?pool.UnderlyingGrain:pool.Grain;values.Numbers["people"]=pool.People;
             values.Text["origin"]=pool.Kind=="payment"?pool.Destination:pool.Origin;
             values.Text["destination"]=pool.Kind=="payment"?pool.Origin:pool.Destination;
@@ -549,7 +611,7 @@ namespace MingMo.Core
                 bool tax=pool.Kind=="tax";string region=tax?pool.Origin:pool.Destination;
                 string treasury=tax?pool.Destination:pool.Origin;string pid=treasury.Substring(9);
                 values.Text["region"]=region;values.Text["polity"]=pid;
-                if(topic=="tax_remitted"){Report("region:"+region,"region:"+region);return;}
+                if(topic=="tax_remitted"){values.Numbers["cumulative_remitted"]=draft.Accounts[region].TaxRemitted;Report("region:"+region,"region:"+region);return;}
                 if(!tax)Report(treasury,"region:"+region);
                 Report("region:"+region,"polity:"+pid);
             }
@@ -590,7 +652,7 @@ namespace MingMo.Core
             if(signal.Lag<1||string.IsNullOrWhiteSpace(signal.Topic))throw new InvalidOperationException("Invalid publication");
             if(!clearing && (signal.Topic=="relief_arrived" || signal.Topic=="tax_arrived" ||
                 signal.Topic=="tax_remitted" || signal.Topic=="investment_settled" || signal.Topic=="trade_received" ||
-                signal.Topic=="trade_paid" || signal.Topic=="migration_arrived"))
+                signal.Topic=="trade_paid" || IsDepthReceipt(signal.Topic) || signal.Topic=="migration_arrived"))
                 throw new InvalidOperationException("Only a physical clearing result may publish "+signal.Topic);
             string group=signal.Values.S("observation_key");
             if(signal.Topic=="investment_settled")group=signal.Values.S("purpose");
@@ -598,7 +660,9 @@ namespace MingMo.Core
             if(draft.SignalPools.TryGetValue(key,out var previous))
             {
                 if(!clearing || previous.BatchId!=batch.Id)throw new InvalidOperationException("Duplicate aggregate statistic "+key);
-                foreach(var name in new[]{"amount","grain","silver","people"})Add(previous.Values,name,signal.Values.N(name));
+                foreach(var name in new[]{"amount","grain","fiber","silver","people"})Add(previous.Values,name,signal.Values.N(name));
+                foreach(var name in new[]{"cumulative_remitted","cumulative_repaid","cumulative_collected","principal","paid"})
+                    if(signal.Values.Numbers.TryGetValue(name,out var n))previous.Values.Numbers[name]=Math.Max(previous.Values.N(name),n);
                 foreach(var id in signal.Values.Refs)
                     if(!previous.Values.Refs.Contains(id))previous.Values.Refs.Add(id);
                 previous.Values.Refs.Sort(StringComparer.Ordinal);
@@ -608,6 +672,8 @@ namespace MingMo.Core
             // reports need a reachable path from the observer who originated them.
             bool localSettlement=clearing && !(signal.Recipient.StartsWith("polity:",StringComparison.Ordinal) &&
                 (signal.Topic=="investment_settled"||signal.Topic=="relief_arrived"));
+            if(signal.Topic=="loan_settled"||signal.Topic=="repayment_settled"||signal.Topic=="court_collection_settled")
+                localSettlement=from==to;
             int days=localSettlement?0:TravelDays(from,to);
             int lag=Math.Max(signal.Lag,(days+29)/30);
             var observation=new Observation{Id=key,BatchId=batch.Id,Source=signal.Sender,Recipient=signal.Recipient,

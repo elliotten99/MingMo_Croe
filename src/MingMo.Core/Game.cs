@@ -6,6 +6,8 @@ namespace MingMo.Core
     {
         private static IEnumerable<DomainRule> Rules()
         {
+            yield return new DomainRule("land","tenure/1",LandTenure.Initial,LandTenure.Plan) { ImplementationId=SourceIdentity.Sha256 };
+            yield return new DomainRule("nonfarm","textiles/1",Nonfarm.Initial,Nonfarm.Plan) { ImplementationId=SourceIdentity.Sha256 };
             yield return new DomainRule("environment","environment/1",EnvironmentRules.Initial,EnvironmentRules.Plan) { ImplementationId=SourceIdentity.Sha256 };
             yield return new DomainRule("history","history/1",History.Initial,History.Plan) { ImplementationId=SourceIdentity.Sha256 };
             yield return new DomainRule("polities","polities/1",Polities.Initial,Polities.Plan) { ImplementationId=SourceIdentity.Sha256 };

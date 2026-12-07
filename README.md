@@ -14,3 +14,5 @@ dotnet run -c Release --project tests/MingMo.Tests
 [普通与跨年实跑结果](docs/MANAGED_RESULT.md) · [宏观覆盖、时序与权属](docs/MACRO_WORLD.md) · [C# 迁移和验收边界](docs/MANAGED_WORLD.md) · [协作约定](AGENTS.md)
 
 已发 Python 版仍可用 `python -B -m mingmo_core --edition 2` 复跑。其原存档维持原规则。C# 诊断命令 `--inspect-legacy tests/MingMo.Tests/fixtures/pr7-day33.json` 能独立读出期初七区版第 33 日的持有人与在途。
+
+[全域产权、信用、产业与地方执行的复验入口](docs/DEPTH_WORLD.md)

@@ -28,6 +28,7 @@ namespace MingMo.Core
     public sealed class RegionSpec : Record
     {
         public string Id="", Label="", Polity="", LegalPolity="", Controller="", Basin="";
+        public long Fiber, Yarn, Cloth;
         public long People, Grain, Silver, YieldPerMonth, NeedPerMonth;
         public long WaterNeed, SoilCapacity, OpeningSoilWater, SoilEvaporationBp;
         public int CropCycleMonths=1, SaleReserveMonths=1;
@@ -57,6 +58,32 @@ namespace MingMo.Core
         public int TravelDays;
     }
 
+    public sealed class PrivateHolder
+    {
+        public string Id="", Region="", Role="";
+        public long OpeningSilver;
+    }
+
+    public sealed class CreditAccount
+    {
+        public string Id="", Lender="", Borrower="", Purpose="", Request="";
+        public int OpenedMonth, DueMonth, TermMonths;
+        public long Principal, Repaid, InRepayment;
+        public long WorkingBalance, WorkingSpent, WorkingReleased;
+    }
+
+    public sealed class RentAccount
+    {
+        public string Id="", Region="", Payer="", Payee="";
+        public int DueMonth;
+        public long Assessed, Paid, InPayment;
+    }
+
+    public sealed class IndustrySettlement
+    {
+        public long FiberProduced, FiberUsed, YarnProduced, YarnUsed, ClothProduced, ClothUsed, WorkersUsed;
+    }
+
     public sealed class Opening
     {
         public string Version="", Profile="standard";
@@ -67,6 +94,8 @@ namespace MingMo.Core
         public SortedDictionary<string,BasinSpec> Basins=new SortedDictionary<string,BasinSpec>(StringComparer.Ordinal);
         public SortedDictionary<string,RouteSpec> Routes=new SortedDictionary<string,RouteSpec>(StringComparer.Ordinal);
         public SortedDictionary<string,Record> HistoryTemplates=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public SortedDictionary<string,PrivateHolder> PrivateHolders=new SortedDictionary<string,PrivateHolder>(StringComparer.Ordinal);
+        public SortedDictionary<string,Record> Evidence=new SortedDictionary<string,Record>(StringComparer.Ordinal);
         public Record NaturePolicy=new Record(), Metadata=new Record();
     }
 
@@ -86,11 +115,14 @@ namespace MingMo.Core
         public long People, Grain, Silver, Produced, Consumed, Births, Deaths, MigrationIn, MigrationOut;
         public long Need, LastYield, Shortfall, AbleWorkers, MigrationPressure, WaterPercent=100;
         public long QualifiedWorkers, QualifiedServiceWorkers;
+        public long NonfarmWorkers, JudicialHoursUsed, Fiber,Yarn,Cloth,TaxRemitted,WorkingCapital;
+        public long FiberProduced,FiberUsed,YarnProduced,YarnUsed,ClothProduced,ClothUsed;
         public long CivilCapacityBonus, PublicLaborDue, PublicWorks, PublicBacklog;
     }
 
     public sealed class RegionSettlement
     {
+        public long NonfarmWorkers;
         public long QualifiedWorkers, QualifiedServiceWorkers;
         public long Produced, Consumed, Births, Deaths, Need, AbleWorkers, MigrationPressure, WaterPercent=100;
     }
@@ -131,6 +163,8 @@ namespace MingMo.Core
     public class FlowProposal
     {
         public string Kind="", Origin="", Destination="", Purpose="", Basis="";
+        public string Authorization="";
+        public long Fiber;
         public int Priority=30;
         public long Grain, Silver, People;
         public List<string> Route=new List<string>();
@@ -140,7 +174,8 @@ namespace MingMo.Core
     {
         public string Id="", BatchId="", Status="in_transit";
         public int StartMonth, DueMonth, SettledMonth;
-        public long Load, UnderlyingGrain;
+        public long Load, UnderlyingGrain, UnderlyingFiber;
+        public SortedDictionary<string,long> WorkingCapitalUses=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public List<string> ReturnRoute=new List<string>();
     }
 
@@ -151,6 +186,9 @@ namespace MingMo.Core
 
     public sealed class DomainPlan
     {
+        public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> OfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,IndustrySettlement> Industry=new SortedDictionary<string,IndustrySettlement>(StringComparer.Ordinal);
         public DomainState State=new DomainState();
         public SortedDictionary<string,RegionSettlement> Regions=new SortedDictionary<string,RegionSettlement>(StringComparer.Ordinal);
         public SortedDictionary<string,Jurisdiction> Jurisdictions=new SortedDictionary<string,Jurisdiction>(StringComparer.Ordinal);
@@ -168,6 +206,11 @@ namespace MingMo.Core
         public int Day, Month, Year, MonthOfYear;
         public long Seed;
         public Opening Opening=new Opening();
+        public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AwardDebits=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,List<Fact>> PreviousFacts=new SortedDictionary<string,List<Fact>>(StringComparer.Ordinal);
+        public SortedDictionary<string,CreditAccount> Credits=new SortedDictionary<string,CreditAccount>(StringComparer.Ordinal);
+        public SortedDictionary<string,RentAccount> RentClaims=new SortedDictionary<string,RentAccount>(StringComparer.Ordinal);
         public WorldOptions Options=new WorldOptions();
         public DomainState State=new DomainState(), Environment=new DomainState();
         public SortedDictionary<string,Account> Accounts=new SortedDictionary<string,Account>(StringComparer.Ordinal);
@@ -194,6 +237,9 @@ namespace MingMo.Core
     public sealed class Batch
     {
         public string Id="", InputHash="", PreviousBatch="";
+        public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public SortedDictionary<string,IndustrySettlement> Industry=new SortedDictionary<string,IndustrySettlement>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> OfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public int Month, Year, MonthOfYear, CutoffExclusive;
         public SortedDictionary<string,Account> OpeningBalances=new SortedDictionary<string,Account>(StringComparer.Ordinal);
         public SortedDictionary<string,RegionSettlement> Regions=new SortedDictionary<string,RegionSettlement>(StringComparer.Ordinal);
@@ -212,6 +258,11 @@ namespace MingMo.Core
     {
         public int Day, Month;
         public List<Intervention> Interventions=new List<Intervention>();
+        public SortedDictionary<string,CreditAccount> Credits=new SortedDictionary<string,CreditAccount>(StringComparer.Ordinal);
+        public SortedDictionary<string,RentAccount> RentClaims=new SortedDictionary<string,RentAccount>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> FiberOfferSold=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AwardSettled=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AwardDebits=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,Account> Accounts=new SortedDictionary<string,Account>(StringComparer.Ordinal);
         public SortedDictionary<string,FlowPool> FlowPools=new SortedDictionary<string,FlowPool>(StringComparer.Ordinal);
         public SortedDictionary<string,Observation> SignalPools=new SortedDictionary<string,Observation>(StringComparer.Ordinal);

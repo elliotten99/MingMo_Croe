@@ -33,6 +33,8 @@ def check_balances(start,end):
     assert b["silver"]==a["silver"]
     assert b["grain"]==a["grain"]+b["produced"]-b["consumed"]
     assert b["people"]==a["people"]+b["births"]-b["deaths"]
+    for asset in ("fiber","yarn","cloth"):
+        assert b[asset] == a[asset] + b.get(asset+"_produced",0) - b.get(asset+"_used",0)
 
 opening=simulate("default opening","--day",0)
 base=simulate("normal two years","--seed",0,"--day",720,"--audit")
@@ -62,11 +64,15 @@ for b in periods.values():
                 amount=fact["Numbers"]["funded"],work=fact["Numbers"]["units"]))
 controls={}
 for name,flags in (("closed",["--close-corridor","xian","central_plains"]),
-                   ("no_relief",["--no-relief"]),("seed7",["--seed",7]),("seed29",["--seed",29])):
+                   ("no_relief",["--no-relief"]),("raw_source",["--no-fiber-harvest","jianghuai"]),
+                   ("no_credit",["--no-private-credit"]),("no_execution",["--no-civil-execution"]),("seed7",["--seed",7]),("seed29",["--seed",29])):
     result=simulate(name,*flags,"--day",720)
     check_balances(opening,result)
     changes={r:{"base":base["regions"][r],"variant":v} for r,v in result["regions"].items() if base["regions"][r]!=v}
-    controls[name]=dict(summary=compact(result),affected_regions=sorted(changes),examples=dict(list(changes.items())[:3]))
+    private_changes={k:{"base":base["private_holders"][k],"variant":v} for k,v in result["private_holders"].items()
+                     if base["private_holders"][k]!=v}
+    controls[name]=dict(summary=compact(result),affected_regions=sorted(changes),examples=dict(list(changes.items())[:3]),
+                        affected_private_holders=sorted(private_changes))
 assert all(controls[k]["affected_regions"] for k in ("closed","no_relief","seed7"))
 longs=[]
 if args.long:
@@ -75,7 +81,26 @@ if args.long:
         end=simulate("full 1627-1644 seed "+str(seed),"--start-year",1627,"--seed",seed,"--day",6480)
         check_balances(start,end)
         longs.append(dict(summary=compact(end),end_region_accounts=end["regions"],treasuries=end["treasuries"]))
-result=dict(system=platform.platform(),core_dll_sha256=hashlib.sha256((cli.parent/"MingMo.Core.dll").read_bytes()).hexdigest(),
+deep={}
+for kind in ("loan","repayment","rent","fiber_trade","court_collection"):
+    flows=[p for p in actual if p["Kind"]==kind]
+    deep[kind]={"settled":len(flows),"paid_silver":sum(p["Silver"] for p in flows),
+                "fiber_delivered":sum(p["Fiber"] for p in flows)}
+deep["inheritance_orders_executed"]=[
+    {"region":f["Text"].get("region"),"month":b["Month"],"area":f["Numbers"]["area"],
+     "from":f["Text"].get("from"),"to":f["Text"].get("to")}
+    for b in periods.values() for f in b["Facts"]["land"]
+    if f["Topic"]=="inheritance_executed" and f["Numbers"].get("area",0)>0
+       and f["Text"].get("result")!="refused"]
+deep["private_balance_sheet"]={
+    "principal":sum(c["Principal"] for c in audit["Credits"].values()),
+    "repaid":sum(c["Repaid"] for c in audit["Credits"].values()),
+    "working_spent":sum(c["WorkingSpent"] for c in audit["Credits"].values()),
+    "working_released":sum(c["WorkingReleased"] for c in audit["Credits"].values()),
+    "working_still_held":sum(c["WorkingBalance"] for c in audit["Credits"].values()),
+    "written_down":sum(v["Numbers"].get("written_off_total",0) for k,v in audit["Domains"]["economy"]["Rows"].items() if k.startswith("credit/account/")),
+    "recovered_after_charge":sum(v["Numbers"].get("recovered_after_writeoff",0) for k,v in audit["Domains"]["economy"]["Rows"].items() if k.startswith("credit/account/"))}
+result=dict(depth=deep,system=platform.platform(),core_dll_sha256=hashlib.sha256((cli.parent/"MingMo.Core.dll").read_bytes()).hexdigest(),
   opening=compact(opening),normal=compact(base),controls=controls,control_transfers=control,public_services=forms,
   replay=dict(saved_day=359,checkpoint_state=checkpoint["state_sha256"],direct=base["state_sha256"],resumed=resumed["state_sha256"]),
   whole_1627_1644=longs,elapsed_seconds=timings)

@@ -67,7 +67,7 @@ namespace MingMo.Core
                         Sale = sale, Ration = ration,
                         NeedToBuy = Math.Max(0, checked(2 * a.Need) - a.Grain - inboundGrain),
                         Vacancies = a.People == 0 ? 0 : Math.Min(sale / ration, Math.Max(1, a.People / 12)),
-                        Spendable = Math.Max(0, a.Silver - Math.Max(2, a.Need / 3))
+                        Spendable = Math.Max(0, a.Silver - a.WorkingCapital - Math.Max(2, a.Need / 3))
                     };
                 }
             }
@@ -139,7 +139,8 @@ namespace MingMo.Core
                     if (Received(id, "tax_remitted").TryGetValue("region:" + id, out var receipt) &&
                         receipt.SourceMonth > debitMonth && receipt.Values.S("region") == id)
                     {
-                        debit = receipt.Values.N("amount");
+                        debit = receipt.Values.Numbers.TryGetValue("cumulative_remitted", out var cumulative)
+                            ? Math.Max(0, cumulative - old.N("remitted")) : receipt.Values.N("amount");
                         debitMonth = receipt.SourceMonth;
                     }
                     var sale = turnover / 8;
@@ -150,7 +151,8 @@ namespace MingMo.Core
                     // The sending office can honour its own committed batch
                     // while the formal debit statistic is still travelling.
                     var sent = input.Pools.Where(p => p.Kind == "tax" && p.Origin == id && p.Status == "in_transit").ToList();
-                    var awaitingDebit = sent.Where(p => p.StartMonth > debitMonth).Sum(p => p.Silver);
+                    var awaitingDebit = Math.Max(Math.Max(0, a.TaxRemitted - remitted),
+                        sent.Where(p => p.StartMonth > debitMonth).Sum(p => p.Silver));
                     // Only credentialed, separately staffed local service time
                     // can clear obligations. A completed review improves that
                     // office's throughput within its staffed ceiling.
@@ -159,6 +161,7 @@ namespace MingMo.Core
                     var capacity = Math.Min(staffed, checked(basic + a.CivilCapacityBonus));
                     row.Numbers["assessed"] = assessed;
                     row.Numbers["remitted"] = remitted;
+                    row.Numbers["actual_local_debit"] = Math.Max(remitted, a.TaxRemitted);
                     row.Numbers["due"] = due;
                     row.Numbers["sale_assessed"] = checked(old.N("sale_assessed") + sale);
                     row.Numbers["sale_due"] = checked(Math.Max(0, old.N("sale_due") - debit) + sale);
@@ -378,6 +381,8 @@ namespace MingMo.Core
                     }
                 }
             }
+
+            public void Credit() { PrivateCredit.Plan(input, result, roads); }
         }
 
         public static DomainPlan Plan(MonthInput input)
@@ -393,6 +398,7 @@ namespace MingMo.Core
             market.Fiscal();
             market.Migrate();
             market.Trade();
+            market.Credit();
             return result;
         }
 
@@ -456,7 +462,7 @@ namespace MingMo.Core
 
         // Proportional shares preserve integer units. Identity only breaks
         // equal remainders, with the first tie rotating between periods.
-        private static Dictionary<string, long> Apportion(
+        internal static Dictionary<string, long> Apportion(
             Dictionary<string, long> requested, long available, int rotation)
         {
             var ids = requested.Keys.Where(k => requested[k] > 0).OrderBy(k => k, IdOrder).ToArray();

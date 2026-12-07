@@ -12,7 +12,7 @@ namespace MingMo.Core
                 throw new ArgumentOutOfRangeException(nameof(options));
             if (options.Profile != "standard" && options.Profile != "jianghuai_limited_water")
                 throw new ArgumentException("Unknown opening profile.");
-            var o = new Opening { Version="aggregate-opening/2", Profile=options.Profile, Seed=options.Seed,
+            var o = new Opening { Version="aggregate-opening/3", Profile=options.Profile, Seed=options.Seed,
                 StartYear=options.StartYear, StartMonth=options.StartYear == 1644 ? 12 : 1 };
             OpeningRows.Populate(o);
             // Distinct synthetic growing environments. Seasonal recharge is a water input,
@@ -32,6 +32,12 @@ namespace MingMo.Core
             o.Metadata.Text["synthetic_differences"]="The three dry catchment recharge profiles and four to seven local service appointments are experimental parameters, with no historical magnitude assumed.";
             if (o.Profile == "jianghuai_limited_water")
                 o.Basins["huai_lower"].ReleaseCapacity=o.Regions["jianghuai"].WaterNeed;
+            foreach(var key in options.Parameters.Keys)
+                if(key.StartsWith("nonfarm/raw/",StringComparison.Ordinal) && !o.Regions.ContainsKey(key.Substring("nonfarm/raw/".Length)))
+                    throw new ArgumentException("Unknown fibre source region.");
+            Nonfarm.Configure(o);
+            LandTenure.ConfigureOpening(o);
+            OpeningEvidence.Apply(o);
             o.HistoryTemplates=History.DefaultTemplates();
             o.Metadata.Text["transport"]="The two directions share a physical corridor; a return payment reserves one slot.";
             o.Metadata.Text["units"]="Synthetic resident, grain, water, labour and silver units.";

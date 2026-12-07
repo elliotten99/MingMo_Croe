@@ -18,8 +18,8 @@ for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.C
     files["cli/"+name]=(bin_dir/name).read_bytes()
 for path in [*core.glob("*.cs"),core/"MingMo.Core.asmdef",core/"link.xml"]:
     files["unity/Runtime/"+path.name]=path.read_bytes()
-files["unity/package.json"]=json.dumps({"name":"org.mingmo.world","version":"0.1.0","displayName":"MingMo aggregate world","unity":"2023.2","description":"Headless aggregate world rules."},indent=2).encode()
-for name in ("MACRO_WORLD.md","MANAGED_WORLD.md","MANAGED_RESULT.md"):
+files["unity/package.json"]=json.dumps({"name":"org.mingmo.world","version":"0.2.0","displayName":"MingMo aggregate world","unity":"2023.2","description":"Headless aggregate world rules."},indent=2).encode()
+for name in ("MACRO_WORLD.md","MANAGED_WORLD.md","MANAGED_RESULT.md","DEPTH_WORLD.md"):
     files["docs/"+name]=(root/"docs"/name).read_bytes()
 files["day359.mms"]=args.save.read_bytes()
 files["verification.json"]=args.evidence.read_bytes()
@@ -29,7 +29,8 @@ if evidence["core_dll_sha256"] != hashlib.sha256(files["cli/MingMo.Core.dll"]).h
 files["README.md"]=("运行需要 .NET 8 Runtime。解压后执行：\n\n"
     "`dotnet cli/MingMo.Cli.dll --no-history --seed 0 --day 720`\n\n"
     "`dotnet cli/MingMo.Cli.dll --load day359.mms --day 720`\n\n"
-    "unity 子目录是引用同一规则源码的独立包。验证记录见 verification.json。\n").encode()
+    "本包实跑与范围见 docs/DEPTH_WORLD.md 及 verification.json。docs/MANAGED_RESULT.md 记录上一版 PR #10 的基线。\n"
+    "unity 子目录包含同一规则源码与程序集定义。当前版本的 Player 尚待宿主回放验证。\n").encode()
 files["contents.sha256"]="".join(hashlib.sha256(files[k]).hexdigest()+"  "+k+"\n" for k in sorted(files)).encode()
 with ZipFile(args.output,"w") as z:
     for name,payload in sorted(files.items()):

@@ -88,6 +88,11 @@ namespace MingMo.Core
         public int LastHarvestMonth { get; set; }
         public long CropOpeningSoil { get; set; }
         public bool PriorCropExposureUnknown { get; set; } = true;
+        public int FiberCycle { get; set; }
+        public long FiberWaterUsed { get; set; }
+        public long FiberWaterNeed { get; set; }
+        public int FiberWaterPercent { get; set; } = 100;
+        public bool FiberPriorExposureUnknown { get; set; } = true;
         public long CropWaterSum { get; set; }
         public long CropWaterNeed { get; set; }
         public int CropMonths { get; set; }
@@ -196,6 +201,7 @@ namespace MingMo.Core
         public long Deaths { get; set; }
         public long Need { get; set; }
         public long AbleWorkers { get; set; }
+        public long NonfarmWorkers { get; set; }
         public long MigrationPressure { get; set; }
         public long QualifiedWorkers { get; set; }
         public long QualifiedServiceWorkers { get; set; }
@@ -321,7 +327,7 @@ namespace MingMo.Core
                 var x = state.Regions[id]; var cfg = content.Regions[id];
                 Require(x.SoilWater >= 0 && x.SoilWater <= cfg.SoilCapacity && x.LastMonth == state.LastMonth && x.CropWaterSum >= 0 && x.CropWaterNeed >= x.CropWaterSum, "Invalid soil/crop state");
                 foreach (long n in new[] { x.CropCycle, x.CropStartedMonth, x.LastHarvestMonth, x.CropOpeningSoil, x.CropMonths, x.HungerShortfall, x.PreviousNeed, x.WaterNeed, x.WaterUsed, x.Production, x.AbleWorkers }) Nonnegative(n);
-                Require(x.WaterPercent >= 0 && x.WaterPercent <= 100, "Invalid water percent");
+                Require(x.WaterPercent >= 0 && x.WaterPercent <= 100 && x.FiberWaterPercent >= 0 && x.FiberWaterPercent <= 100 && x.FiberCycle >= 0 && x.FiberWaterNeed >= 0 && x.FiberWaterUsed >= 0 && x.FiberWaterUsed <= x.FiberWaterNeed, "Invalid water percent or fiber exposure");
                 foreach (long rem in new[] { x.SoilEvaporationRemainder, x.PressureRemainder }) Require(rem >= 0 && rem < Bp, "Invalid soil remainder");
                 Require(x.ProductionRemainder >= 0 && x.ProductionRemainder < cfg.ReferencePeople*Bp*Bp && x.NeedRemainder >= 0 && x.NeedRemainder < cfg.ReferencePeople && x.BirthRemainder >= 0 && x.BirthRemainder < Bp*Bp && x.DeathRemainder >= 0 && x.DeathRemainder < Bp*Bp, "Invalid demographic remainder");
                 if (cfg.Society != null) { SocietyRules.ValidateState(state.Society[id]); Require(state.Society[id].LastMonth == state.LastMonth, "Social clock diverged"); }
@@ -369,7 +375,8 @@ namespace MingMo.Core
         }
         public static EnvironmentPlan PlanMonth(EnvironmentDefinition content, EnvironmentState state,
             IReadOnlyDictionary<string, PopulationSnapshot> accounts, IReadOnlyList<EnvironmentalModifier> modifiers,
-            int month, int day, int year, int monthOfYear, long seed)
+            int month, int day, int year, int monthOfYear, long seed,
+            IReadOnlyDictionary<string, Record> land = null, IReadOnlyDictionary<string, long> nonfarm = null)
         {
             ValidateDefinition(content); ValidateState(content, state);
             Require(month == state.LastMonth+1 && day >= 0 && seed >= 0, "Environment requires a consecutive World month");
@@ -392,7 +399,7 @@ namespace MingMo.Core
                 var r = next.Regions[id]; var cfg = content.Regions[id];
                 long rem; long evaporated = ApplyRate(r.SoilWater, cfg.SoilEvaporationBp, r.SoilEvaporationRemainder, out rem); r.SoilEvaporationRemainder = rem;
                 r.SoilWater -= evaporated; budget.Evaporation += evaporated; budget.Regions[id].Evaporation = evaporated;
-                r.WaterNeed = cfg.GrowingMonths.Contains(monthOfYear) ? cfg.WaterNeed : 0;
+                r.WaterNeed = land != null && land.TryGetValue(id,out var rights) ? checked((long)((BigInteger)cfg.WaterNeed*rights.N("water_need_bp")/Bp)) : (cfg.GrowingMonths.Contains(monthOfYear) ? cfg.WaterNeed : 0);
                 demands.Add(id, checked(r.WaterNeed+cfg.SoilCapacity-r.SoilWater));
             }
             foreach (var id in Keys(content.Basins))
@@ -422,7 +429,22 @@ namespace MingMo.Core
                 r.SoilWater -= soil.PressureLoss; budget.PressureLoss += soil.PressureLoss;
                 long used = Math.Min(r.SoilWater, r.WaterNeed); r.SoilWater -= used; soil.CropUse = used; budget.CropUse += used; soil.ClosingSoil = r.SoilWater;
                 if (month > 1 && r.LastHarvestMonth == month-1) { ++r.CropCycle; r.CropStartedMonth = month; r.CropOpeningSoil = soil.OpeningSoil; r.PriorCropExposureUnknown = false; r.CropWaterSum = 0; r.CropWaterNeed = 0; r.CropMonths = 0; }
-                if (cfg.GrowingMonths.Contains(monthOfYear)) { r.CropWaterSum += used; r.CropWaterNeed += r.WaterNeed; ++r.CropMonths; }
+                long grainWaterNeed=r.WaterNeed, grainWaterUsed=used, fiberNeed=0, fiberUsed=0;
+                Record landRow=null;
+                if(land!=null&&land.TryGetValue(id,out landRow))
+                {
+                    long area=landRow.N("land_units"), grain=landRow.N("grain_land_units"), fiber=landRow.N("fiber_land_units"), activeGrain=landRow.N("grain_active_units"), activeFiber=landRow.N("fiber_active_units");
+                    Require(area>0&&grain>=0&&fiber>=0&&grain+fiber<=landRow.N("operating_units")&&landRow.N("operating_units")<=area&&activeGrain>=0&&activeGrain<=grain&&activeFiber>=0&&activeFiber<=fiber,"Invalid same-batch land authority");
+                    long activeArea=activeGrain+activeFiber;
+                    grainWaterNeed=activeArea==0?0:Quotient((BigInteger)r.WaterNeed*activeGrain,activeArea,out rem);
+                    grainWaterUsed=activeArea==0?0:Quotient((BigInteger)used*activeGrain,activeArea,out rem);
+                    fiberNeed=r.WaterNeed-grainWaterNeed;fiberUsed=used-grainWaterUsed;
+                    int cycle=checked((int)landRow.N("fiber_cycle"));
+                    if(cycle>0&&r.FiberCycle!=cycle){r.FiberCycle=cycle;r.FiberWaterUsed=0;r.FiberWaterNeed=0;r.FiberPriorExposureUnknown=monthOfYear>landRow.N("fiber_start_month");}
+                    r.FiberWaterUsed+=fiberUsed;r.FiberWaterNeed+=fiberNeed;
+                    r.FiberWaterPercent=r.FiberWaterNeed==0?100:(int)Quotient((BigInteger)r.FiberWaterUsed*100,r.FiberWaterNeed,out rem);
+                }
+                if (cfg.GrowingMonths.Contains(monthOfYear)) { r.CropWaterSum += grainWaterUsed; r.CropWaterNeed += grainWaterNeed; ++r.CropMonths; }
                 long cropBp = r.CropWaterNeed > 0 ? Quotient((BigInteger)r.CropWaterSum*Bp, r.CropWaterNeed, out rem) : Bp;
                 long previousRatio = Math.Min(Bp, Quotient((BigInteger)r.HungerShortfall*Bp, Math.Max(1, r.PreviousNeed), out rem));
                 long lost = Quotient((BigInteger)a.People*previousRatio*content.Policy.MaxHungerLaborLossBp+Bp*Bp-1, Bp*Bp, out rem);
@@ -434,8 +456,16 @@ namespace MingMo.Core
                     plan.Facts.Add(new EnvironmentFact { Kind = "region_social_settled", Subject = id, Month = month, Day = day, Values = society.Audit.Values() });
                 }
                 else { workers -= Math.Min(workers, a.PublicLaborDue); units = workers; }
+                long beforeAllocation=workers;
+                long landWork=landRow==null?0:Math.Min(workers,Math.Max(0,landRow.N("land_labor_due")));workers-=landWork;
+                long industryWanted=nonfarm!=null&&nonfarm.TryGetValue(id,out var requested)?requested:0;Require(industryWanted>=0,"Negative industrial labour request");
+                long industrialWorkers=Math.Min(workers,industryWanted);workers-=industrialWorkers;
+                units=beforeAllocation==0?0:Quotient((BigInteger)units*workers,beforeAllocation,out rem);
+                long potential=cfg.YieldPerHarvest;
+                if(landRow!=null)potential=Quotient((BigInteger)potential*landRow.N("grain_land_units"),landRow.N("land_units"),out rem);
+                if(landRow!=null||industryWanted>0)plan.Facts.Add(new EnvironmentFact{Kind="industrial_labor",Subject=id,Month=month,Day=day,Values=new Dictionary<string,long>{{"workers",industrialWorkers},{"requested",industryWanted},{"land_labor_used",landWork},{"agricultural_workers",workers}}});
                 long produced = 0; bool harvest = cfg.HarvestMonths.Contains(monthOfYear);
-                if (harvest) { r.LastHarvestMonth = month; produced = Quotient((BigInteger)cfg.YieldPerHarvest*units*cfg.YieldByMonthBp[monthOfYear-1]*cropBp+r.ProductionRemainder, checked(Math.Max(1, reference)*Bp*Bp), out rem); r.ProductionRemainder = rem; }
+                if (harvest) { r.LastHarvestMonth = month; produced = Quotient((BigInteger)potential*units*cfg.YieldByMonthBp[monthOfYear-1]*cropBp+r.ProductionRemainder, checked(Math.Max(1, reference)*Bp*Bp), out rem); r.ProductionRemainder = rem; }
                 long need = Quotient((BigInteger)cfg.NeedPerMonth*a.People+r.NeedRemainder, cfg.ReferencePeople, out rem); r.NeedRemainder = rem;
                 long consumed = Math.Min(need, checked(a.Grain+produced)), unmet = need-consumed;
                 long currentRatio = Math.Min(Bp, Quotient((BigInteger)unmet*Bp, Math.Max(1, need), out rem));
@@ -443,9 +473,9 @@ namespace MingMo.Core
                 long deaths = Quotient((BigInteger)a.People*(content.Policy.BaseDeathRateBp*Bp+content.Policy.HungerDeathRateBp*currentRatio)+r.DeathRemainder, Bp*Bp, out rem); r.DeathRemainder = rem; deaths = Math.Min(checked(a.People+births), deaths);
                 long closingPeople = checked(a.People+births-deaths);
                 long migration = Quotient((BigInteger)closingPeople*Math.Min(previousRatio, currentRatio)+Bp-1, Bp, out rem);
-                var result = new RegionEnvironmentPlan { Produced = produced, Consumed = consumed, Births = births, Deaths = deaths, Need = need, AbleWorkers = workers, MigrationPressure = Math.Min(closingPeople, migration), QualifiedWorkers = qualified, QualifiedServiceWorkers = qualifiedService, WaterPercent = r.WaterNeed > 0 ? (int)Quotient((BigInteger)used*100, r.WaterNeed, out rem) : 100 };
+                var result = new RegionEnvironmentPlan { Produced = produced, Consumed = consumed, Births = births, Deaths = deaths, Need = need, AbleWorkers = workers, NonfarmWorkers = industrialWorkers, MigrationPressure = Math.Min(closingPeople, migration), QualifiedWorkers = qualified, QualifiedServiceWorkers = qualifiedService, WaterPercent = r.WaterNeed > 0 ? (int)Quotient((BigInteger)used*100, r.WaterNeed, out rem) : 100 };
                 plan.Regions.Add(id, result); r.LastMonth = month; r.WaterUsed = used; r.WaterPercent = result.WaterPercent; r.Production = produced; r.AbleWorkers = workers; r.HungerShortfall = unmet; r.PreviousNeed = need;
-                plan.Facts.Add(new EnvironmentFact { Kind = "region_environment_settled", Subject = id, Month = month, Day = day, Sources = sources.Select(x => x.Source).ToList(), Values = new Dictionary<string, long> { ["water_need"] = r.WaterNeed, ["water_used"] = used, ["pressure_loss"] = soil.PressureLoss, ["production"] = produced, ["consumed"] = consumed, ["births"] = births, ["deaths"] = deaths, ["able_workers"] = workers, ["harvest"] = harvest ? 1 : 0, ["crop_started_month"] = r.CropStartedMonth, ["crop_water_need"] = r.CropWaterNeed, ["crop_water_used"] = r.CropWaterSum } });
+                plan.Facts.Add(new EnvironmentFact { Kind = "region_environment_settled", Subject = id, Month = month, Day = day, Sources = sources.Select(x => x.Source).ToList(), Values = new Dictionary<string, long> { ["water_need"] = r.WaterNeed, ["water_used"] = used, ["pressure_loss"] = soil.PressureLoss, ["production"] = produced, ["consumed"] = consumed, ["births"] = births, ["deaths"] = deaths, ["able_workers"] = workers, ["harvest"] = harvest ? 1 : 0, ["crop_started_month"] = r.CropStartedMonth, ["crop_water_need"] = r.CropWaterNeed, ["crop_water_used"] = r.CropWaterSum, ["hunger_shortfall"] = unmet, ["grain_period_water_need"] = grainWaterNeed, ["grain_period_water_used"] = grainWaterUsed, ["fiber_period_water_need"] = fiberNeed, ["fiber_period_water_used"] = fiberUsed, ["fiber_water_need"] = r.FiberWaterNeed, ["fiber_water_used"] = r.FiberWaterUsed, ["fiber_water_percent"] = r.FiberWaterPercent } });
             }
             budget.ClosingWater = WaterInCustody(next);
             Require((BigInteger)budget.OpeningWater+budget.Recharge == (BigInteger)budget.ClosingWater+budget.Evaporation+budget.PressureLoss+budget.CropUse+budget.Spill, "Water settlement is not conserved");
@@ -573,9 +603,11 @@ namespace MingMo.Core
                 return new PopulationSnapshot { People = a.People, Grain = a.Grain, Births = a.Births, Deaths = a.Deaths, MigrationIn = a.MigrationIn, MigrationOut = a.MigrationOut, PublicLaborDue = a.PublicLaborDue };
             },StringComparer.Ordinal);
             var modifiers = input.Modifiers.Select(m => new EnvironmentalModifier { Source = m.Source, Target = m.Target, Channel = m.Channel, Value = checked((int)m.Value), StartMonth = m.StartMonth, EndMonth = m.EndMonth }).ToList();
-            var result = PlanMonth(cfg,Decode(input.State),accounts,modifiers,input.Month,input.Day,input.Year,input.MonthOfYear,input.Seed);
+            var labor=new Dictionary<string,long>(StringComparer.Ordinal);
+            if(input.PreviousFacts.TryGetValue("nonfarm",out var priorIndustry))foreach(var id in input.Opening.Regions.Keys)labor[id]=priorIndustry.Where(f=>f.Topic=="nonfarm_labor_requested"&&f.Subject==id).Select(f=>f.N("workers")).DefaultIfEmpty(0).Max();
+            var result = PlanMonth(cfg,Decode(input.State),accounts,modifiers,input.Month,input.Day,input.Year,input.MonthOfYear,input.Seed,input.Land.Count==0?null:input.Land,labor);
             var plan = new DomainPlan { State = Encode(result.State) };
-            foreach (var p in result.Regions) plan.Regions.Add(p.Key,new RegionSettlement { Produced = p.Value.Produced, Consumed = p.Value.Consumed, Births = p.Value.Births, Deaths = p.Value.Deaths, Need = p.Value.Need, AbleWorkers = p.Value.AbleWorkers, MigrationPressure = p.Value.MigrationPressure, WaterPercent = p.Value.WaterPercent, QualifiedWorkers = p.Value.QualifiedWorkers, QualifiedServiceWorkers = p.Value.QualifiedServiceWorkers });
+            foreach (var p in result.Regions) plan.Regions.Add(p.Key,new RegionSettlement { Produced = p.Value.Produced, Consumed = p.Value.Consumed, Births = p.Value.Births, Deaths = p.Value.Deaths, Need = p.Value.Need, AbleWorkers = p.Value.AbleWorkers, NonfarmWorkers = p.Value.NonfarmWorkers, MigrationPressure = p.Value.MigrationPressure, WaterPercent = p.Value.WaterPercent, QualifiedWorkers = p.Value.QualifiedWorkers, QualifiedServiceWorkers = p.Value.QualifiedServiceWorkers });
             foreach (var f in result.Facts)
             {
                 var fact = new Fact { Topic = f.Kind, Subject = f.Subject, Basis = string.Join(";",f.Sources) };

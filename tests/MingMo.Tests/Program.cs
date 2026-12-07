@@ -14,7 +14,13 @@ namespace MingMo.Tests
                 Check("polities",PolitiesChecks.Run);
                 Check("history",HistoryChecks.Run);
                 Check("public",PublicWorksChecks.Run);
+                Check("nonfarm",NonfarmChecks.Run);
+                Check("land",LandChecks.Run);
+                Check("credit",CreditChecks.Run);
+                Check("justice",JusticeChecks.Run);
+                Check("opening-evidence",OpeningEvidenceChecks.Run);
                 Check("world",WorldChecks.Run);
+                Check("depth-world",DepthWorldChecks.Run);
                 return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e.ToString());return 1; }
