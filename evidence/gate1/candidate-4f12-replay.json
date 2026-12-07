@@ -1,0 +1,88 @@
+{
+  "balances_and_pairwise_contrasts_match": true,
+  "craft": {
+    "calibration": "synthetic acquisition and capacity parameters",
+    "joint_1640_seed0_24_months": {
+      "first_new_producers": 10,
+      "full_projection_region_periods_matched_across_ordinary_pressure": 912,
+      "new_skilled": 13,
+      "withheld_first_new_producers": 0,
+      "withheld_new_skilled": 0
+    },
+    "standalone_seeds_0_7_29_per_seed": {
+      "first_new_producers_in_24_months": 11,
+      "new_skilled": 13,
+      "withheld_new_skilled": 0
+    }
+  },
+  "cross_controller_settled": {
+    "baseline_relief_tax": [
+      [
+        104,
+        38
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "basis": "control at opening of departure month; group by settlement month",
+    "candidate_relief_tax": [
+      [
+        9,
+        8
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "coverage": "long-lived external appropriation unresolved",
+    "months": 216,
+    "opening_year": 1627,
+    "periods": [
+      [
+        1,
+        48
+      ],
+      [
+        49,
+        216
+      ]
+    ],
+    "seeds": [
+      0,
+      7,
+      29
+    ],
+    "units": "silver per seed"
+  },
+  "github_commit": "1edc79839605d416b6270ece17687077a301ce0a",
+  "identity_scope": "the cited source commit; this evidence file adds no runtime code",
+  "joint_repair": {
+    "funding_denied_end_damage": 1,
+    "hydraulic_food_gain_proved": false,
+    "month_actual_work": 34,
+    "month_completed": 35,
+    "month_physical_damage_reduced": 36,
+    "region": "lingnan"
+  },
+  "matched_48_month_trajectories": {
+    "historical_background": true,
+    "no_diplomacy": true,
+    "no_jianghuai_drought": true,
+    "no_jieyang_quake": true,
+    "no_provisions": true,
+    "ordinary": true,
+    "ordinary_seed7": true,
+    "pressure_no_recovery": true,
+    "pressure_supported": true,
+    "release_limited_buffer": true
+  },
+  "portable_zip": {
+    "bytes": 12631366,
+    "sha256": "afd9b68963e7b4660b9970c8c829cc1e9f2e56e44b6d17a7653920d1f67ab12f"
+  },
+  "rules": "4f12d5ea8973c9b4d4a90cc437dca541c5237536f2c2f0f596becd90b8af08ad",
+  "tree": "73e5c65c5338df87048ec8ffed987408c6ce8c6f"
+}
