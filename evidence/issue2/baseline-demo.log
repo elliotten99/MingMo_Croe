@@ -1,0 +1,5 @@
+Command: /opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python -B -m mingmo_core
+Baseline: 93888da8dc157ab84780b2ca4531d87366d765b8
+{"day": 2, "delivered": ["demo-1"], "pending": [], "schema": 1, "stocks": {"east": 5, "west": 7}}
+
+exit_code=0

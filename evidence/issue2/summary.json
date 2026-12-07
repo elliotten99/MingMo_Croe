@@ -1,0 +1,94 @@
+{
+  "code_sha": "cfe379875a263aa40298c7b2ec86ee3255b9bab9",
+  "tests": 45,
+  "case_count": 11,
+  "bottlenecks": [
+    {
+      "variant": "A",
+      "intervention": "none",
+      "produced": 1
+    },
+    {
+      "variant": "A",
+      "intervention": "work",
+      "produced": 2
+    },
+    {
+      "variant": "A",
+      "intervention": "material",
+      "produced": 1
+    },
+    {
+      "variant": "B",
+      "intervention": "none",
+      "produced": 1
+    },
+    {
+      "variant": "B",
+      "intervention": "work",
+      "produced": 1
+    },
+    {
+      "variant": "B",
+      "intervention": "material",
+      "produced": 2
+    }
+  ],
+  "buyer_cases": [
+    {
+      "buyer_use": "independent",
+      "partial_agreed": true,
+      "accepted": 1,
+      "owed": 1,
+      "decision": "partial"
+    },
+    {
+      "buyer_use": "set",
+      "partial_agreed": false,
+      "accepted": 0,
+      "owed": 2,
+      "decision": "refused"
+    },
+    {
+      "buyer_use": "independent",
+      "partial_agreed": false,
+      "accepted": 0,
+      "owed": 2,
+      "decision": "refused"
+    }
+  ],
+  "replay": {
+    "all_11_cases": true,
+    "save_days": [
+      1,
+      5,
+      8
+    ],
+    "segmented": [
+      1,
+      3,
+      4,
+      6,
+      7,
+      9
+    ],
+    "daily_conservation_days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "protected_blobs": {
+    "mingmo_core/production.py": "fcafc9605b544cbe40fc542b50912ecab8f70765",
+    "tests/test_production.py": "5d2b38dd53009ef21543a9ffdd8bfd458fa2b458",
+    "docs/SLICE_02.md": "9f15a3afe7233d1186074cbf573560248a6991fb",
+    ".github/workflows/core.yml": "2fa8ccf0c011315a95a230eb0d2585b6f55ef302"
+  }
+}

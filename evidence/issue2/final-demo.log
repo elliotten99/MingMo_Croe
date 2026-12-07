@@ -1,0 +1,5 @@
+Command: /opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python -B -m mingmo_core
+Integrated code SHA: cfe379875a263aa40298c7b2ec86ee3255b9bab9
+{"commands": {}, "consents": [], "controllers": {}, "day": 2, "delivered": ["demo-1"], "events": [], "journeys": [], "notices": {}, "orders": [], "pending": [], "permit_used": {}, "permits": [], "processed": ["[\"cargo\",\"demo-1\"]"], "schema": 2, "stocks": {"east": 5, "west": 7}, "workers": []}
+
+exit_code=0
