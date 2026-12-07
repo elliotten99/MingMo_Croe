@@ -1,0 +1,14 @@
+{
+  "build_exit": 0,
+  "build_log": "  Determining projects to restore...\n  Restored /tmp/mingmo-nature-check-qwlw5fqj/check.csproj (in 69 ms).\n  check -> /tmp/mingmo-nature-check-qwlw5fqj/bin/Release/net8.0/check.dll\n\nBuild succeeded.\n    0 Warning(s)\n    0 Error(s)\n\nTime Elapsed 00:00:02.57\n",
+  "core_dll_sha256": "7e2f9702c23c54a74c1aa7fa1510cfe3dd99276c67ee8ef71f1ae00318a25567",
+  "run_exit": 0,
+  "scope": "pure natural-domain tests, not procurement/world integration proof",
+  "stderr": "",
+  "stdout": "core-rules=41f5db01c23afd464db18704014e6e77a000d1765dca0f4adbef1253396f6478\nEnvironmentChecks: 11 groups passed\nNaturalDynamics: actual cold/thaw, flood damage, delayed repair and recharge-only risk passed\nEnvironmentDynamicsChecks: pressure, recovery, finite shifts, medicine and physical weather passed\nNAT repair: M2 completion -> M3 repair; tight water 19/20; grain 190/200; buffered grain 180/180\nNAT freeze: long/short/control cumulative root water 12/12/12; 12 detached monthly cutoffs equal\nNAT recharge: after finite window basin water north/south/control 112/124/136\nEnvironmentRecoveryChecks: 3 synthetic physical groups passed\n",
+  "test_sha256": {
+    "EnvironmentChecks.cs": "0abd8fa978e05469d68637b37815431d9438893d1806b973f71a04758597ab12",
+    "EnvironmentDynamicsChecks.cs": "5bbdd87c57aea2e73257bb4771f3f3592a118d62a861e36312de1718ec3007b1",
+    "EnvironmentRecoveryChecks.cs": "784fa24485a91e2bcacffe2a1afcb964cd6d1c9a91144abdd8352350eac98974"
+  }
+}

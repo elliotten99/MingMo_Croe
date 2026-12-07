@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--years",type=int,default=4)
     parser.add_argument("--workers",type=int,default=2)
+    parser.add_argument("--candidate-policies",action="store_true",help="Enable both review-only cabinet ranking and paid repair procurement across all cases.")
     args=parser.parse_args()
     if args.years<2 or not 1<=args.workers<=3:raise ValueError("Use at least two years and between one and three workers.")
     args.out.mkdir(parents=True,exist_ok=True)
@@ -37,6 +38,9 @@ def main():
         "pressure_no_recovery":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--no-local-recovery"],horizon)}
     def run(item):
         label,(flags,day)=item
+        flags=list(flags)
+        if args.candidate_policies:
+            flags.extend(["--cabinet-opportunities","--repair-mode","purchase"])
         command=cli+["--start-year","1640",*flags,"--day",str(day),"--trajectory"]
         began=time.perf_counter()
         with tempfile.TemporaryFile() as temp:

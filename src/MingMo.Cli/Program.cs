@@ -44,6 +44,18 @@ namespace MingMo.Cli
                     case "--seed": options.Seed=long.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--start-year": options.StartYear=int.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--opening-profile": options.Profile=Next();newOptions=true;break;
+                    case "--repair-mode":
+                        string repairMode=Next();
+                        if(repairMode!="purchase" && repairMode!="gift" && repairMode!="refuse")
+                            throw new ArgumentException("Repair mode must be purchase, gift or refuse.");
+                        if(!options.Parameters.TryGetValue("repair_procurement",out var material))options.Parameters["repair_procurement"]=material=new Record();
+                        material.Numbers["enabled"]=1;material.Text["mode"]=repairMode;newOptions=true;break;
+                    case "--no-repair-funding":
+                        if(!options.Parameters.TryGetValue("repair_procurement",out var payment))options.Parameters["repair_procurement"]=payment=new Record();
+                        payment.Numbers["funding_enabled"]=0;newOptions=true;break;
+                    case "--cabinet-opportunities":
+                        options.Parameters["cabinet_opportunity"]=new Record();
+                        options.Parameters["cabinet_opportunity"].Numbers["enabled"]=1;newOptions=true;break;
                     case "--no-history": options.HistoryEnabled=false;newOptions=true;break;
                     case "--no-market-register":
                         if(!options.Parameters.TryGetValue("economy",out var market))options.Parameters.Add("economy",market=new Record());
@@ -101,7 +113,7 @@ namespace MingMo.Cli
                     case "--provenance": provenance=true;break;
                     case "--audit": audit=true;break;
                     case "--help":
-                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }

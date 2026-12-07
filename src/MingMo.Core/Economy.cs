@@ -416,6 +416,7 @@ namespace MingMo.Core
             market.Migrate();
             market.Trade();
             market.Credit();
+            PublicMaterialMarket.Plan(input,result);
             return result;
         }
 

@@ -208,6 +208,7 @@ namespace MingMo.Core
                 if(!draft.Jurisdictions.TryGetValue(rid,out var j)||s.Sender!="region:"+rid||
                     v.S("controller")!=j.Controller||s.Topic!="local_recovery_return"&&v.S("collector")!=j.Collector)
                     throw new InvalidOperationException("Regional statement disagrees with its actual local jurisdiction");
+                if(s.Topic=="civil_alignment")CabinetOpportunities.ValidateRelay(s,batch.Month,Received);
                 if(s.Topic=="local_recovery_return"&&s.Recipient!=s.Sender&&s.Recipient!="polity:"+j.Controller)
                     throw new InvalidOperationException("Invalid recovery audience");
             }

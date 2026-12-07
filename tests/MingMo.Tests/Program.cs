@@ -11,12 +11,15 @@ namespace MingMo.Tests
             {
                 Check("environment",EnvironmentChecks.Run);
                 Check("environment-dynamics",EnvironmentDynamicsChecks.Run);
+                Check("environment-recovery",EnvironmentRecoveryChecks.Run);
                 Check("economy",EconomyChecks.Run);
                 Check("polities",PolitiesChecks.Run);
+                Check("cabinet-opportunities",CabinetOpportunityChecks.RunQuick);
                 Check("history",HistoryChecks.Run);
                 Check("public",PublicWorksChecks.Run);
                 Check("regional-office",RegionalOfficeChecks.Run);
                 Check("local-institutions",LocalInstitutionsChecks.Run);
+                Check("repair-settlement",RepairSettlementChecks.Run);
                 Check("nonfarm",NonfarmChecks.Run);
                 Check("land",LandChecks.Run);
                 Check("credit",CreditChecks.Run);

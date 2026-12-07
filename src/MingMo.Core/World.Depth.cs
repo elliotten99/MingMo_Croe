@@ -339,6 +339,7 @@ namespace MingMo.Core
 
         private void ValidateSender(WorldState draft,Batch batch,string domain,Signal s)
         {
+            if(s.Topic=="public_material_request"||s.Topic=="public_material_offer"){ValidateRepairPublication(draft,batch,domain,s);return;}
             if(ValidateStrategicReport(draft,batch,domain,s))return;
             string owner;
             switch(s.Topic)

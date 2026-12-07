@@ -73,6 +73,7 @@ namespace MingMo.Core
                     Controller=r.Controller,Collector=r.Controller,Basis="opening"});
             }
             OpenPrivateHolders();
+            OpenRepairEscrow();
             foreach(var p in opening.Polities)
             {
                 if(!opening.Regions.ContainsKey(p.Value.Seat) || p.Value.TreasurySilver<0)
@@ -169,6 +170,7 @@ namespace MingMo.Core
             }
             foreach(var pool in state.FlowPools.Values.Where(x=>x.Status=="in_transit"))
             {Add(result,"fiber",pool.Fiber);Add(result,"grain",pool.Grain);Add(result,"silver",pool.Silver);Add(result,"people",pool.People);}
+            RepairCustody(result);
             return result;
         }
 
@@ -222,6 +224,7 @@ namespace MingMo.Core
             if(domain=="economy"||domain=="polities"||domain=="public") input.Known=WorldSave.Copy(state.Known);
             if(domain=="economy"||domain=="public") {input.RouteRoom=Table(room);input.Pools=WorldSave.Copy(active);input.Policies=WorldSave.Copy(policies);}
             DepthInput(input,domain,room,active);
+            ShowRepairReceipts(input,domain);
             PreviousRegionalOutcomes(input,domain);
             if(domain=="environment") input.Modifiers=WorldSave.Copy(state.Modifiers.Where(v=>v.StartMonth<=month && month<=v.EndMonth).ToList());
             return input;
@@ -325,6 +328,7 @@ namespace MingMo.Core
             }
             var current=draft.Policies.Where(p=>p.StartMonth<=month && p.EndMonth>=month).ToList();
             plans["public"]=Plan("public",Input("public",month,draft.Accounts,draft.Jurisdictions,active,room,current));
+            HandOffRepairMaterials(draft,plans["public"]);
             var market=Input("economy",month,draft.Accounts,draft.Jurisdictions,active,room,current);
             foreach(var kv in plans["public"].OfficeHoursUsed)
             {
@@ -418,7 +422,7 @@ namespace MingMo.Core
             foreach(var p in active)
             {
                 foreach(var e in p.Route)DebitCorridor(room,e,p.Load);
-                if(IsTrade(p.Kind))foreach(var e in p.ReturnRoute)DebitCorridor(room,e,1);
+                if(IsTrade(p.Kind)||p.Kind=="repair_purchase")foreach(var e in p.ReturnRoute)DebitCorridor(room,e,1);
             }
             return room;
         }
@@ -432,8 +436,9 @@ namespace MingMo.Core
         {
             public FlowProposal Order;
             public ProvisionOrder Provision;
-            public string Payer {get{return Provision!=null||IsTrade(Order.Kind)?Order.Destination:Order.Origin;}}
-            public string Identity,Limit="";
+            public Record RepairQuote;
+            public string Payer {get{return Provision!=null||IsTrade(Order.Kind)||RepairDelivery(Order.Kind)?Order.Destination:Order.Origin;}}
+            public string Identity,Limit="",RepairCase="";
             public List<string> Back=new List<string>();
             public long Target,Done,Grain,Silver,People,Fiber,WorkingUsed;
             public List<string> ExtraLimits=new List<string>();
@@ -450,13 +455,18 @@ namespace MingMo.Core
                ||p.Origin==p.Destination||p.Fiber<0||p.Grain<0||p.Silver<0||p.People<0||p.Priority<0)
                 throw new InvalidOperationException("Invalid physical volume or holder");
             bool trade=IsTrade(p.Kind),mig=p.Kind=="migration",tax=p.Kind=="tax",money=!trade&&!mig;
-            if(!PermittedFlow(domain,p.Kind) || (p.Kind=="trade"&&(p.Grain==0||p.Fiber!=0)) ||
+            if(!RepairOrder(p.Kind) && (!PermittedFlow(domain,p.Kind) || (p.Kind=="trade"&&(p.Grain==0||p.Fiber!=0)) ||
                (p.Kind=="fiber_trade"&&(p.Fiber==0||p.Grain!=0)) || trade&&(p.Silver==0||p.People!=0) ||
                mig&&(p.People==0||p.Grain!=0||p.Fiber!=0||p.Silver!=0) ||
-               money&&(p.Grain!=0||p.Fiber!=0||p.People!=0||p.Silver==0))
+               money&&(p.Grain!=0||p.Fiber!=0||p.People!=0||p.Silver==0)))
                 throw new InvalidOperationException("Asset or authority cannot submit this flow");
             var claim=new Claim{Order=p,Identity=Key(p.Kind,p.Origin,p.Destination,p.Purpose,p.Basis,p.Authorization,string.Join("|",p.Route))};
-            if(p.Kind=="tax"||p.Kind=="relief"||p.Kind=="investment")
+            if(RepairOrder(p.Kind))
+            {
+                claim=MatchRepair(draft,p,domain,limits);
+                if(claim==null)return null;
+            }
+            else if(p.Kind=="tax"||p.Kind=="relief"||p.Kind=="investment")
             {
                 var region=tax?p.Origin:p.Destination;var treasury=tax?p.Destination:p.Origin;
                 if(!treasury.StartsWith("treasury:",StringComparison.Ordinal)||!draft.Jurisdictions.TryGetValue(region,out var j))return null;
@@ -477,7 +487,7 @@ namespace MingMo.Core
                 if(!opening.Routes.TryGetValue(id,out var edge)||edge.Origin!=site||blocked.Contains(id)||!visited.Add(edge.Destination))
                     return null;
                 site=edge.Destination;claim.Days=checked(claim.Days+edge.TravelDays);
-                if(trade)
+                if(trade||p.Kind=="repair_purchase")
                 {
                     var back=opening.Routes.Where(x=>x.Value.Origin==edge.Destination && x.Value.Destination==edge.Origin && room[x.Key]>0)
                            .OrderBy(x=>x.Value.TravelDays).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault();
@@ -486,6 +496,7 @@ namespace MingMo.Core
                 }
             }
             if(site!=b.Location)return null;
+            if(RepairOrder(p.Kind))return claim;
             claim.Target=Gcd(Gcd(Gcd(p.Grain,p.Silver),p.People),p.Fiber);
             if(claim.Target==0)return null;
             claim.Fiber=p.Fiber/claim.Target;claim.Grain=p.Grain/claim.Target;claim.Silver=p.Silver/claim.Target;claim.People=p.People/claim.Target;
@@ -498,7 +509,9 @@ namespace MingMo.Core
             long available=p.Kind=="fiber_trade"?payer.Silver:payer.Silver-payer.WorkingCapital;
             if(src.Grain<c.Grain||src.Fiber<c.Fiber||src.People<c.People||available<c.Silver || c.ExtraLimits.Any(k=>limits[k]<c.Silver) ||
                c.Limit!="" && limits[c.Limit]<c.Silver)return false;
-            long bulk=checked(c.Grain+c.People+c.Fiber);long load=bulk!=0?bulk:(c.Done==0?1:0);
+            bool repair=RepairDelivery(p.Kind);
+            if((repair&&!HasKit(src,c.RepairQuote)) || (c.RepairCase.Length>0 && limits[c.RepairCase]==0))return false;
+            long bulk=repair?2:checked(c.Grain+c.People+c.Fiber);long load=bulk!=0?bulk:(c.Done==0?1:0);
             var costs=new Dictionary<string,long>(StringComparer.Ordinal);
             foreach(var e in p.Route)costs[e]=load;
             if(c.Done==0)foreach(var e in c.Back)costs[e]=(costs.TryGetValue(e,out var n)?n:0)+1;
@@ -515,6 +528,8 @@ namespace MingMo.Core
                 long reserved=Math.Min(payer.WorkingCapital,c.Silver);
                 payer.WorkingCapital-=reserved;c.WorkingUsed=checked(c.WorkingUsed+reserved);
             }
+            if(repair)RemoveKit(src);
+            if(c.RepairCase.Length>0)limits[c.RepairCase]--;
             src.Fiber-=c.Fiber;src.Grain-=c.Grain;src.People-=c.People;payer.Silver-=c.Silver;
             if(c.Limit!="")limits[c.Limit]-=c.Silver;
             foreach(var k in c.ExtraLimits)limits[k]-=c.Silver;
@@ -531,6 +546,7 @@ namespace MingMo.Core
                 kv.Value.People=Math.Min(start.People,kv.Value.People);kv.Value.Silver=Math.Min(start.Silver,kv.Value.Silver);
                 kv.Value.Grain=Math.Min(start.Grain,kv.Value.Grain);
                 kv.Value.Fiber=start.Fiber-(batch.Industry.TryGetValue(kv.Key,out var ind)?ind.FiberUsed:0);
+                if(RepairsEnabled)LimitOldMaterials(kv.Value,start,ind);
             }
             foreach(var pid in opening.Polities)
             {
@@ -551,6 +567,7 @@ namespace MingMo.Core
                     if(c!=null)claims.Add(c);
                 }
             AddProvisionClaims(draft,batch,plans,claims,room);
+            AddRepairRefunds(draft,batch,claims,room);
             claims.Sort((a,b)=>StringComparer.Ordinal.Compare(a.Identity,b.Identity));
             foreach(var group in claims.GroupBy(c=>c.Order.Priority).OrderBy(g=>g.Key))
             {
@@ -574,6 +591,7 @@ namespace MingMo.Core
                 if(p.Kind=="migration")a.MigrationOut=checked(a.MigrationOut+people);
                 BookDeparture(draft,batch,p,silver,fiber);
                 var pool=AddPool(draft,batch,p.Kind,p.Origin,p.Destination,p.Route,c.Back,grain,silver,people,c.Days,p.Purpose,p.Basis,0,fiber,0,p.Authorization);
+                if(RepairDelivery(p.Kind)){RemoveKit(a);pool.Load=2;}
                 if(c.WorkingUsed>0)UseWorkingCapital(draft,pool,c.WorkingUsed);
             }
             foreach(var key in batch.PostedFlows)
@@ -614,6 +632,10 @@ namespace MingMo.Core
                 draft.FlowPools[pool.Id]=pool;batch.SettledFlows.Add(pool.Id);
                 var recipient=draft.Accounts[pool.Destination];
                 checked{recipient.Grain+=pool.Grain;recipient.People+=pool.People;recipient.Fiber+=pool.Fiber;}
+                if(RepairOrder(pool.Kind)||pool.Kind=="repair_refund"||pool.Kind=="repair_payment")
+                {
+                    SettleRepair(draft,batch,pool);continue;
+                }
                 if(IsTrade(pool.Kind))
                 {
                     int days=pool.ReturnRoute.Sum(id=>opening.Routes[id].TravelDays);
@@ -714,7 +736,7 @@ namespace MingMo.Core
         {
             string from=observerLocation??AddressLocation(signal.Sender),to=AddressLocation(signal.Recipient);
             if(signal.Lag<1||string.IsNullOrWhiteSpace(signal.Topic))throw new InvalidOperationException("Invalid publication");
-            if(!clearing && (signal.Topic=="service_support_arrived"||signal.Topic=="service_suspended"||signal.Topic=="service_performed"||signal.Topic=="merchant_goods_received"||signal.Topic=="merchant_payment_received"||signal.Topic=="muster_ready" || signal.Topic=="relief_arrived" || signal.Topic=="tax_arrived" ||
+            if(!clearing && (signal.Topic=="repair_funds_received"||signal.Topic=="repair_materials_received"||signal.Topic=="repair_seller_paid"||signal.Topic=="service_support_arrived"||signal.Topic=="service_suspended"||signal.Topic=="service_performed"||signal.Topic=="merchant_goods_received"||signal.Topic=="merchant_payment_received"||signal.Topic=="muster_ready" || signal.Topic=="relief_arrived" || signal.Topic=="tax_arrived" ||
                 signal.Topic=="tax_remitted" || signal.Topic=="investment_settled" || signal.Topic=="trade_received" ||
                 signal.Topic=="trade_paid" || IsDepthReceipt(signal.Topic) || signal.Topic=="migration_arrived"))
                 throw new InvalidOperationException("Only a physical clearing result may publish "+signal.Topic);
