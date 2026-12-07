@@ -219,10 +219,43 @@ namespace MingMo.Tests
         {
             var normal=Game.Open(Options());var disabled=Game.Open(Off("justice","execution_enabled"));
             var a=PhysicalIdentity(normal.State);var b=PhysicalIdentity(disabled.State);
-            normal.AdvanceTo(1440);disabled.AdvanceTo(1440);var s=normal.State;var t=disabled.State;
-            Conserved(s,a,"real judicial execution");Conserved(t,b,"execution disabled");
-            bool witness=false;int realCollections=0,matchedJudgments=0;
+            normal.AdvanceTo(1440);disabled.AdvanceTo(1440);var at48=normal.State;var off48=disabled.State;
+            Conserved(at48,a,"real judicial execution at original M48 cutoff");Conserved(off48,b,"execution disabled at original M48 cutoff");
+            int originalCollections=0,originalMatches=0;bool originalFinance=false;
+            foreach(var pool in at48.FlowPools.Values.Where(p=>p.Kind=="court_collection"&&p.Status=="settled"&&p.Silver>0&&p.Origin!=p.Destination))
+            {
+                originalCollections++;string key="case/"+pool.Basis;
+                if(!at48.Domains["public"].Rows.TryGetValue(key,out var c)||!off48.Domains["public"].Rows.TryGetValue(key,out var other))continue;
+                if(c.N("executed")<=0||other.N("decided_month")<=0||other.N("executed")!=0)continue;
+                if(off48.FlowPools.Values.Any(p=>p.Kind=="court_collection"&&p.Basis==pool.Basis&&p.Silver>0))continue;
+                originalMatches++;
+                originalFinance|=Different(SemanticFlows(at48,p=>(p.Kind=="loan"||p.Kind=="fiber_trade")&&p.StartMonth>pool.SettledMonth&&(p.Origin==pool.Destination||p.Destination==pool.Destination)),
+                                           SemanticFlows(off48,p=>(p.Kind=="loan"||p.Kind=="fiber_trade")&&p.StartMonth>pool.SettledMonth&&(p.Origin==pool.Destination||p.Destination==pool.Destination)));
+            }
+            Console.WriteLine("Judicial original M48: collections="+originalCollections+", matched decided/no-execution="+originalMatches+", later actual finance="+originalFinance);
 
+            // The observed application arrives at M48. Its next exclusive
+            // decision is M49, and actual money/principal arrives at M50.
+            // Keep the original boundary as evidence; do not count that quote
+            // or arriving application as a completed financial consequence.
+            normal.AdvanceTo(1500);disabled.AdvanceTo(1500);var s=normal.State;var t=disabled.State;
+            Conserved(s,a,"real judicial execution through actual next loan receipt");Conserved(t,b,"execution disabled through same M50 horizon");
+            for(int month=1;month<=48;month++)
+            {
+                var n=s.Batches[month];var old=at48.Batches[month];var cut=t.Batches[month];var prior=off48.Batches[month];
+                Check(n.Id==old.Id&&n.InputHash==old.InputHash&&n.PostedFlows.SequenceEqual(old.PostedFlows)&&n.SettledFlows.SequenceEqual(old.SettledFlows),"continuation cannot rewrite original normal cutoff "+month);
+                Check(cut.Id==prior.Id&&cut.InputHash==prior.InputHash&&cut.PostedFlows.SequenceEqual(prior.PostedFlows)&&cut.SettledFlows.SequenceEqual(prior.SettledFlows),"continuation cannot rewrite original stop-execution cutoff "+month);
+            }
+            void CashAt(WorldState state,int month,string holder)
+            {
+                var batch=state.Batches[month];long expected=batch.OpeningBalances[holder].Silver;
+                foreach(string id in batch.SettledFlows){var p=state.FlowPools[id];if(p.Destination==holder&&!Escrow(p.Kind))expected+=p.Silver;}
+                foreach(string id in batch.PostedFlows){var p=state.FlowPools[id];if(p.Kind!="payment"&&(Escrow(p.Kind)?p.Destination:p.Origin)==holder)expected-=p.Silver;}
+                foreach(var p in batch.Provisions){if(p.Region==holder)expected+=p.Silver;if(p.Treasury==holder)expected-=p.Silver;}
+                long actual=month==state.Month?state.Accounts[holder].Silver:state.Batches[month+1].OpeningBalances[holder].Silver;
+                Same(actual,expected,"real loan cash must reconcile this original holder "+holder+" M"+month);
+            }
+            bool witness=false,linkedActualLoan=false;int realCollections=0,matchedJudgments=0;
             foreach(var pool in s.FlowPools.Values.Where(p=>p.Kind=="court_collection"&&p.Status=="settled"&&p.Silver>0&&p.Origin!=p.Destination))
             {
                 realCollections++;string key="case/"+pool.Basis;
@@ -233,8 +266,25 @@ namespace MingMo.Tests
                 var laterNormal=SemanticFlows(s,p=>(p.Kind=="loan"||p.Kind=="fiber_trade")&&p.StartMonth>pool.SettledMonth&&(p.Origin==pool.Destination||p.Destination==pool.Destination));
                 var laterDisabled=SemanticFlows(t,p=>(p.Kind=="loan"||p.Kind=="fiber_trade")&&p.StartMonth>pool.SettledMonth&&(p.Origin==pool.Destination||p.Destination==pool.Destination));
                 if(Different(laterNormal,laterDisabled))witness=true;
+                foreach(var loan in s.FlowPools.Values.Where(p=>p.Kind=="loan"&&p.Status=="settled"&&p.Silver>0&&p.StartMonth>pool.SettledMonth&&p.Origin==pool.Destination&&p.Destination==pool.Origin))
+                {
+                    if(!s.Credits.TryGetValue(loan.Basis,out var credit)||!s.SignalPools.TryGetValue(credit.Request,out var request))continue;
+                    if(t.FlowPools.Values.Any(p=>p.Kind=="loan"&&p.Origin==loan.Origin&&p.Destination==loan.Destination&&p.StartMonth==loan.StartMonth&&p.Silver>0))continue;
+                    Check(request.Topic=="credit_request"&&request.Status=="received"&&request.Source=="region:"+pool.Origin&&request.Recipient=="region:"+pool.Destination&&request.ReceivedMonth<loan.StartMonth,"new actual lender decides only after this same borrower's request arrives");
+                    var receipts=s.SignalPools.Values.Where(o=>o.Topic=="court_collection_settled"&&o.Status=="received"&&o.Recipient=="region:"+pool.Destination&&o.Values.Refs.Contains(pool.Id)&&o.ReceivedMonth<request.SourceMonth).ToList();
+                    var terms=request.Values.Refs.Where(s.SignalPools.ContainsKey).Select(id=>s.SignalPools[id]).Where(o=>o.Topic=="credit_terms"&&o.Status=="received"&&o.Source=="region:"+pool.Destination&&o.Recipient=="region:"+pool.Origin&&o.Values.N("limit")>0&&o.ReceivedMonth<request.SourceMonth&&receipts.Any(r=>r.ReceivedMonth<o.SourceMonth)).ToList();
+                    if(receipts.Count==0||terms.Count==0)continue;
+                    Check(!t.SignalPools.ContainsKey(request.Id),"same decided-but-unexecuted negative has no substituted application");
+                    Check(s.Credits[pool.Basis].Repaid==s.Credits[pool.Basis].Principal&&t.Credits[pool.Basis].Repaid<t.Credits[pool.Basis].Principal,"the same original debt is actually cleared only in the executed branch");
+                    Check(s.Batches[loan.StartMonth].PostedFlows.Contains(loan.Id)&&s.Batches[loan.SettledMonth].SettledFlows.Contains(loan.Id),"new financing is actually debited and handed over, not just approved");
+                    Same(credit.Principal,loan.Silver,"real new received loan creates exactly the actual principal");Same(credit.OpenedMonth,loan.SettledMonth,"new principal starts only on actual receipt");
+                    CashAt(s,loan.StartMonth,loan.Origin);CashAt(s,loan.SettledMonth,loan.Destination);
+                    CashAt(t,loan.StartMonth,loan.Origin);CashAt(t,loan.SettledMonth,loan.Destination);
+                    Console.WriteLine("Judicial same-case refinance: "+pool.Basis+" received M"+pool.SettledMonth+" -> request received M"+request.ReceivedMonth+" -> actual loan M"+loan.StartMonth+"/"+loan.SettledMonth+" silver="+loan.Silver);
+                    linkedActualLoan=true;
+                }
             }
-            Check(witness,"a decided claim needs actual cross-region collection and a changed later financed transaction for the same recipient; real collections="+realCollections+", matching decided/no-execution claims="+matchedJudgments);
+            Check(witness&&linkedActualLoan,"a decided claim needs actual cross-region collection, its same recipient's changed later financing, and a prior received repayment/terms/request chain ending in real new principal; collections="+realCollections+", matched="+matchedJudgments);
         }
 
         private static void InheritanceNeedsPositiveAreaAndRealTwoSidedTitleChange()
