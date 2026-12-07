@@ -47,7 +47,12 @@ namespace MingMo.Core
                 long kin = first > 0 && input.Month-first < 2 && accessible >= Math.Max(1, a.Need) ?
                     Math.Min(displaced, Math.Min(occupied / 16, a.AbleWorkers)) : 0;
                 long lodge = 0;
-                if (service != null)
+                if (ShelterOutcomes)
+                {
+                    long eligible = Math.Min(displaced - kin, accessible / place.Ration);
+                    lodge = AllocateShelter(id, board, old, service, eligible, ref servicePlaces);
+                }
+                else if (service != null)
                 {
                     bool same = priorMovement.S("service") == service.Id;
                     long consumed = same ? priorMovement.N("local_shelter_places_used") : 0;
@@ -129,6 +134,20 @@ namespace MingMo.Core
                 foreach (string key in new[]{"housing_capacity","housing_room","housing_places_lost","displaced",
                                              "unsheltered","kin_hosted","service_hosted","granary_capacity"})
                     if (board.Numbers.TryGetValue(key,out long value)) report.Numbers[key] = value;
+                // The local office and its fiscal authority receive the placement evidence.
+                // A public market offer contains only the aggregate shelter and food terms.
+                if (ShelterOutcomes && report.Text.ContainsKey("collector"))
+                {
+                    foreach (string key in new[]{"service_admitted","service_continued","service_released","local_shelter_places_used"})
+                        if (board.Numbers.TryGetValue(key,out var amount)) report.Numbers[key]=amount;
+                    if (board.Text.TryGetValue("service_receipt",out var receipt)) report.Text["service_receipt"]=receipt;
+                    foreach (var proof in board.Refs.Where(id=>board.Numbers.ContainsKey("service_places_used/"+id)))
+                    {
+                        report.Refs.Add(proof);
+                        report.Numbers["service_places_used/"+proof]=board.N("service_places_used/"+proof);
+                        report.Numbers["service_occupants/"+proof]=board.N("service_occupants/"+proof);
+                    }
+                }
             }
 
             private sealed class MovementRequest
@@ -200,6 +219,7 @@ namespace MingMo.Core
                     foreach (var p in board.Numbers.Where(x=>!x.Key.StartsWith("from/",StringComparison.Ordinal) &&
                                                             !x.Key.StartsWith("arrivals_seen/",StringComparison.Ordinal)))
                         fact.Numbers[p.Key]=p.Value;
+                    if (board.Text.TryGetValue("service_receipt",out var receipt)) fact.Text["service_receipt"]=receipt;
                     fact.Refs.AddRange(board.Refs);
                     result.Facts.Add(fact);
                 }
@@ -240,8 +260,12 @@ namespace MingMo.Core
                         long count=admitted[key];ordinary.TryGetValue(key,out long beds);
                         string purpose=p.Purpose;
                         if (beds>0) Flow("migration",p.Source,host,choice.Path,choice.Offer.Id,people:beds,purpose:purpose);
-                        if (count>beds) Flow("migration",p.Source,host,choice.Path,choice.Offer.Id,people:count-beds,
-                            purpose:purpose=="hosted_migration"?"supported_migration":purpose,authorization:place.Reception.Id);
+                        if (count>beds)
+                        {
+                            string service=ShelterOutcomes ? result.State.Rows["movement/"+host].S("hosting_receipt") : place.Reception.Id;
+                            Flow("migration",p.Source,host,choice.Path,choice.Offer.Id,people:count-beds,
+                                purpose:purpose=="hosted_migration"?"supported_migration":purpose,authorization:service);
+                        }
                         if (purpose=="housing_displacement" && result.State.Rows.ContainsKey("shelter/"+host))
                         {
                             var hostBoard=result.State.Rows["shelter/"+host];

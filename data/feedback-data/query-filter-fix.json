@@ -1,0 +1,548 @@
+{
+  "view": "query_filter_status_fix",
+  "baseline_data_commit": "7b2624ebc88f6b970503b656ada9fca39f3144a1",
+  "core_rules_unchanged": "6d4ee42586711f6756a63d22afdcf11fa37c1067a6e1c9d942d160e23ac95762",
+  "world_advances": 0,
+  "database_sha256_before": "1e5989983e8c5f9099c9e1945f359cfcffbb0cdfef5b99e6d70a3f0212dacf2f",
+  "database_sha256_after": "1e5989983e8c5f9099c9e1945f359cfcffbb0cdfef5b99e6d70a3f0212dacf2f",
+  "world_reference_sha256": "ad4776b7d940d12ee804bd71211f87e3416beb58bc70d113f626207e3d886e02",
+  "focused_tests_sha256": "9674c9a0ef64fe098824935a82d970d4ee67786c49747d3ddbbd06d348e705c7",
+  "results": [
+    {
+      "case": "invalid-grade",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--grade",
+        "not_an_existing_grade",
+        "--term",
+        "大明会典"
+      ],
+      "exit_code": 2,
+      "response": {
+        "allowed_grades": [
+          "primary",
+          "secondary",
+          "inferred",
+          "model_parameter",
+          "synthetic",
+          "unverified",
+          "runtime_derived"
+        ],
+        "collection": "materials",
+        "error": "invalid_evidence_grade",
+        "message": "Unknown evidence grade: 'not_an_existing_grade'",
+        "opening_year": 1640,
+        "query_status": "invalid_filter",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "empty-grade",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--grade",
+        ""
+      ],
+      "exit_code": 2,
+      "response": {
+        "allowed_grades": [
+          "primary",
+          "secondary",
+          "inferred",
+          "model_parameter",
+          "synthetic",
+          "unverified",
+          "runtime_derived"
+        ],
+        "collection": "materials",
+        "error": "invalid_evidence_grade",
+        "message": "Unknown evidence grade: ''",
+        "opening_year": 1640,
+        "query_status": "invalid_filter",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "unloaded-opening",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1700",
+        "--id",
+        "source/ming_huidian_registers"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "loaded_opening_years": [
+          1627,
+          1628,
+          1629,
+          1630,
+          1631,
+          1632,
+          1633,
+          1634,
+          1635,
+          1636,
+          1637,
+          1638,
+          1639,
+          1640,
+          1641,
+          1642,
+          1643,
+          1644
+        ],
+        "opening_year": 1700,
+        "query_status": "opening_version_not_loaded",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "legal-no-match",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/no_such_source"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1640,
+        "query_status": "no_match",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "undated-letter-year",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/chen_jiru_seasonal_credit",
+        "--source-year",
+        "1640"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1640,
+        "query_status": "no_match",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "undated-letter",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/chen_jiru_seasonal_credit"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [
+          {
+            "data_version": "opening-evidence/3",
+            "date_scope": "明代书信；本条未确认确切写作年",
+            "grade": "primary",
+            "id": "source/chen_jiru_seasonal_credit",
+            "kind": "source",
+            "locator": "馆藏作品号故书00035600001，馆方释文；县名和确年未定",
+            "payload": {
+              "Numbers": {},
+              "Refs": [],
+              "Text": {
+                "attribution": "国立故宫博物院，台北，CC BY 4.0",
+                "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+                "classification": "source_structure",
+                "evidence_class": "primary",
+                "id": "chen_jiru_seasonal_credit",
+                "kind": "source",
+                "limits": "建议不是已放债；不得据此校准全国利率、借款额、履行率或所有江南县份。没有县年样本。 ",
+                "locator": "馆藏作品号故书00035600001，馆方释文；县名和确年未定",
+                "material_kind": "museum_object_transcription",
+                "material_place": "江南语境的租户与田主；本条未确认所论县名",
+                "material_time": "明代书信；本条未确认确切写作年",
+                "numeric_historical_status": "unknown",
+                "quality_level": "mechanism_reference_not_numeric_calibration",
+                "region_scope": "江南语境的租户与田主；本条未确认所论县名",
+                "source_time_status": "unknown",
+                "supports": "按季节归还工本的旧例与灾时借粮、平粜建议不同；出借仍需田主意愿及余力。",
+                "time_scope": "明代书信；本条未确认确切写作年",
+                "title": "元明书翰第七十四册，陈继儒尺牍，故书00035600001",
+                "unit": "qualitative_no_calibrated_quantity",
+                "url": "https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/19929?dep=P&mode=full",
+                "verification": "museum_transcription_rechecked",
+                "version": "opening-evidence/3"
+              }
+            },
+            "quality": "mechanism_reference_not_numeric_calibration",
+            "region": "江南语境的租户与田主；本条未确认所论县名",
+            "source_from": null,
+            "source_to": null,
+            "source_url": "https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/19929?dep=P&mode=full",
+            "sources": [],
+            "title": "元明书翰第七十四册，陈继儒尺牍，故书00035600001",
+            "unit": "qualitative_no_calibrated_quantity",
+            "year": 1640
+          }
+        ],
+        "opening_year": 1640,
+        "query_status": "matched",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "past-material-in-1640-opening",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/grain_carriage",
+        "--source-year",
+        "1629"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [
+          {
+            "data_version": "opening-evidence/3",
+            "date_scope": "崇祯二年原历四月初六",
+            "grade": "primary",
+            "id": "source/grain_carriage",
+            "kind": "source",
+            "locator": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+            "payload": {
+              "Numbers": {
+                "source_year_first": 1629,
+                "source_year_last": 1629
+              },
+              "Refs": [],
+              "Text": {
+                "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+                "classification": "source_structure",
+                "evidence_class": "primary",
+                "id": "grain_carriage",
+                "kind": "source",
+                "limits": "不标定全国商路容量、民运期限或地方交易习惯。",
+                "locator": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+                "material_kind": "official_transport_case",
+                "material_place": "仪真官运与回程；jianghuai聚合区内的局部线路",
+                "material_time": "崇祯二年原历四月初六",
+                "numeric_historical_status": "unknown",
+                "quality_level": "mechanism_reference_not_numeric_calibration",
+                "region_scope": "仪真官运与回程；jianghuai聚合区内的局部线路",
+                "source_time_status": "dated",
+                "supports": "交割、冻阻、修船和回程责任可限制实际通达。",
+                "time_scope": "崇祯二年原历四月初六",
+                "title": "毕自严度支奏议，仪真兑运个案",
+                "unit": "qualitative_no_calibrated_quantity",
+                "url": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+                "version": "opening-evidence/3"
+              }
+            },
+            "quality": "mechanism_reference_not_numeric_calibration",
+            "region": "仪真官运与回程；jianghuai聚合区内的局部线路",
+            "source_from": 1629,
+            "source_to": 1629,
+            "source_url": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+            "sources": [],
+            "title": "毕自严度支奏议，仪真兑运个案",
+            "unit": "qualitative_no_calibrated_quantity",
+            "year": 1640
+          }
+        ],
+        "opening_year": 1640,
+        "query_status": "matched",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "later-material-in-1627-opening",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1627",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--source-year",
+        "1641"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [
+          {
+            "data_version": "opening-evidence/3",
+            "date_scope": "1641-11-26（网页二手重建日期）",
+            "grade": "secondary",
+            "id": "source/jieyang_1641_earthquake",
+            "kind": "source",
+            "locator": "二、邻区辐射及本区强震，第（五）",
+            "payload": {
+              "Numbers": {
+                "allowed_input_first_month": 11,
+                "allowed_input_first_year": 1641,
+                "allowed_input_last_month": 11,
+                "allowed_input_last_year": 1641,
+                "source_year_first": 1641,
+                "source_year_last": 1641
+              },
+              "Refs": [],
+              "Text": {
+                "aliases": "漳州史志地震|揭阳1641地震",
+                "allowed_channels": "infrastructure_shock_bp",
+                "allowed_input_modes": "external_pressure",
+                "allowed_regions": "lingnan",
+                "calendar": "gregorian_date_as_secondary_reconstruction",
+                "classification": "source_structure",
+                "evidence_class": "secondary",
+                "id": "jieyang_1641_earthquake",
+                "kind": "source",
+                "limits": "未核原震志；不定全岭南震度、设施损率或伤亡。史载震级不换算模型bp。",
+                "locator": "二、邻区辐射及本区强震，第（五）",
+                "material_kind": "secondary_historical_reconstruction",
+                "material_place": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+                "material_time": "1641-11-26（网页二手重建日期）",
+                "numeric_historical_status": "unknown",
+                "quality_level": "mechanism_reference_not_numeric_calibration",
+                "reference_date": "1641-11-26",
+                "region_scope": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+                "reported_depth": "约17公里;secondary_reconstruction_not_model_parameter",
+                "reported_epicentral_intensity": "7度",
+                "reported_magnitude": "Ms5.7",
+                "reported_neighbor_intensity": "诏安、东山、云霄4度",
+                "required_locality": "广东揭阳东材料样区",
+                "source_time_status": "dated",
+                "supports": "揭阳东的一次地震时地记录，可支持局部有限物理风险输入。",
+                "time_scope": "1641-11-26（网页二手重建日期）",
+                "title": "漳州市方志研究室，地震，2017-06-06",
+                "unit": "qualitative_no_calibrated_quantity",
+                "url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+                "verification": "public_page_section_rechecked",
+                "version": "opening-evidence/3"
+              }
+            },
+            "quality": "mechanism_reference_not_numeric_calibration",
+            "region": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+            "source_from": 1641,
+            "source_to": 1641,
+            "source_url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+            "sources": [],
+            "title": "漳州市方志研究室，地震，2017-06-06",
+            "unit": "qualitative_no_calibrated_quantity",
+            "year": 1627
+          }
+        ],
+        "opening_year": 1627,
+        "query_status": "matched",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "valid-empty-class",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--grade",
+        "runtime_derived",
+        "--term",
+        "大明会典"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1640,
+        "query_status": "no_match",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "model-parameter-is-not-material",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "parameter/aggregate_opening"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1640,
+        "query_status": "no_match",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "model-parameter-configuration",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--collection",
+        "configuration",
+        "--id",
+        "parameter/aggregate_opening"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "configuration",
+        "entries": [
+          {
+            "data_version": "opening-evidence/3",
+            "date_scope": "selected_opening_only;not_a_yearly_historical_dataset",
+            "grade": "model_parameter",
+            "id": "parameter/aggregate_opening",
+            "kind": "model_parameter",
+            "locator": "Geography.Create/OpeningRows and declared opening configuration;not_a_primary_document",
+            "payload": {
+              "Numbers": {
+                "selected_opening_month": 1,
+                "selected_opening_year": 1640
+              },
+              "Refs": [],
+              "Text": {
+                "applies_to": "Routes,Polities,PrivateHolders,Basins,private:accounts,unfitted_region_parameters",
+                "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+                "evidence_class": "model_parameter",
+                "id": "parameter/aggregate_opening",
+                "kind": "model_parameter",
+                "locator": "Geography.Create/OpeningRows and declared opening configuration;not_a_primary_document",
+                "numeric_historical_status": "unknown",
+                "quality_level": "uncalibrated_scenario_values",
+                "region_scope": "all_configured_opening_accounts_and_networks",
+                "time_scope": "selected_opening_only;not_a_yearly_historical_dataset",
+                "unit": "synthetic_stock_capacity_labor_and_model_time_units",
+                "version": "opening-evidence/3"
+              }
+            },
+            "quality": "uncalibrated_scenario_values",
+            "region": "all_configured_opening_accounts_and_networks",
+            "source_from": null,
+            "source_to": null,
+            "source_url": null,
+            "sources": [],
+            "title": "parameter/aggregate_opening",
+            "unit": "synthetic_stock_capacity_labor_and_model_time_units",
+            "year": 1640
+          }
+        ],
+        "opening_year": 1640,
+        "query_status": "matched",
+        "view": "content_research"
+      }
+    },
+    {
+      "case": "existing-Chinese-alias",
+      "argv": [
+        "query",
+        "data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--term",
+        "揭阳1641地震"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [
+          {
+            "data_version": "opening-evidence/3",
+            "date_scope": "1641-11-26（网页二手重建日期）",
+            "grade": "secondary",
+            "id": "source/jieyang_1641_earthquake",
+            "kind": "source",
+            "locator": "二、邻区辐射及本区强震，第（五）",
+            "payload": {
+              "Numbers": {
+                "allowed_input_first_month": 11,
+                "allowed_input_first_year": 1641,
+                "allowed_input_last_month": 11,
+                "allowed_input_last_year": 1641,
+                "source_year_first": 1641,
+                "source_year_last": 1641
+              },
+              "Refs": [],
+              "Text": {
+                "aliases": "漳州史志地震|揭阳1641地震",
+                "allowed_channels": "infrastructure_shock_bp",
+                "allowed_input_modes": "external_pressure",
+                "allowed_regions": "lingnan",
+                "calendar": "gregorian_date_as_secondary_reconstruction",
+                "classification": "source_structure",
+                "evidence_class": "secondary",
+                "id": "jieyang_1641_earthquake",
+                "kind": "source",
+                "limits": "未核原震志；不定全岭南震度、设施损率或伤亡。史载震级不换算模型bp。",
+                "locator": "二、邻区辐射及本区强震，第（五）",
+                "material_kind": "secondary_historical_reconstruction",
+                "material_place": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+                "material_time": "1641-11-26（网页二手重建日期）",
+                "numeric_historical_status": "unknown",
+                "quality_level": "mechanism_reference_not_numeric_calibration",
+                "reference_date": "1641-11-26",
+                "region_scope": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+                "reported_depth": "约17公里;secondary_reconstruction_not_model_parameter",
+                "reported_epicentral_intensity": "7度",
+                "reported_magnitude": "Ms5.7",
+                "reported_neighbor_intensity": "诏安、东山、云霄4度",
+                "required_locality": "广东揭阳东材料样区",
+                "source_time_status": "dated",
+                "supports": "揭阳东的一次地震时地记录，可支持局部有限物理风险输入。",
+                "time_scope": "1641-11-26（网页二手重建日期）",
+                "title": "漳州市方志研究室，地震，2017-06-06",
+                "unit": "qualitative_no_calibrated_quantity",
+                "url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+                "verification": "public_page_section_rechecked",
+                "version": "opening-evidence/3"
+              }
+            },
+            "quality": "mechanism_reference_not_numeric_calibration",
+            "region": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+            "source_from": 1641,
+            "source_to": 1641,
+            "source_url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+            "sources": [],
+            "title": "漳州市方志研究室，地震，2017-06-06",
+            "unit": "qualitative_no_calibrated_quantity",
+            "year": 1640
+          }
+        ],
+        "opening_year": 1640,
+        "query_status": "matched",
+        "view": "content_research"
+      }
+    }
+  ]
+}

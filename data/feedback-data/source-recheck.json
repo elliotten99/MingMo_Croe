@@ -1,0 +1,92 @@
+{
+  "view": "derived_existing_source_recheck",
+  "authority": "Existing Opening.Evidence source IDs only. These locators/limits do not replace or add runtime historical quantities; C# remains the only content authority.",
+  "base_commit": "8a37a6ecfb45ff9bc116f6c26071f6288914d7c4",
+  "checks": [
+    {
+      "source_id": "chen_jiru_seasonal_credit",
+      "url": "https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/19929?dep=P&mode=full",
+      "locator": "馆方作品号故书00035600001；元明书翰第七十四册·明陈继儒尺牍；馆方释文工本、灾时借粮/平粜及顾氏义田段；网页基本资料/作品号与释文",
+      "read_level": "Official museum object metadata and transcription; original manuscript images not independently collated in this batch.",
+      "region": "江南语境；本条未核确县",
+      "time": "本条未核确年；三十六/三十八等文内提法不足以在本批独立定年",
+      "supports": "季节归还工本旧例与灾时救急建议分开；意愿、余力、核查实际义田余额均有条件。",
+      "cannot_support": "不能把建议视为已放款/已救助，不给1627–1644任一县的可用资金、季期、利率或安置容量。",
+      "unknown_fields": [
+        "exact_county",
+        "exact_writing_year",
+        "actual_loan_disbursed",
+        "actual_charitable_balance",
+        "institutional_shelter_capacity"
+      ],
+      "original_units": "文内亩、升、斗、钱、两各有上下文；本批不转换成模型单位。"
+    },
+    {
+      "source_id": "ming_huidian_registers",
+      "url": "https://www.shidianguji.com/book/CADAL02088024/chapter/1lddg8fcon7y8",
+      "locator": "卷之二十·户部七；洪武二十四年奏准册式/推收过割，二十六年定逐岁取勘；其后招抚外郡人民在境居住条",
+      "read_level": "Public transcription of normative compilation; scanned edition/leaf and local execution not independently collated.",
+      "region": "明制规范；本档松江/南京试区为合成应用，不是材料证明两地某年已办",
+      "time": "条文跨期；所述洪武等原纪年不改写为1627–1644地方实际执行年",
+      "supports": "新收/开除/实在等分栏、逐级核对；迁住与登记/纳粮资格可区分。",
+      "cannot_support": "不提供某县席位、费额、办理时长或真实收容床位；登记许可不等于实际有房有粮，不授予跨辖区征购权。",
+      "unknown_fields": [
+        "edition_leaf",
+        "county_year_execution",
+        "local_staff_capacity",
+        "local_housing_capacity"
+      ],
+      "original_units": "户/人丁/田粮口径不可直接等同模型聚合people。"
+    },
+    {
+      "source_id": "grain_carriage",
+      "url": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+      "locator": "堂稿卷之五首篇·题辨仪兑始末与民运无涉疏；末署崇祯二年四月初六具题、同月初九奉旨；段落旗军水次兑领、官府代雇与仪真修艌",
+      "read_level": "Public transcription, with visible OCR missing/variant characters; original printed leaf unconfirmed.",
+      "region": "江广至仪真官运与回程的具体争议，映射江淮局部线路，不是全国民运制度",
+      "time": "1629年；原历四月初六与初九分别为具题和奉旨，不冒充公历或同一时点",
+      "supports": "呈请/授权/经办、雇船钱粮来源、交兑和修船回程责任须分开。",
+      "cannot_support": "不赋予任何地方无限征购私人木铁或跨境调拨权；无当年全国商路容量/民运工期校准。",
+      "unknown_fields": [
+        "edition_leaf",
+        "gregorian_conversion",
+        "actual_fulfillment_of_each_proposal",
+        "general_market_capacity"
+      ],
+      "original_units": "行粮/脚价/船价各有所属，不能由请示直接生成可支银。"
+    },
+    {
+      "source_id": "jianghuai_drought",
+      "url": "https://cp.copernicus.org/articles/20/2287/2024/",
+      "locator": "研究正文江淮饥荒/应对讨论，检索1640 to 1641与110 counties；DOI 10.5194/cp-20-2287-2024",
+      "read_level": "Peer-reviewed historical reconstruction; original county records not individually recollated in this batch.",
+      "region": "江淮区域多县统计，非全国或每个模型地区同幅",
+      "time": "1640–1641两年窗口；2024为论文发表年，不是事件年",
+      "supports": "限定报旱风险的地区与时间；应对与资源可使后果不同。",
+      "cannot_support": "110县不是每月110或每县25%减产；不支持直接迁人、扣人口/粮或保证政治结果。",
+      "unknown_fields": [
+        "each_county_month_intensity",
+        "model_bp_calibration",
+        "per_region_historical_yield"
+      ],
+      "original_units": "地区/年段/报旱等级是研究统计口径；模型2500bp另列合成。"
+    },
+    {
+      "source_id": "jieyang_1641_earthquake",
+      "url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+      "locator": "地震；二·邻区辐射及本区强震，第（五）",
+      "read_level": "Official local-history webpage, secondary reconstruction; original earthquake chronicle unexamined.",
+      "region": "广东揭阳东；诏安、东山、云霄波及分列，非整个岭南",
+      "time": "网页记1641-11-26；2017-06-06为网页发布日，模型月对齐公历11月是单列映射",
+      "supports": "一次局地地震的时地；运行中只能通过有源、有限资产暴露渠道。",
+      "cannot_support": "Ms/烈度/深度不可自动转成模型bp、全岭南损率或人口伤亡；无设施不造损。",
+      "unknown_fields": [
+        "original_chronicle_leaf",
+        "full_regional_damage_distribution",
+        "asset_vulnerability_calibration",
+        "casualties"
+      ],
+      "original_units": "史载震级/烈度/公里文字保留；有效暴露bp和资产单位为合成。"
+    }
+  ]
+}

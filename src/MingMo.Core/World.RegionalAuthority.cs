@@ -141,7 +141,7 @@ namespace MingMo.Core
             string owner;
             switch(s.Topic)
             {
-                case "regional_return":case "treasury_statement":case "market_registration":case "migration_host_response":owner="economy";break;
+                case "regional_offer":case "regional_return":case "treasury_statement":case "market_registration":case "migration_host_response":owner="economy";break;
                 case "diplomatic_offer":case "diplomatic_reply":case "civil_alignment":case "fiscal_capacity":owner="polities";break;
                 case "group_pressure":owner="environment";break;
                 case "local_recovery_return":owner="public";break;
@@ -165,6 +165,15 @@ namespace MingMo.Core
                         (o.Status=="received"||o.Status=="pending")&&o.Values.Refs.FirstOrDefault()==proposal.Id))
                         throw new InvalidOperationException("Diplomatic offer already answered");
                 }
+                return true;
+            }
+            if(s.Topic=="regional_offer")
+            {
+                if(s.Sender!="region:"+rid || !opening.Regions.ContainsKey(rid) ||
+                    !s.Recipient.StartsWith("region:",StringComparison.Ordinal) ||
+                    !opening.Regions.ContainsKey(s.Recipient.Substring(7)) || s.Recipient==s.Sender ||
+                    v.N("as_of")!=batch.Month || v.N("host_places")<0)
+                    throw new InvalidOperationException("A market offer must be signed by its issuing region");
                 return true;
             }
             if(s.Topic=="market_registration")
@@ -208,6 +217,8 @@ namespace MingMo.Core
                 if(!draft.Jurisdictions.TryGetValue(rid,out var j)||s.Sender!="region:"+rid||
                     v.S("controller")!=j.Controller||s.Topic!="local_recovery_return"&&v.S("collector")!=j.Collector)
                     throw new InvalidOperationException("Regional statement disagrees with its actual local jurisdiction");
+                if(AssetsEnabled && s.Topic=="local_recovery_return" && v.N("hosting_places")!=0)
+                    ValidateReceptionWork(draft,batch,s);
                 if(s.Topic=="civil_alignment")CabinetOpportunities.ValidateRelay(s,batch.Month,Received);
                 if(s.Topic=="local_recovery_return"&&s.Recipient!=s.Sender&&s.Recipient!="polity:"+j.Controller)
                     throw new InvalidOperationException("Invalid recovery audience");

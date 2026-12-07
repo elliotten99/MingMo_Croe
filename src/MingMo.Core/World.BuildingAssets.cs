@@ -51,20 +51,150 @@ namespace MingMo.Core
             long capacity=Math.Min(invitation.Values.N("host_places"),invitation.Values.N("housing_room",invitation.Values.N("host_places")));
             if(capacity<=0)return false;
             claim.HostOffer=Key("housing-offer",invitation.Id);
-            if(!limits.ContainsKey(claim.HostOffer))limits.Add(claim.HostOffer,capacity);
-            if(string.IsNullOrEmpty(move.Authorization))return true;
-            var service=Received(move.Authorization,"local_recovery_return",host,month);
-            if(service==null || service.Source!=host || service.Values.S("region")!=move.Destination ||
-                service.Values.S("controller")!=draft.Jurisdictions[move.Destination].Controller ||
-                service.Values.N("valid_until")<month || service.Values.N("as_of")!=service.SourceMonth ||
-                service.Values.N("hosting_places")<=0 || service.Values.Refs.Count==0)return false;
-            claim.HostSupport=Key("housing-host-service",service.Id);
-            if(!limits.ContainsKey(claim.HostSupport))
+            if(!limits.ContainsKey(claim.HostOffer))
+                limits.Add(claim.HostOffer,Math.Max(0,capacity-MovedOn(invitation,false)));
+            return true;
+        }
+
+        // Only posted movements consumed a place. Pending and arrived cohorts both count.
+        // A delivered offer may still be current after a partial departure.
+        private long MovedOn(Observation receipt,bool service)
+        {
+            long people=0;
+            for(int month=receipt.ReceivedMonth+1;month<=state.Month;month++)
+                foreach(string id in state.Batches[month].PostedFlows)
+                {
+                    var pool=state.FlowPools[id];
+                    if(pool.Kind=="migration" && (service?pool.Authorization:pool.Basis)==receipt.Id)
+                        people=checked(people+pool.People);
+                }
+            return people;
+        }
+
+        private void ValidateReceptionWork(WorldState draft,Batch batch,Signal notice)
+        {
+            var v=notice.Values; long places=v.N("hosting_places"); string region=v.S("region");
+            var jobs=batch.Facts["public"].Where(f=>f.Subject==region).ToList();
+            var done=jobs.SingleOrDefault(f=>f.Topic=="local_recovery_completed" && f.N("reception_units")>0);
+            if(places<1 || v.N("as_of")!=batch.Month || v.S("observation_key").Length!=0 ||
+                done==null || done.N("as_of")!=batch.Month || done.N("reception_units")!=places ||
+                v.N("resident_places")!=done.N("resident_places") || v.N("resident_places")<0 || v.N("resident_places")>places ||
+                done.N("workers_used")<places || done.N("cloth_used")<0 || done.N("grant_sessions")<0 ||
+                checked(done.N("cloth_used")+done.N("grant_sessions"))!=places ||
+                done.N("labor_month")!=batch.Month-1 || !v.Refs.Contains(done.Basis) ||
+                done.Refs.Any(id=>!v.Refs.Contains(id)) || !state.Batches.TryGetValue(batch.Month-1,out var previous))
+                throw new InvalidOperationException("Reception report lacks its own completed local service");
+            var crew=previous.Facts["environment"].SingleOrDefault(f=>f.Subject==region && f.Topic=="region_social_settled");
+            if(crew==null || !done.Refs.Contains(crew.Basis.Length>0?crew.Basis:"region_social_settled/"+region+"/"+Number(previous.Month)) ||
+                jobs.Where(f=>f.Topic=="asset_project_completed" || f.Topic=="local_recovery_completed").Sum(f=>f.N("workers_used"))>crew.N("public_labor_used"))
+                throw new InvalidOperationException("Reception report exceeds the actual shared local workforce");
+            var office=draft.Domains["public"];var old=state.Domains["public"];
+            long paid=0;
+            foreach(string id in done.Refs.Distinct(StringComparer.Ordinal))
             {
-                long committed=state.FlowPools.Values.Where(p=>p.Kind=="migration" && p.Destination==move.Destination &&
-                    p.Authorization==service.Id).Sum(p=>p.People);
-                limits.Add(claim.HostSupport,Math.Max(0,service.Values.N("hosting_places")-committed));
+                var received=Received(id,"relief_arrived","region:"+region,batch.Month);
+                if(received==null || received.Values.S("purpose")!="recovery_service" ||
+                    !received.Values.Refs.Any(cash=>done.Refs.Contains(cash) && state.FlowPools.TryGetValue(cash,out var flow) &&
+                        flow.Kind=="relief" && flow.Status=="settled" && flow.Destination==region && flow.Silver>0))continue;
+                string key="recovery_grant/"+id;
+                if(!office.Rows.TryGetValue(key,out var grant) || grant.N("paid")!=received.Values.N("amount") ||
+                    grant.N("remaining")<0)continue;
+                long opening=old.Rows.TryGetValue(key,out var before)?before.N("remaining"):grant.N("paid");
+                paid=checked(paid+opening-grant.N("remaining"));
             }
+            // A building completed from the same grant has already drawn its part.
+            long shared=jobs.Where(f=>f.Topic=="asset_project_completed" && f.S("funding_kind")=="recovery_grant")
+                .Sum(f=>f.Numbers.Where(n=>n.Key.StartsWith("grant/stat/",StringComparison.Ordinal) && done.Refs.Contains(n.Key.Substring(6))).Sum(n=>n.Value));
+            if(paid-shared<done.N("grant_sessions"))
+                throw new InvalidOperationException("Reception spends more than its settled local grant");
+            const string prefix="input/cloth/";long cloth=0;
+            foreach(var debit in done.Numbers.Where(n=>n.Key.StartsWith(prefix,StringComparison.Ordinal)))
+            {
+                string lot=debit.Key.Substring(prefix.Length),store="public_store/"+region+"/cloth";
+                long delivered=previous.Facts.TryGetValue("nonfarm",out var deliveries)?deliveries
+                    .Where(f=>f.Topic=="cloth_provided" && f.Subject==region &&
+                        (f.Basis.Length>0?f.Basis:f.Topic+"/"+region+"/"+Number(previous.Month))==lot).Sum(f=>f.N("amount")):0;
+                if(debit.Value<=0 || !done.Refs.Contains(lot) || Held(office,store,lot)<0 ||
+                    jobs.Sum(f=>f.N(debit.Key))!=checked(Held(old,store,lot)+delivered-Held(office,store,lot)))
+                    throw new InvalidOperationException("Reception lacks its actual delivered local cloth");
+                cloth=checked(cloth+debit.Value);
+            }
+            if(cloth!=done.N("cloth_used"))throw new InvalidOperationException("Reception cloth differs from its physical lot debits");
+        }
+
+        private Observation Reception(WorldState d,string id,string region,int month)
+        {
+            string host="region:"+region;
+            var proof=Received(id,"local_recovery_return",host,month);
+            if(proof==null || proof.Source!=host || proof.Values.S("region")!=region ||
+                proof.Values.S("controller")!=d.Jurisdictions[region].Controller ||
+                proof.Values.N("valid_until")<month || proof.Values.N("as_of")!=proof.SourceMonth ||
+                proof.Values.N("hosting_places")<=0 || proof.Values.Refs.Count==0)return null;
+            return proof;
+        }
+
+        // These are cumulative local admissions, not everyone still sleeping at the site.
+        // Leaving a temporary bed does not create another funded admission on the same receipt.
+        private static long LocalAdmissions(Fact board,string id)
+        {
+            if(board.Numbers.TryGetValue("service_places_used/"+id,out long used))return used;
+            if(board.S("service_receipt")==id)return board.N("local_shelter_places_used");
+            // Earlier single-certificate shelter boards recorded occupancy plus its received ID.
+            if(board.S("service_receipt").Length==0 && board.Refs.Contains(id) &&
+                !board.Numbers.Keys.Any(k=>k.StartsWith("service_places_used/",StringComparison.Ordinal)))
+                return board.N("service_hosted");
+            return 0;
+        }
+
+        private long RemainingReception(Batch batch,Observation proof,string region)
+        {
+            long prior=0;
+            for(int m=proof.ReceivedMonth+1;m<=batch.Month;m++)
+            {
+                var cutoff=m==batch.Month?batch:state.Batches[m];
+                var board=cutoff.Facts["economy"].SingleOrDefault(f=>f.Topic=="regional_shelter_balance" && f.Subject==region);
+                if(board==null)continue;
+                long used=LocalAdmissions(board,proof.Id);
+                if(used<0 || used>0 && (!board.Refs.Contains(proof.Id) || used<prior))
+                    throw new InvalidOperationException("Local admissions disagree with their received service certificate");
+                prior=Math.Max(prior,used);
+            }
+            // A resident-only place cannot leave the district even if it is still unoccupied.
+            long reservedHere=Math.Max(prior,proof.Values.N("resident_places"));
+            long left=checked(proof.Values.N("hosting_places")-reservedHere-MovedOn(proof,true));
+            if(left<0)throw new InvalidOperationException("Local and travelling admissions exceed the same completed reception service");
+            return left;
+        }
+
+        private void ReserveLocalAdmissions(WorldState draft,Batch batch,Dictionary<string,long> limits)
+        {
+            foreach(var board in batch.Facts["economy"].Where(f=>f.Topic=="regional_shelter_balance"))
+            {
+                const string prefix="service_places_used/";
+                var ids=board.Numbers.Keys.Where(k=>k.StartsWith(prefix,StringComparison.Ordinal)).Select(k=>k.Substring(prefix.Length));
+                if(board.S("service_receipt").Length>0)ids=ids.Concat(new[]{board.S("service_receipt")});
+                else if(board.N("service_hosted")>0 && !ids.Any())
+                    ids=board.Refs.Where(id=>Received(id,"local_recovery_return","region:"+board.Subject,batch.Month)!=null);
+                foreach(string id in ids.Distinct(StringComparer.Ordinal))
+                {
+                    var proof=Reception(draft,id,board.Subject,batch.Month);
+                    if(proof==null)throw new InvalidOperationException("Temporary lodging requires a live local reception certificate");
+                    long occupied=board.N("service_occupants/"+id);
+                    if(occupied<0 || occupied>LocalAdmissions(board,id))
+                        throw new InvalidOperationException("Current shelter occupants exceed admissions on the certificate");
+                    limits[Key("housing-host-service",id)]=RemainingReception(batch,proof,board.Subject);
+                }
+            }
+        }
+
+        private bool AuthorizeReception(WorldState draft,Batch batch,Claim claim,Dictionary<string,long> limits)
+        {
+            var move=claim.Order;
+            var proof=Reception(draft,move.Authorization,move.Destination,batch.Month);
+            if(proof==null)return false;
+            claim.HostSupport=Key("housing-host-service",proof.Id);
+            if(!limits.ContainsKey(claim.HostSupport))
+                limits.Add(claim.HostSupport,RemainingReception(batch,proof,move.Destination));
             return true;
         }
 

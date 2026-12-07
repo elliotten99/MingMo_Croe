@@ -467,7 +467,7 @@ namespace MingMo.Core
         private static long Gcd(long a,long b)
         {while(b!=0){long t=a%b;a=b;b=t;}return a;}
 
-        private Claim Authorize(WorldState draft,FlowProposal p,string domain,SortedDictionary<string,long> room,
+        private Claim Authorize(WorldState draft,Batch batch,FlowProposal p,string domain,SortedDictionary<string,long> room,
                                 Dictionary<string,long> limits)
         {
             if(!draft.Accounts.TryGetValue(p.Origin,out var a)||!draft.Accounts.TryGetValue(p.Destination,out var b)
@@ -515,8 +515,12 @@ namespace MingMo.Core
                 }
             }
             if(site!=b.Location)return null;
-            if(mig && (p.Purpose=="housing_displacement" || p.Purpose=="housing_return") &&
+            if(mig && (p.Purpose=="housing_displacement" || p.Purpose=="housing_return" ||
+                AssetsEnabled && draft.Assets.ContainsKey(b.Location+"/housing") &&
+                (p.Purpose=="hosted_migration" || p.Purpose=="supported_migration")) &&
                 !AuthorizeHousingMove(draft,claim,limits))return null;
+            if(mig && AssetsEnabled && (p.Purpose=="supported_migration" || !string.IsNullOrEmpty(p.Authorization)) &&
+                !AuthorizeReception(draft,batch,claim,limits))return null;
             if(mig && draft.Assets.TryGetValue(b.Location+"/housing",out var housing))
             {
                 claim.HousingLimit=Key("arrival-space",b.Location);
@@ -594,6 +598,7 @@ namespace MingMo.Core
                 treasury.Silver=Math.Max(0,treasury.Silver-pid.Value.N("reserve"));
             }
             var limits=new Dictionary<string,long>(StringComparer.Ordinal);
+            if(AssetsEnabled)ReserveLocalAdmissions(draft,batch,limits);
             foreach(var p in batch.Policies)
             {
                 var key=Key(p.Kind,p.Region,p.Polity,p.Purpose);
@@ -603,7 +608,7 @@ namespace MingMo.Core
             foreach(var name in plans.Keys)
                 foreach(var proposal in plans[name].Flows)
                 {
-                    var c=Authorize(draft,proposal,name,room,limits);
+                    var c=Authorize(draft,batch,proposal,name,room,limits);
                     if(c!=null)claims.Add(c);
                 }
             AddProvisionClaims(draft,batch,plans,claims,room);

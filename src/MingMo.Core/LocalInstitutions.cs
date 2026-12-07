@@ -335,7 +335,7 @@ namespace MingMo.Core
         { return service=="care"?care:service=="reception"?reception:service=="reconstruction"?damage:0; }
 
         static Fact Complete(MonthInput i,DomainPlan p,string rid,Record r,Record shift,Fact social,
-            long care,long reception,long damage,ref long cloth,ref long clothUsed)
+            long care,long reception,long damage,LocalShelter shelter,ref long cloth,ref long clothUsed)
         {
             if(shift.N("work_month")!=i.Month-1 || shift.N("requested")==0)return null;
             long available=Math.Max(0,social.N("public_labor_used")-shift.N("ordinary_work"));
@@ -346,6 +346,13 @@ namespace MingMo.Core
             long issued=authorized?shift.N("material_limit"):0;
             long usable=service=="reconstruction"?Math.Min(issued,BuildingWorks.FreeKits(p.State,rid,r,"","")):checked(r.N("credits")+Math.Min(issued,cloth));
             long units=Math.Min(workers,Math.Min(Need(service,care,reception,damage),usable));
+            bool residentPermit=service=="reception" && shift.S("resident_report").Length>0;
+            if(residentPermit)
+            {
+                bool canIssue=authorized && Enabled(i,"service_enabled") && shelter!=null &&
+                    i.Accounts[rid].QualifiedServiceWorkers>p.OfficeHoursUsed[rid];
+                units=canIssue?Math.Min(units,shelter.Ready):0;
+            }
             long substitutes=shift.N("substitutes");
             long volunteers=shift.N("requested")-substitutes;
             units=Math.Min(units,checked(volunteers+Math.Min(substitutes,r.N("credits"))));
@@ -359,6 +366,14 @@ namespace MingMo.Core
             f.Numbers["service_units"]=units;f.Numbers["care_units"]=service=="care"?units:0;
             f.Numbers["reconstruction_units"]=service=="reconstruction"?units:0;f.Numbers["reception_units"]=service=="reception"?units:0;
             f.Refs.Add(Evidence(social,i.Month-1));
+            if(residentPermit)
+            {
+                ++p.OfficeHoursUsed[rid];f.Numbers["office_hours"]=1;f.Numbers["resident_places"]=units;
+                f.Text["resident_report"]=shift.S("resident_report");f.Text["rechecked_housing_report"]=shelter.Report.Id;
+                f.Refs.Add(shift.S("resident_report"));
+                if(!f.Refs.Contains(shelter.Report.Id))f.Refs.Add(shelter.Report.Id);
+                r.Numbers["resident_permit_until"]=i.Month+2;
+            }
             if(service=="reconstruction")
             {
                 foreach(string key in new[]{"building_material","tools"})
@@ -471,9 +486,15 @@ namespace MingMo.Core
             long arrivals=Math.Min(social.N("people"),recent);
             long reception=Math.Max(0,arrivals-r.N("host_unoccupied"));
             var shift=p.State.Row("recovery_shift/"+rid+"/"+(i.Month%2));
-            var done=Complete(i,p,rid,r,shift,social,care,reception,damage,ref cloth,ref clothUsed);
+            var shelter=LocalShelter.Read(i,rid,r,market);
+            long arrivalNeed=reception;
+            if(shelter!=null)reception=Math.Max(arrivalNeed,shelter.Ready);
+            var done=Complete(i,p,rid,r,shift,social,care,reception,damage,shelter,ref cloth,ref clothUsed);
             if(done!=null && done.S("service")=="reception")
             {Add(r,"host_unoccupied",done.N("service_units"));r.Numbers["host_expiry"]=i.Month+2;}
+            // Completion can have opened a permit during this cutoff.
+            if(shelter!=null && r.N("resident_permit_until")>=i.Month)
+            {shelter.Ready=0;reception=arrivalNeed;}
             bool hold=Review(i,p,rid,r,advice,pressure);
             BuildingWorks.Settle(i,p,rid,r,social);
             var project=BuildingWorks.Choose(i,rid,social,pressure,market);
@@ -499,6 +520,9 @@ namespace MingMo.Core
             bool learning=social.N("students")>0 && social.N("teachers")>0;
             long spare=Math.Max(0,social.N("working_age")-social.N("care_workers")-social.N("students")-social.N("teachers")-ordinary);
             long request=hold || !Enabled(i,"service_enabled")?0:Math.Min(3,Math.Min(spare,Math.Min(demand,Available(r,service,availableCloth))));
+            bool residentCall=service=="reception" && shelter!=null && shelter.Ready>arrivalNeed;
+            if(residentCall && (other.N("work_month")==i.Month && other.S("resident_report").Length>0 ||
+                i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid]))request=0;
             if(learning && !activeAdvice && shortfall==0 && atRisk==0)request=Math.Min(1,request);
             long builders=0;
             if(BuildingWorks.Enabled(i) && !hold)
@@ -523,6 +547,8 @@ namespace MingMo.Core
             string choice=r.N("withholding")>0?(substitutes>0?"hire_limited_substitute":"withhold_volunteers"):request==0?(hold?"refer_for_review":learning?"retain_schooling":"retain_stores"):
                 service=="reconstruction"?"release_materials":r.N("credits")>0?"use_recovery_grant":"release_cloth";
             shift.Text["service"]=service;shift.Text["basis"]=pressure!=null?Evidence(pressure,i.Month-1):Evidence(social,i.Month-1);
+            if(residentCall && request>0)shift.Text["resident_report"]=shelter.Report.Id;
+            else shift.Text.Remove("resident_report");
             shift.Text["custodian"]=j.Controller;shift.Numbers["material_limit"]=!issue?0:Math.Min(request,
                 service=="reconstruction"?Math.Min(r.N("tools"),r.N("building_material")):availableCloth);
             shift.Numbers["substitutes"]=substitutes;shift.Numbers["work_month"]=i.Month+1;shift.Numbers["requested"]=request;shift.Numbers["ordinary_work"]=ordinary;
@@ -545,6 +571,12 @@ namespace MingMo.Core
             v.Numbers["declined_hours"]=r.N("volunteer_hours_declined");v.Numbers["substitute_hours"]=substitutes;v.Numbers["at_risk"]=atRisk;
             v.Refs.Add(Evidence(social,i.Month-1));if(pressure!=null)v.Refs.Add(Evidence(pressure,i.Month-1));
             if(market!=null)v.Refs.Add(market.Id);if(advice!=null)v.Refs.Add(advice.Id);
+            if(shelter!=null)
+            {
+                shelter.Describe(v);
+                v.Numbers["displaced"]=Math.Max(v.N("displaced"),shelter.Report.Values.N("displaced"));
+                v.Numbers["resident_places"]=done?.N("resident_places")??0;
+            }
             if(done!=null)
             {
                 v.Refs.Add(done.Basis);v.Refs.AddRange(done.Refs);

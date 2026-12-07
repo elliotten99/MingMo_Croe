@@ -1,0 +1,22 @@
+{
+  "data/feedback-data/check_data_evidence.py": {
+    "bytes": 9364,
+    "sha256": "f4cf307881b08d3cebafa22e3f2f0fc3d40970860bb009e4dd8b6691214a01df"
+  },
+  "data/feedback-data/query-results.json": {
+    "bytes": 24910,
+    "sha256": "7e25d01e87eba3923e4ac14d2b6a3362a1af04b2abeb22817397f5dc2092627c"
+  },
+  "data/feedback-data/design-locators.json": {
+    "bytes": 5978,
+    "sha256": "c28cb876c17710ef9f7dd0fd2acb104aa6f8c447abc1ee8aa3238c510ef293d8"
+  },
+  "data/feedback-data/source-recheck.json": {
+    "bytes": 6017,
+    "sha256": "e5695e7688016f76eb26682f0a8028bbffb6f1d56299c07696df1d05387aa082"
+  },
+  "docs/DATA_FEEDBACK_EVIDENCE.md": {
+    "bytes": 11039,
+    "sha256": "a11f6f7603e33437725fd034fe5eb2c323b108672722921e70e29ee809312456"
+  }
+}

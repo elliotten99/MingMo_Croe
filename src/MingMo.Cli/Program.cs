@@ -56,6 +56,19 @@ namespace MingMo.Cli
                     case "--no-repair-funding":
                         if(!options.Parameters.TryGetValue("repair_procurement",out var payment))options.Parameters["repair_procurement"]=payment=new Record();
                         payment.Numbers["funding_enabled"]=0;newOptions=true;break;
+                    case "--without-local-shelter-feedback":
+                    case "--without-housing-uptake":
+                        string domain=flag=="--without-local-shelter-feedback"?"local_recovery":"economy";
+                        if(!options.Parameters.TryGetValue(domain,out var housing))
+                            options.Parameters[domain]=housing=new Record();
+                        housing.Numbers["shelter_feedback_enabled"]=0;newOptions=true;break;
+                    case "--outcome-feedback":
+                    case "--without-cabinet-receipt-order":
+                        if(!options.Parameters.TryGetValue("outcome_feedback",out var feedback))
+                            options.Parameters["outcome_feedback"]=feedback=new Record();
+                        if(flag=="--outcome-feedback")feedback.Numbers["enabled"]=1;
+                        else feedback.Numbers["cabinet_receipt_order"]=0;
+                        newOptions=true;break;
                     case "--cabinet-opportunities":
                         options.Parameters["cabinet_opportunity"]=new Record();
                         options.Parameters["cabinet_opportunity"].Numbers["enabled"]=1;newOptions=true;break;
@@ -116,7 +129,7 @@ namespace MingMo.Cli
                     case "--provenance": provenance=true;break;
                     case "--audit": audit=true;break;
                     case "--help":
-                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --building-assets --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }

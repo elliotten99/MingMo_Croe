@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--workers",type=int,default=2)
     parser.add_argument("--candidate-policies",action="store_true",help="Enable both review-only cabinet ranking and paid repair procurement across all cases.")
     parser.add_argument("--building-assets",action="store_true",help="Enable the regional building and group housing candidate throughout the full map.")
+    parser.add_argument("--outcome-feedback",action="store_true",help="Run the candidate with joint housing and fiscal outcome feedback and their independent policy cuts.")
     args=parser.parse_args()
     if args.years<2 or not 1<=args.workers<=3:raise ValueError("Use at least two years and between one and three workers.")
     args.out.mkdir(parents=True,exist_ok=True)
@@ -39,13 +40,35 @@ def main():
         "no_jianghuai_drought":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--without-history-input","jianghuai.drought.v1"],horizon),
         "no_jieyang_quake":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--without-history-input","jieyang.1641.infrastructure.v1"],horizon),
         "pressure_no_recovery":(["--seed","0","--opening-profile","jianghuai_shallow_storage","--historical-pressure","--no-local-recovery"],horizon)}
+    single_cuts=[]
+    if args.outcome_feedback:
+        if not (args.candidate_policies and args.building_assets):
+            parser.error("--outcome-feedback requires --candidate-policies and --building-assets for these comparisons")
+        for original,control,cut in [
+            ("ordinary","ordinary_no_receipt_order","--without-cabinet-receipt-order"),
+            ("pressure_supported","pressure_no_receipt_order","--without-cabinet-receipt-order"),
+            ("pressure_supported","pressure_no_shelter_request","--without-local-shelter-feedback"),
+            ("pressure_supported","pressure_no_housing_uptake","--without-housing-uptake"),
+        ]:
+            flags,day=cases[original]
+            cases[control]=([*flags,cut],day)
+            single_cuts.append((original,control))
+        flags,day=cases["pressure_supported"]
+        cases["pressure_prior_cabinet"]=(list(flags),day)
+        cases["pressure_prior_cabinet_no_shelter_request"]=([*flags,"--without-local-shelter-feedback"],day)
+        single_cuts.extend([("pressure_supported","pressure_prior_cabinet"),
+                            ("pressure_prior_cabinet","pressure_prior_cabinet_no_shelter_request")])
     def run(item):
         label,(flags,day)=item
         flags=list(flags)
+        if args.outcome_feedback:
+            flags.append("--outcome-feedback")
         if args.building_assets:
             flags.append("--building-assets")
         if args.candidate_policies:
-            flags.extend(["--cabinet-opportunities","--repair-mode","purchase"])
+            flags.extend(["--repair-mode","purchase"])
+            if label not in {"pressure_prior_cabinet","pressure_prior_cabinet_no_shelter_request"}:
+                flags.append("--cabinet-opportunities")
         command=cli+["--start-year","1640",*flags,"--day",str(day),"--trajectory"]
         began=time.perf_counter()
         with tempfile.TemporaryFile() as temp:
@@ -99,7 +122,7 @@ def main():
     assert results["ordinary"]["actual_paid_work"]>0 and results["no_provisions"]["actual_paid_work"]==0
     assert results["ordinary"]["events"].get("regional_compact_acknowledged",{}).get("count",0)>0
     assert "regional_compact_acknowledged" not in results["no_diplomacy"]["events"]
-    for left,right in (("pressure_supported","no_jianghuai_drought"),("pressure_supported","no_jieyang_quake")):
+    for left,right in [("pressure_supported","no_jianghuai_drought"),("pressure_supported","no_jieyang_quake"),*single_cuts]:
         l,r=results[left],results[right]
         changes={k:[f for f in l["at_end"][k] if l["at_end"][k][f]!=r["at_end"][k][f]] for k in l["at_end"]}
         contrasts[left+"/"+right]={"regions":{k:v for k,v in changes.items() if v},

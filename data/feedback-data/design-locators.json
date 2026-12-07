@@ -1,0 +1,188 @@
+{
+  "view": "private_design_locator_index",
+  "authority": "Pointers and bounded summaries only; original Library files remain authoritative. No full design text or unverified byte hash copied.",
+  "read_method": "Official Library search + bounded read/find with returned line numbers; Library version is distinct from the document semantic version.",
+  "priority_note": "Latest E decision relayed by engineering owner specializes older broad autonomy wording for uncontacted regions outside East Asia; the technical proposal does not override that decision.",
+  "files": [
+    {
+      "id": "r5",
+      "library_file_id": "libfile_fde3_f-7df725e6800c8191a5636d6da1215ca7_d0eb08a007cc8191bd2a320152b20c0e",
+      "library_version": "8",
+      "document_version": "R5 正文第8版",
+      "name": "明末AI原生人生与世界模拟游戏_R5正文整合稿_20261207_v8.md",
+      "size_bytes": 94922,
+      "total_lines": 610,
+      "clauses": [
+        {
+          "section": "6.4",
+          "lines": [
+            115,
+            132
+          ],
+          "use": "同一世界、跨尺度实际双向反馈、权利/在途继承；视图不结算"
+        },
+        {
+          "section": "6.4.1",
+          "lines": [
+            134,
+            152
+          ],
+          "use": "正式领域产生下游真实后果，不能只做页面"
+        },
+        {
+          "section": "6.5",
+          "lines": [
+            160,
+            168
+          ],
+          "use": "地区季节与暴露/恢复分开；缺史料不等于实况已知"
+        },
+        {
+          "section": "13.1",
+          "lines": [
+            265,
+            269
+          ],
+          "use": "同一时间轴、稳定编号和可恢复提交；不靠拆推进改变结果"
+        },
+        {
+          "section": "15.3",
+          "lines": [
+            319,
+            323
+          ],
+          "use": "事项合作与成员实际承诺/资源，不能用集团好感授予权限"
+        },
+        {
+          "section": "16.1",
+          "lines": [
+            361,
+            363
+          ],
+          "use": "说法、实际行动和状态因果分层；摘要不升级事实"
+        }
+      ],
+      "url": "https://chatgpt.com/library?file_id=libfile_fde3_f-7df725e6800c8191a5636d6da1215ca7_d0eb08a007cc8191bd2a320152b20c0e&account_id=personal"
+    },
+    {
+      "id": "technical",
+      "library_file_id": "libfile_fde3_f-d332d1bcbc3881919f3a7fa0ec83af96_d0eb08a007cc8191bd2a320152b20c0e",
+      "library_version": "3",
+      "document_version": "世界模拟技术设计 v0.7",
+      "name": "世界模拟技术设计.md",
+      "size_bytes": 56110,
+      "total_lines": 305,
+      "clauses": [
+        {
+          "section": "1–2",
+          "lines": [
+            5,
+            53
+          ],
+          "use": "单写者、版本化内容、来源/单位/时地与未知分列"
+        },
+        {
+          "section": "5",
+          "lines": [
+            106,
+            122
+          ],
+          "use": "物理条件/条件进程/比较模板分开，旧档不按历史覆盖"
+        },
+        {
+          "section": "6",
+          "lines": [
+            124,
+            134
+          ],
+          "use": "制作/世界/角色/因果四类查询，查询不推进，单因子与续档反例"
+        },
+        {
+          "section": "7",
+          "lines": [
+            136,
+            140
+          ],
+          "use": "source/claim发布闭包；owner/custody/location及message/observation分开"
+        },
+        {
+          "section": "13.1",
+          "lines": [
+            285,
+            295
+          ],
+          "use": "唯一事实来源和跨域消费，公共预算不能复制"
+        },
+        {
+          "section": "13.2",
+          "lines": [
+            297,
+            305
+          ],
+          "use": "常态/断路径/视图无副作用、实际性能，不凭运行不崩签收"
+        }
+      ],
+      "url": "https://chatgpt.com/library?file_id=libfile_fde3_f-d332d1bcbc3881919f3a7fa0ec83af96_d0eb08a007cc8191bd2a320152b20c0e&account_id=personal"
+    },
+    {
+      "id": "gate_contract",
+      "library_file_id": "libfile_fde3_f-33132ad3a97481919b00596b4d09e88b_d0eb08a007cc8191bd2a320152b20c0e",
+      "library_version": "0",
+      "document_version": "第一关施工与复盘；正文未标独立语义版本",
+      "name": "GATE_ONE_EXECUTION.md",
+      "size_bytes": 26241,
+      "total_lines": 131,
+      "clauses": [
+        {
+          "section": "七线施工卡 DATA-01",
+          "lines": [
+            27,
+            27
+          ],
+          "use": "现有source/binding/input/parameter同权威，时地/单位/等级/坏源反例"
+        },
+        {
+          "section": "七线施工卡 DATA-02",
+          "lines": [
+            28,
+            28
+          ],
+          "use": "同C#目录派生SQLite，机制与数量分列，未知保留"
+        },
+        {
+          "section": "七线施工卡 DATA-03",
+          "lines": [
+            29,
+            29
+          ],
+          "use": "研究/审计/角色/往期回顾分界，合法空集和未来/未收边界"
+        },
+        {
+          "section": "三道设计复核",
+          "lines": [
+            60,
+            66
+          ],
+          "use": "结算/史料/轨迹分工；同版单因子，缓冲可无变化"
+        },
+        {
+          "section": "四回路",
+          "lines": [
+            70,
+            73
+          ],
+          "use": "下游实际办理回到下一次选择，独立验收另签"
+        },
+        {
+          "section": "资料短交接",
+          "lines": [
+            100,
+            102
+          ],
+          "use": "异名/出处/材料时地/参数分别返回，岭南须回链原记录"
+        }
+      ],
+      "url": "https://chatgpt.com/library?file_id=libfile_fde3_f-33132ad3a97481919b00596b4d09e88b_d0eb08a007cc8191bd2a320152b20c0e&account_id=personal"
+    }
+  ]
+}

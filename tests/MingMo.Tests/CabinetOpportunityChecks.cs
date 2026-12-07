@@ -137,9 +137,41 @@ namespace MingMo.Tests
             foreach(var summary in plan.Facts.Where(f=>f.Topic=="aggregate_cabinet_plan"))
                 Check(plan.Policies.Where(p=>p.Polity==summary.Subject&&p.Kind=="relief").Sum(p=>p.Limit)<=summary.N("budget"),"synthetic fixture exceeded its finite budget");
         }
+        internal static void ActualReceiptOrdersOnlyEqualProjects()
+        {
+            var input=NoInterestFrame();
+            var polity=input.Opening.Polities["ming"];
+            polity.Numbers["partners"]=1;
+            string Payee() => Polities.Plan(input).Policies.Single(p=>p.Kind=="relief" && p.Polity==polity.Id).Region;
+            string first=Payee();
+            var opt=input.Options.Parameters["outcome_feedback"]=new Record();
+            opt.Numbers["enabled"]=1;
+            Check(Payee()==first,"a cabinet without received payment evidence changed its choice");
+            var receipt=Note("polity:ming","region:"+first,"relief_arrived","qa/cleared");
+            var v=receipt.Values;
+            v.Text["purpose"]="food_relief";v.Text["polity"]="ming";v.Text["origin"]="treasury:ming";
+            v.Text["destination"]=first;v.Text["region"]=first;v.Numbers["silver"]=2;v.Refs.Add("qa/settlement");
+            input.Known[receipt.Id]=receipt;
+            string alternate=Payee();
+            Check(alternate!=first,"equal outstanding needs were resolved by region ID despite an actual earlier payment");
+            var plan=Polities.Plan(input);
+            var rank=plan.Facts.Single(f=>f.Topic=="cabinet_opportunity_rank" && f.Subject=="ming" && f.S("region")==first);
+            Check(rank.N("last_known_paid_month")==8 && rank.S("last_payment_receipt")==receipt.Id &&
+                rank.Refs.Contains(receipt.Id),"payment timing or its actual payer evidence was lost");
+            void First(string reason) => Check(Payee()==first,reason);
+            receipt.ReceivedMonth=input.Month;First("same-batch receipt changed policy");receipt.ReceivedMonth=9;
+            receipt.Recipient="polity:khorchin";First("another polity's knowledge changed policy");receipt.Recipient="polity:ming";
+            v.Text["purpose"]="recovery_service";First("unrelated payment purpose changed policy");v.Text["purpose"]="food_relief";
+            v.Numbers["silver"]=0;First("zero delivery displaced an eligible region");v.Numbers["silver"]=2;
+            v.Refs.Clear();First("an unsupported announcement displaced an eligible region");v.Refs.Add("qa/settlement");
+            var current=input.Known["qa/need/ming/"+first];
+            current.Values.Numbers["food_need"]+=1;First("past payments overrode a more urgent need");current.Values.Numbers["food_need"]-=1;
+            opt.Numbers["cabinet_receipt_order"]=0;First("single-cut changed the original policy order");
+            Check(v.N("silver")==2,"cutting the ranking changed the recorded settlement");
+        }
         // CI uses this small contract suite; long ordinary tracks remain an explicit independent command.
         public static void RunQuick()
-        { BaselineCompatibility();ZeroUnobservedOrInvalidExternalInterest();DeliveredTaxHasOnlyItsOwnActorsInterest(); }
+        { BaselineCompatibility();ZeroUnobservedOrInvalidExternalInterest();DeliveredTaxHasOnlyItsOwnActorsInterest();ActualReceiptOrdersOnlyEqualProjects(); }
         static string Location(Opening opening,string holder) => opening.Regions.ContainsKey(holder)?holder:opening.PrivateHolders[holder].Region;
         static void PhysicalReceipt(WorldState s,Opening opening,Observation o,string receiver,string origin,bool goods)
         {

@@ -25,6 +25,8 @@ namespace MingMo.Core
             public bool CompletedService;
             public bool External;
             public int Mandate;
+            public int LastPaidMonth;
+            public string PaymentReceipt = "";
             public string SurveyId = "";
             public string ControlReport = "";
             public string RecoveryReport = "";
@@ -57,6 +59,8 @@ namespace MingMo.Core
             order = right.Need.CompareTo(left.Need);
             if (order != 0) return order;
             order = right.ObservedShortage.CompareTo(left.ObservedShortage);
+            if (order != 0) return order;
+            order=left.LastPaidMonth.CompareTo(right.LastPaidMonth);
             return order != 0 ? order : StringComparer.Ordinal.Compare(left.Region, right.Region);
         }
 
@@ -353,6 +357,9 @@ namespace MingMo.Core
             var candidates=new List<Candidate>();
             bool compareInterests=CabinetOpportunities.Enabled(input);
             var interests=compareInterests?CabinetOpportunities.Read(input,pid):null;
+            bool useReceipts=compareInterests && input.Options.Parameters.TryGetValue("outcome_feedback",out var feedback) &&
+                feedback.N("enabled")==1 && feedback.N("cabinet_receipt_order",1)==1;
+            var lastPayments=useReceipts?CabinetOpportunities.LastPayments(input,pid):null;
             foreach (var pair in input.Opening.Regions)
             {
                 string rid=pair.Key;
@@ -379,9 +386,13 @@ namespace MingMo.Core
                 bool corroborated=district.S("civil_proposal")=="civil_supply_review" && district.N("observed_shortfall")>0
                     && observed>=0 && observed<=district.N("condition_source_month") && month-observed<=4;
                 bool external=district.S("controller",report.Values.S("controller"))!=pid;
-                candidates.Add(new Candidate{Region=rid, External=external, Mandate=holder||!external?2:0,
+                bool paysService=serviceNeeded && report.Values.N("food_need")<need;
+                Observation payment=null;
+                if(useReceipts)lastPayments.TryGetValue((rid,paysService?"recovery_service":"food_relief"),out payment);
+                candidates.Add(new Candidate{Region=rid, LastPaidMonth=payment?.SourceMonth??0, PaymentReceipt=payment?.Id??"",
+                    External=external, Mandate=holder||!external?2:0,
                     Interest=interest, SurveyId=report.Id, ControlReport=district.S("authority_observation"),
-                    RecoveryReport=serviceNeeded?recovery.Id:"", Need=need, Recovery=serviceNeeded && report.Values.N("food_need")<need, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
+                    RecoveryReport=serviceNeeded?recovery.Id:"", Need=need, Recovery=paysService, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
                         recovery.Values.S("sponsor")==pid && recovery.Values.N("grant_sessions")>0),
                     Grant=spec.N(holder?"home_grant":"challenger_grant",holder?2:5),
                     ReportMonth=report.SourceMonth, Basis=serviceNeeded && report.Values.N("food_need")<need?recovery.Id:source, Incumbent=holder,
@@ -432,6 +443,15 @@ namespace MingMo.Core
                     voucher.Numbers["stake"]=item.Stake;
                     voucher.Numbers["authorized"]=0;
                     voucher.Refs.Add(item.SurveyId);
+                    if(useReceipts)
+                    {
+                        voucher.Numbers["last_known_paid_month"]=item.LastPaidMonth;
+                        if(item.PaymentReceipt.Length>0)
+                        {
+                            voucher.Text["last_payment_receipt"]=item.PaymentReceipt;
+                            voucher.Refs.Add(item.PaymentReceipt);
+                        }
+                    }
                     foreach(var id in new[]{item.ControlReport,item.RecoveryReport})
                         if(id.Length>0 && !voucher.Refs.Contains(id))voucher.Refs.Add(id);
                     if(item.Interest!=null)voucher.Refs.AddRange(item.Interest.Basis.Where(id=>!voucher.Refs.Contains(id)));

@@ -31,18 +31,20 @@ namespace MingMo.Tests
                 v.Numbers["host_places"]=2;v.Numbers["housing_room"]=4;
                 p.Signals.Add(new Signal{Sender="region:host",Recipient="region:home",Topic="regional_offer",Lag=1,Values=v});
             }
-            if(i.Month!=opt.N("month"))return p;
+            bool repeat=opt.N("repeat")==1;
+            if(i.Month!=opt.N("month") && !(repeat && i.Month==opt.N("month")+1))return p;
             var seen=i.Observations("region:home","regional_offer").SingleOrDefault();
             string id=opt.N("forge")==1?"invented-offer":seen?.Id??"no-receipt";
-            p.Flows.Add(new FlowProposal{Kind="migration",Origin="home",Destination="host",People=4,
+            p.Flows.Add(new FlowProposal{Kind="migration",Origin="home",Destination="host",People=repeat && i.Month==opt.N("month")?1:4,
                 Purpose="housing_displacement",Basis=id,Authorization=opt.N("fake_support")==1?"fictional-seat":"",
                 Route=new List<string>{"outward"}});
             return p;
         }
-        private static World Trial(int month,bool forge=false,bool support=false,bool cut=false)
+        private static World Trial(int month,bool forge=false,bool support=false,bool cut=false,bool repeat=false,string saved=null,int until=0)
         {
             var o=new WorldOptions{StartYear=1627,HistoryEnabled=false};
             o.Parameters["fixture"]=new Record();o.Parameters["fixture"].Numbers["month"]=month;
+            o.Parameters["fixture"].Numbers["repeat"]=repeat?1:0;
             o.Parameters["fixture"].Numbers["forge"]=forge?1:0;o.Parameters["fixture"].Numbers["fake_support"]=support?1:0;
             o.Parameters["building_assets"]=new Record();o.Parameters["building_assets"].Numbers["enabled"]=1;
             var g=new Opening{StartYear=1627};g.Polities["p"]=new PolitySpec{Seat="host"};
@@ -57,14 +59,22 @@ namespace MingMo.Tests
             g.Routes["outward"]=new RouteSpec{Id="outward",Origin="home",Destination="host",Capacity=8,TravelDays=1};
             g.Routes["notice"]=new RouteSpec{Id="notice",Origin="host",Destination="home",Capacity=8,TravelDays=1};
             if(cut)o.BlockedRoutes.Add("notice");
-            var w=new World(g,o,new[]{new DomainRule("history","1",Initial,Idle),new DomainRule("public","1",Initial,Idle),
+            var rules=new[]{new DomainRule("history","1",Initial,Idle),new DomainRule("public","1",Initial,Idle),
                 new DomainRule("environment","1",Initial,Local),new DomainRule("economy","1",Initial,Requests),
-                new DomainRule("polities","1",Initial,Authorities)});
-            w.AdvanceTo((month+1)*30);
+                new DomainRule("polities","1",Initial,Authorities)};
+            var w=saved==null?new World(g,o,rules):World.Load(saved,g,o,rules);
+            w.AdvanceTo(until>0?until:(month+1)*30);
             return w;
         }
         public static void Run()
         {
+            var checkpoint=Trial(3,repeat:true,until:90).Save();
+            var direct=Trial(3,repeat:true,until:150);
+            var fromSave=Trial(3,repeat:true,saved:checkpoint,until:150);
+            var admissions=direct.State.FlowPools.Values.Where(p=>p.Kind=="migration").OrderBy(p=>p.StartMonth).ToArray();
+            if(admissions.Length!=2 || admissions[0].People!=1 || admissions[1].People!=1 ||
+                direct.State.Accounts["host"].People!=6 || fromSave.Save()!=direct.Save())
+                throw new Exception("One two-place invitation exceeded after partial departure: moved="+admissions.Sum(x=>x.People));
             var s=Trial(3).State;var actual=s.FlowPools.Values.Single(x=>x.Kind=="migration");
             if(actual.People!=2 || actual.Status!="settled" || s.Accounts["home"].People!=2 || s.Accounts["host"].People!=6)
                 throw new Exception("Actual admitted people must fit the delivered two-place local offer");

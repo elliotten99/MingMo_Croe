@@ -10,6 +10,19 @@ import sys
 import tempfile
 from urllib.parse import quote
 
+# Public query enum, matching OpeningEvidence.ValidateHistoricalInput. A grade may
+# be valid even when the selected database has no entries in that class.
+EVIDENCE_GRADES = ("primary", "secondary", "inferred", "model_parameter",
+                   "synthetic", "unverified", "runtime_derived")
+
+
+class QueryInputError(ValueError):
+    def __init__(self, code, message, **details):
+        super().__init__(message)
+        self.code = code
+        self.details = details
+
+
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE release(year INTEGER PRIMARY KEY, content_version TEXT NOT NULL, rules_sha TEXT NOT NULL);
@@ -121,6 +134,9 @@ def build(args):
         Path(name).unlink(missing_ok=True)
 
 def query(args):
+    if args.grade is not None and args.grade not in EVIDENCE_GRADES:
+        raise QueryInputError("invalid_evidence_grade", "Unknown evidence grade: " + repr(args.grade),
+                              allowed_grades=list(EVIDENCE_GRADES))
     uri = args.database.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
@@ -149,13 +165,23 @@ def query(args):
             conditions.append("e.kind='source' AND e.grade NOT IN ('synthetic','model_parameter','unverified','runtime_derived')")
         elif args.collection == "configuration":
             conditions.append("(e.kind<>'source' OR e.grade IN ('synthetic','model_parameter'))")
+        loaded_years = [row[0] for row in db.execute("SELECT year FROM release ORDER BY year")]
+        if args.year not in loaded_years:
+            # A valid year without an installed opening is still an empty query,
+            # but must not be confused with a loaded opening that has no match.
+            print(packed({"view": "content_research", "collection": args.collection,
+                          "opening_year": args.year, "entries": [],
+                          "query_status": "opening_version_not_loaded",
+                          "loaded_opening_years": loaded_years}))
+            return
         entries = []
         for row in db.execute("SELECT e.* FROM entry e WHERE " + " AND ".join(conditions) + " ORDER BY e.id LIMIT 100", params):
             item = dict(row)
             item["payload"] = json.loads(item["payload"])
             item["sources"] = [x[0] for x in db.execute("SELECT target FROM reference WHERE year=? AND entry_id=? ORDER BY target", (args.year, item["id"]))]
             entries.append(item)
-        print(packed({"view": "content_research", "collection": args.collection, "opening_year": args.year, "entries": entries}))
+        print(packed({"view": "content_research", "collection": args.collection, "opening_year": args.year,
+                      "entries": entries, "query_status": "matched" if entries else "no_match"}))
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
@@ -178,4 +204,10 @@ if __name__ == "__main__":
         query_args.add_argument("--" + field)
     query_args.set_defaults(run=query)
     args = parser.parse_args()
-    args.run(args)
+    try:
+        args.run(args)
+    except QueryInputError as error:
+        print(packed({"view": "content_research", "collection": args.collection,
+                      "opening_year": args.year, "query_status": "invalid_filter",
+                      "error": error.code, "message": str(error), **error.details}))
+        sys.exit(2)

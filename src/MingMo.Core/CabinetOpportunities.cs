@@ -79,6 +79,27 @@ namespace MingMo.Core
             if(!basis.SetEquals(v.Refs))throw new InvalidOperationException("Supply exposure references differ.");
         }
 
+        // Only regional acknowledgements delivered to the payer can break a fiscal tie.
+        // Ongoing work, needs, mandates and the cabinet's own policy keep their existing priority.
+        internal static Dictionary<(string,string),Observation> LastPayments(MonthInput input,string polity)
+        {
+            var result=new Dictionary<(string,string),Observation>();
+            foreach(var receipt in input.Observations("polity:"+polity,"relief_arrived"))
+            {
+                var v=receipt.Values;
+                string region=v.S("region"),purpose=v.S("purpose");
+                if(receipt.Status!="received" || receipt.SourceMonth<=0 || receipt.SourceMonth>=receipt.ReceivedMonth ||
+                    receipt.ReceivedMonth>=input.Month || receipt.Source!="region:"+region ||
+                    v.S("polity")!=polity || v.S("origin")!="treasury:"+polity || v.S("destination")!=region ||
+                    v.N("silver")<=0 || v.Refs.Count==0 || (purpose!="recovery_service" && purpose!="food_relief"))continue;
+                var key=(region,purpose);
+                if(!result.TryGetValue(key,out var previous) || receipt.SourceMonth>previous.SourceMonth ||
+                    (receipt.SourceMonth==previous.SourceMonth && StringComparer.Ordinal.Compare(receipt.Id,previous.Id)<0))
+                    result[key]=receipt;
+            }
+            return result;
+        }
+
         internal static Dictionary<string,Interest> Read(MonthInput i,string pid)
         {
             var result=new Dictionary<string,Interest>(StringComparer.Ordinal);

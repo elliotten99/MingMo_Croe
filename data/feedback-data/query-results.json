@@ -1,0 +1,666 @@
+{
+  "view": "derived_data_feedback_evidence",
+  "base_commit": "8a37a6ecfb45ff9bc116f6c26071f6288914d7c4",
+  "rules_sha": "6d4ee42586711f6756a63d22afdcf11fa37c1067a6e1c9d942d160e23ac95762",
+  "content_version": "aggregate-opening/4",
+  "evidence_version": "opening-evidence/3",
+  "cli_sha256": "4394b21d38e7481092988eab861499860e273cfdec96e6358a1ebd11dbc46503",
+  "core_dll_sha256": "d83aeca96c94ee1f7ff13bb08ea01278f5b09210bf1b9d02f73591d0ccbf1971",
+  "source_file_sha256": {
+    "src/MingMo.Core/OpeningEvidence.cs": "00df70b12440be99199dc4fefda2c095de27beb18148e88cab6fc1329f02a297",
+    "src/MingMo.Core/Contracts.cs": "2ff7c9ef457069474fd3a654fe74fd234f168d025f332e2cfe90524157d92bd2",
+    "tools/world_reference.py": "09b86e5c1deec0309b1f40d15c74f97fa22fac9e576eb827a91e71812cadb183"
+  },
+  "authority": "C# Opening.Evidence is the only content authority; SQLite and this report are disposable projections, not new source/parameter truth.",
+  "opening_years": [
+    1627,
+    1628,
+    1629,
+    1630,
+    1631,
+    1632,
+    1633,
+    1634,
+    1635,
+    1636,
+    1637,
+    1638,
+    1639,
+    1640,
+    1641,
+    1642,
+    1643,
+    1644
+  ],
+  "opening_exports_sha256": {
+    "1627": "6573f5f000533098f36381bc1be8057b42048e249441fdb901c7939b74bcbe8b",
+    "1628": "4b56549e319a1590926a2df6f1ed8a69750ebc882c90953fb0e364084ee14e1a",
+    "1629": "ec7f94bae9ab59ce03647fb4e4be4ace7db1f9f2f8b16652ef312ce60b92631b",
+    "1630": "03484147a046b24e2637722bfe95cd9074fb6a7e9cac4c306637a0c6fe88370c",
+    "1631": "8602d57c62eb72bb85a731b24abfaf0f25bcc851bdb9b59db16bd416f4dbfcdf",
+    "1632": "9f3a644fdb7b450e46e109f29adbea83184d64957ad55c175e1a710be90f5ce1",
+    "1633": "0e47ae394a1f3c7646d3e299b3a92d8088bac28a1ca14400562702825460deeb",
+    "1634": "a0dcfd1d9d8c1d6e1248504faa5e1bf5b740de80f945c11bbbf0407c6885cf3d",
+    "1635": "a99cf63ae8aa7d5f145314ae5250aedb259b3dc05270081ff13dadd5837a8a29",
+    "1636": "0a0a2f2792e9d5fe7f59cfb5d8537cfe133a088b39e1111796a5d354dfa9e754",
+    "1637": "d8ff4eb5cf1f2e44da86b0094a8ef20b0b9c26b7cc8676807dd9ee6ee4d8471d",
+    "1638": "e589e8b0ea91a266b3d226e821bb652b8fe99ff453bf404c03b9ea244d1d9868",
+    "1639": "58806bb758510882120b15711ff32ddb86055196ce29f502a5fc52387b11bfd5",
+    "1640": "55b25259b6ceaa2426fcfad3ad74e7dad261828e9e6fac2ca9ccb4a7c8cc2de7",
+    "1641": "c5100a1bdabfeb4f31b9f6199d39eba4baec479ce0c9a6eb668ed6a9eca2d948",
+    "1642": "41c0d096da7336c35d04d32cd759611b6b9157ec21c8b4229bcc9def547ca07a",
+    "1643": "28f4d8fc6b15655e8678f7902eb96ec6edaa076b5fe010bfbb23303cdca28403",
+    "1644": "7698f1c92b91f2f14cdd124538fa901200571447b209977787f7c0c06f888e2e"
+  },
+  "counts": {
+    "entry": 4230,
+    "keyword": 12798,
+    "opening_input": 48834,
+    "reference": 3402,
+    "release": 18
+  },
+  "integrity": "ok",
+  "foreign_key_violations": [],
+  "readonly_write_denied": true,
+  "database_sha256_before": "1e5989983e8c5f9099c9e1945f359cfcffbb0cdfef5b99e6d70a3f0212dacf2f",
+  "database_sha256_after": "1e5989983e8c5f9099c9e1945f359cfcffbb0cdfef5b99e6d70a3f0212dacf2f",
+  "grades_in_this_release": [
+    "inferred",
+    "model_parameter",
+    "primary",
+    "secondary",
+    "synthetic",
+    "unverified"
+  ],
+  "tables": [
+    "entry",
+    "keyword",
+    "opening_input",
+    "reference",
+    "release"
+  ],
+  "static_library_contains_runtime_tables": false,
+  "queries": [
+    {
+      "id": "chen-undated",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/chen_jiru_seasonal_credit"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/chen_jiru_seasonal_credit",
+          "grade": "primary",
+          "region": "江南语境的租户与田主；本条未确认所论县名",
+          "source_from": null,
+          "source_to": null,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "馆藏作品号故书00035600001，馆方释文；县名和确年未定",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "chen-not-exact-1640",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/chen_jiru_seasonal_credit",
+        "--source-year",
+        "1640"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "register-norm-undated",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/ming_huidian_registers"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/ming_huidian_registers",
+          "grade": "primary",
+          "region": "明制规范；不是各地方实际办理的统计",
+          "source_from": null,
+          "source_to": null,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "卷20，洪武二十四年册式、二十六年逐岁取勘及后续核查条文",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "register-not-local-1640",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/ming_huidian_registers",
+        "--source-year",
+        "1640"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "register-Chinese-alias",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--term",
+        "大明会典"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/ming_huidian_registers",
+          "grade": "primary",
+          "region": "明制规范；不是各地方实际办理的统计",
+          "source_from": null,
+          "source_to": null,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "卷20，洪武二十四年册式、二十六年逐岁取勘及后续核查条文",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "grain-original-year",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/grain_carriage",
+        "--source-year",
+        "1629"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/grain_carriage",
+          "grade": "primary",
+          "region": "仪真官运与回程；jianghuai聚合区内的局部线路",
+          "source_from": 1629,
+          "source_to": 1629,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "grain-not-1640",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/grain_carriage",
+        "--source-year",
+        "1640"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "quake-dated-secondary",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--source-year",
+        "1641",
+        "--grade",
+        "secondary"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/jieyang_1641_earthquake",
+          "grade": "secondary",
+          "region": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+          "source_from": 1641,
+          "source_to": 1641,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "二、邻区辐射及本区强震，第（五）",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "quake-not-primary",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--grade",
+        "primary"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "quake-not-1640",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--source-year",
+        "1640"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "quake-local-binding",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--region",
+        "lingnan"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/jieyang_1641_earthquake",
+          "grade": "secondary",
+          "region": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+          "source_from": 1641,
+          "source_to": 1641,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "二、邻区辐射及本区强震，第（五）",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "quake-not-shuntian",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/jieyang_1641_earthquake",
+        "--region",
+        "shuntian"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "quake-Chinese-alias",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--term",
+        "揭阳1641地震"
+      ],
+      "exit_code": 0,
+      "entries": [
+        {
+          "id": "source/jieyang_1641_earthquake",
+          "grade": "secondary",
+          "region": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+          "source_from": 1641,
+          "source_to": 1641,
+          "quality": "mechanism_reference_not_numeric_calibration",
+          "locator": "二、邻区辐射及本区强震，第（五）",
+          "unit": "qualitative_no_calibrated_quantity",
+          "sources": []
+        }
+      ],
+      "expected_entries": 1,
+      "status": "pass"
+    },
+    {
+      "id": "legal-empty-id",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--id",
+        "source/no_such_source"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    },
+    {
+      "id": "legal-empty-runtime-grade",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--grade",
+        "runtime_derived",
+        "--term",
+        "大明会典"
+      ],
+      "exit_code": 0,
+      "entries": [],
+      "expected_entries": 0,
+      "status": "pass"
+    }
+  ],
+  "query_interface_gaps": [
+    {
+      "id": "invalid-grade",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1640",
+        "--grade",
+        "not_an_existing_grade",
+        "--term",
+        "大明会典"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1640,
+        "view": "content_research"
+      },
+      "stderr": "",
+      "status": "gap",
+      "required": "Explicitly distinguish invalid filter / opening version not loaded from a valid query with zero matches; no shared tool fix in this data-only batch."
+    },
+    {
+      "id": "unloaded-opening",
+      "argv": [
+        "query",
+        "/workspace/scratch/9d15c36fd929/mingmo-issue2-20261207/feedback-data/data/feedback-data/raw/opening.sqlite",
+        "--year",
+        "1700",
+        "--id",
+        "source/ming_huidian_registers"
+      ],
+      "exit_code": 0,
+      "response": {
+        "collection": "materials",
+        "entries": [],
+        "opening_year": 1700,
+        "view": "content_research"
+      },
+      "stderr": "",
+      "status": "gap",
+      "required": "Explicitly distinguish invalid filter / opening version not loaded from a valid query with zero matches; no shared tool fix in this data-only batch."
+    }
+  ],
+  "existing_sources": {
+    "chen_jiru_seasonal_credit": {
+      "Text": {
+        "attribution": "国立故宫博物院，台北，CC BY 4.0",
+        "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+        "classification": "source_structure",
+        "evidence_class": "primary",
+        "id": "chen_jiru_seasonal_credit",
+        "kind": "source",
+        "limits": "建议不是已放债；不得据此校准全国利率、借款额、履行率或所有江南县份。没有县年样本。 ",
+        "locator": "馆藏作品号故书00035600001，馆方释文；县名和确年未定",
+        "material_kind": "museum_object_transcription",
+        "material_place": "江南语境的租户与田主；本条未确认所论县名",
+        "material_time": "明代书信；本条未确认确切写作年",
+        "numeric_historical_status": "unknown",
+        "quality_level": "mechanism_reference_not_numeric_calibration",
+        "region_scope": "江南语境的租户与田主；本条未确认所论县名",
+        "source_time_status": "unknown",
+        "supports": "按季节归还工本的旧例与灾时借粮、平粜建议不同；出借仍需田主意愿及余力。",
+        "time_scope": "明代书信；本条未确认确切写作年",
+        "title": "元明书翰第七十四册，陈继儒尺牍，故书00035600001",
+        "unit": "qualitative_no_calibrated_quantity",
+        "url": "https://digitalarchive.npm.gov.tw/opendata/Pub/Detail/19929?dep=P&mode=full",
+        "verification": "museum_transcription_rechecked",
+        "version": "opening-evidence/3"
+      },
+      "Numbers": {},
+      "Refs": []
+    },
+    "ming_huidian_registers": {
+      "Text": {
+        "aliases": "大明会典|明会典|大明会典卷之二十",
+        "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+        "classification": "source_structure",
+        "evidence_class": "primary",
+        "id": "ming_huidian_registers",
+        "kind": "source",
+        "limits": "不证明当地已执行、不授权自动折银/缓征；成本、容量与延迟未标定。",
+        "locator": "卷20，洪武二十四年册式、二十六年逐岁取勘及后续核查条文",
+        "material_kind": "normative_compilation",
+        "material_place": "明制规范；不是各地方实际办理的统计",
+        "material_time": "条文跨期；1627–1644县年实效未逐项核见",
+        "numeric_historical_status": "unknown",
+        "quality_level": "mechanism_reference_not_numeric_calibration",
+        "region_scope": "明制规范；不是各地方实际办理的统计",
+        "source_time_status": "unknown",
+        "supports": "分别登记旧管、新收、开除、实在，逐级核算，田产推收过割；不得虚开。",
+        "time_scope": "条文跨期；1627–1644县年实效未逐项核见",
+        "title": "大明会典卷20，黄册与逐级核算",
+        "unit": "qualitative_no_calibrated_quantity",
+        "url": "https://www.shidianguji.com/book/CADAL02088024/chapter/1lddg8fcon7y8",
+        "verification": "online_primary_normative_text_rechecked",
+        "version": "opening-evidence/3"
+      },
+      "Numbers": {},
+      "Refs": []
+    },
+    "grain_carriage": {
+      "Text": {
+        "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+        "classification": "source_structure",
+        "evidence_class": "primary",
+        "id": "grain_carriage",
+        "kind": "source",
+        "limits": "不标定全国商路容量、民运期限或地方交易习惯。",
+        "locator": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+        "material_kind": "official_transport_case",
+        "material_place": "仪真官运与回程；jianghuai聚合区内的局部线路",
+        "material_time": "崇祯二年原历四月初六",
+        "numeric_historical_status": "unknown",
+        "quality_level": "mechanism_reference_not_numeric_calibration",
+        "region_scope": "仪真官运与回程；jianghuai聚合区内的局部线路",
+        "source_time_status": "dated",
+        "supports": "交割、冻阻、修船和回程责任可限制实际通达。",
+        "time_scope": "崇祯二年原历四月初六",
+        "title": "毕自严度支奏议，仪真兑运个案",
+        "unit": "qualitative_no_calibrated_quantity",
+        "url": "https://www.shidianguji.com/book/CADAL02082992/chapter/1lanufgv65fl5",
+        "version": "opening-evidence/3"
+      },
+      "Numbers": {
+        "source_year_first": 1629,
+        "source_year_last": 1629
+      },
+      "Refs": []
+    },
+    "jianghuai_drought": {
+      "Text": {
+        "allowed_channels": "water_loss_bp,recharge_loss_bp",
+        "allowed_input_modes": "external_pressure,conditional_social",
+        "allowed_regions": "jianghuai",
+        "calendar": "source_original_or_not_applicable;no_implicit_conversion",
+        "classification": "source_structure",
+        "evidence_class": "inferred",
+        "id": "jianghuai_drought",
+        "kind": "source",
+        "limits": "不标定2500bp、水库、农时、人口或固定饥荒结局。",
+        "locator": "https://cp.copernicus.org/articles/20/2287/2024/",
+        "material_kind": "historical_reconstruction",
+        "material_place": "江淮，非全国同幅冲击",
+        "material_time": "1640–1641年区域报旱",
+        "numeric_historical_status": "unknown",
+        "quality_level": "mechanism_reference_not_numeric_calibration",
+        "region_scope": "江淮，非全国同幅冲击",
+        "source_time_status": "dated",
+        "supports": "限定外部暴露的地区与时窗；旱情与饥荒须经过本档资源和应对传导。",
+        "time_scope": "1640–1641年区域报旱",
+        "title": "Chen等，崇祯旱情时空研究",
+        "unit": "qualitative_no_calibrated_quantity",
+        "url": "https://cp.copernicus.org/articles/20/2287/2024/",
+        "version": "opening-evidence/3"
+      },
+      "Numbers": {
+        "allowed_input_first_year": 1640,
+        "allowed_input_last_year": 1641,
+        "source_year_first": 1640,
+        "source_year_last": 1641
+      },
+      "Refs": []
+    },
+    "jieyang_1641_earthquake": {
+      "Text": {
+        "aliases": "漳州史志地震|揭阳1641地震",
+        "allowed_channels": "infrastructure_shock_bp",
+        "allowed_input_modes": "external_pressure",
+        "allowed_regions": "lingnan",
+        "calendar": "gregorian_date_as_secondary_reconstruction",
+        "classification": "source_structure",
+        "evidence_class": "secondary",
+        "id": "jieyang_1641_earthquake",
+        "kind": "source",
+        "limits": "未核原震志；不定全岭南震度、设施损率或伤亡。史载震级不换算模型bp。",
+        "locator": "二、邻区辐射及本区强震，第（五）",
+        "material_kind": "secondary_historical_reconstruction",
+        "material_place": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+        "material_time": "1641-11-26（网页二手重建日期）",
+        "numeric_historical_status": "unknown",
+        "quality_level": "mechanism_reference_not_numeric_calibration",
+        "reference_date": "1641-11-26",
+        "region_scope": "广东揭阳东；诏安、东山、云霄波及另列，不能外推全岭南",
+        "reported_depth": "约17公里;secondary_reconstruction_not_model_parameter",
+        "reported_epicentral_intensity": "7度",
+        "reported_magnitude": "Ms5.7",
+        "reported_neighbor_intensity": "诏安、东山、云霄4度",
+        "required_locality": "广东揭阳东材料样区",
+        "source_time_status": "dated",
+        "supports": "揭阳东的一次地震时地记录，可支持局部有限物理风险输入。",
+        "time_scope": "1641-11-26（网页二手重建日期）",
+        "title": "漳州市方志研究室，地震，2017-06-06",
+        "unit": "qualitative_no_calibrated_quantity",
+        "url": "https://zz.fjdsfzw.org.cn/2017-06-06/content_90701.html",
+        "verification": "public_page_section_rechecked",
+        "version": "opening-evidence/3"
+      },
+      "Numbers": {
+        "allowed_input_first_month": 11,
+        "allowed_input_first_year": 1641,
+        "allowed_input_last_month": 11,
+        "allowed_input_last_year": 1641,
+        "source_year_first": 1641,
+        "source_year_last": 1641
+      },
+      "Refs": []
+    }
+  },
+  "contact_contract": {
+    "status": "not_implemented_in_designated_baseline",
+    "authority": "existing docs/WORLD_GATE_ONE.md; latest E decision relayed by engineering owner",
+    "region_ids": [
+      "central_plains",
+      "jianghuai",
+      "joseon",
+      "later_jin",
+      "liaodong",
+      "lingnan",
+      "middle_yangtze",
+      "nanjing",
+      "north_china",
+      "shaanxi_frontier",
+      "shanxi",
+      "shuntian",
+      "sichuan",
+      "songjiang",
+      "southeast",
+      "southwest",
+      "steppe",
+      "suzhou",
+      "xian"
+    ],
+    "no_overseas_candidate_runtime_region": true,
+    "core_owner_confirmation": "prototype_owner: no new preset/activation API in this batch; MarketContacts and existing regional reports must not be treated as activation",
+    "behavioral_cases": "Not run: missing public preset/contact API. This script does not simulate or initialize any uncontacted region.",
+    "required_cases": [
+      "Repeated year/month preset reads, map reveal and rumor reads leave world hash/time/resources/queue/known unchanged.",
+      "Uncontacted next month selects that new month preset; no autonomous orders, settlements or feedback.",
+      "Actual contact initializes once from the applicable preset version/month, with contact basis and explicit asset-scope inclusion ledger.",
+      "Existing actual money/goods relation means active; contradictory uncontacted status is rejected.",
+      "After activation, preset edits cannot overwrite real accounts, in-transit commitments or history; restart does not reinitialize.",
+      "A missing/overlapping/wrong-month preset or unknown source/unit fails explicitly; it does not silently mean zero or activate.",
+      "Knowledge remains recipient/time bound; engine access to a preset does not reveal it to every actor."
+    ],
+    "no_threshold_or_new_world_logic": true
+  },
+  "new_world_advances": 0
+}

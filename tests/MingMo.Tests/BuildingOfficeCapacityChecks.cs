@@ -46,6 +46,7 @@ namespace MingMo.Tests
         public static void Run()
         {
             HousingOfferChecks.Run();
+            ShelterCertificateChecks.Run();
             var world=Open(false);world.AdvanceTo(30);
             var state=world.State;var month=state.Batches[1];
             if(state.Accounts[Region].QualifiedServiceWorkers<=1 || month.OfficeHoursUsed[Region]!=1 ||

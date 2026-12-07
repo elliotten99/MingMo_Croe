@@ -19,12 +19,14 @@ namespace MingMo.Tests
                 Check("public",PublicWorksChecks.Run);
                 Check("regional-office",RegionalOfficeChecks.Run);
                 Check("local-institutions",LocalInstitutionsChecks.Run);
+                Check("local-shelter",LocalShelterChecks.Run);
                 Check("repair-settlement",RepairSettlementChecks.Run);
                 Check("building-exposure",AssetExposureChecks.Run);
                 Check("building-stock",BuildingAssetChecks.RunQuick);
                 Check("building-works",BuildingWorksChecks.Run);
                 Check("building-shared-slots",BuildingOfficeCapacityChecks.Run);
                 Check("building-livelihood",BuildingLivelihoodChecks.Run);
+                Check("shelter-service",ShelterServiceChecks.Run);
                 Check("nonfarm",NonfarmChecks.Run);
                 Check("land",LandChecks.Run);
                 Check("credit",CreditChecks.Run);
