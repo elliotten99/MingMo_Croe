@@ -1,5 +1,6 @@
 """Exercise the offline historical lookup and the real recipient/month visibility boundary."""
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -41,7 +42,7 @@ def verify(args, work):
     check(not run(query + ["--id", key])["entries"], "Configuration appeared as historical material")
     cfg, = run(query + ["--collection", "configuration", "--id", key])["entries"]
     check(cfg["grade"] in ("model_parameter", "synthetic"), "Opening constants must stay explicitly classified")
-    with sqlite3.connect(dbpath.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(dbpath.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         check(not list(db.execute("PRAGMA foreign_key_check")), "Broken source link")
         row = db.execute("SELECT value_json,evidence_id FROM opening_input WHERE year=1640 AND section='Regions' AND subject='shuntian' AND field='People'").fetchone()
         check(row and json.loads(row[0]) > 0 and row[1] == "binding/shuntian/opening", "Missing population field provenance")

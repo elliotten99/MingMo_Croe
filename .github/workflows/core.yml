@@ -5,6 +5,7 @@ permissions:
 jobs:
   offline-core:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -14,7 +15,6 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - run: dotnet build -c Release tests/MingMo.Tests
-      - run: dotnet run --no-build -c Release --project tests/MingMo.Tests
       - run: dotnet build -c Release src/MingMo.Cli
       - uses: actions/setup-python@v5
         with:
@@ -24,3 +24,4 @@ jobs:
       - run: python tests/MingMo.Tests/verify_cli.py --cli src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll --legacy tests/MingMo.Tests/fixtures/pr7-day33.json --timeout 120
       - run: python tests/MingMo.Tests/verify_reference.py --cli src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll
       - run: python -B -m unittest discover -s tests -q
+      - run: dotnet run --no-build -c Release --project tests/MingMo.Tests

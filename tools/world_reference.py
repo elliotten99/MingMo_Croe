@@ -1,5 +1,6 @@
 """Build a derived SQLite index from the released C# opening, and query it offline."""
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -114,7 +115,7 @@ def build(args):
 
 def query(args):
     uri = args.database.resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as db:
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
         conditions, params = ["e.year=?"], [args.year]
         if args.id:
