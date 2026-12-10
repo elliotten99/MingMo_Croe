@@ -56,7 +56,7 @@ namespace MingMo.Core
                 }
                 versions.Add(pair.Key,WorldSave.Digest(rule.Version,release));
             }
-            foreach(var group in this.opening.Routes.GroupBy(e=>string.IsNullOrEmpty(e.Value.Corridor)?e.Key:e.Value.Corridor))
+            foreach(var group in this.opening.Routes.GroupBy(e=>PhysicalCorridor(e.Key,e.Value)))
             {
                 var keys=group.Select(e=>e.Key).ToArray();
                 foreach(var key in keys)corridorEdges.Add(key,keys);
@@ -515,6 +515,14 @@ namespace MingMo.Core
             return room;
         }
 
+        internal static string PhysicalCorridor(string edgeId, RouteSpec edge) =>
+            string.IsNullOrEmpty(edge.Corridor) ? edgeId : edge.Corridor;
+
+        internal static string TradeReturnEdge(Opening opening, RouteSpec edge, IReadOnlyDictionary<string,long> room) =>
+            opening.Routes.Where(x=>x.Value.Origin==edge.Destination && x.Value.Destination==edge.Origin &&
+                                     room.TryGetValue(x.Key,out var remaining) && remaining>0)
+                .OrderBy(x=>x.Value.TravelDays).ThenBy(x=>x.Key,StringComparer.Ordinal).Select(x=>x.Key).FirstOrDefault();
+
         private void DebitCorridor(SortedDictionary<string,long> room,string edge,long amount)
         {
             foreach(var id in corridorEdges[edge])room[id]=Math.Max(0,room[id]-amount);
@@ -581,10 +589,9 @@ namespace MingMo.Core
                 site=edge.Destination;claim.Days=checked(claim.Days+edge.TravelDays);
                 if(trade||p.Kind=="repair_purchase")
                 {
-                    var back=opening.Routes.Where(x=>x.Value.Origin==edge.Destination && x.Value.Destination==edge.Origin && room[x.Key]>0)
-                           .OrderBy(x=>x.Value.TravelDays).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault();
-                    if(back.Key==null)return null;
-                    claim.Back.Insert(0,back.Key);
+                    var back=TradeReturnEdge(opening,edge,room);
+                    if(back==null)return null;
+                    claim.Back.Insert(0,back);
                 }
             }
             if(site!=b.Location)return null;

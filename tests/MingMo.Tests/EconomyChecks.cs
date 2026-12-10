@@ -112,6 +112,39 @@ namespace MingMo.Tests
                   "A physically severed region exchanged goods or published a report over the cut.");
         }
 
+        internal static void BoundedPurchasing()
+        {
+            var input = OpeningMonth(3);
+            input.Accounts["a"].Grain = 40;
+            input.Accounts["c"].Grain = 20;
+            input.RouteRoom["a>b"] = input.RouteRoom["b>a"] = 4;
+            Offer(input,"a","b",20,1);
+            Offer(input,"c","b",10,2);
+            FlowProposal[] Purchases() => Economy.Plan(input).Flows
+                .Where(f=>f.Kind=="trade" && f.Destination=="b").ToArray();
+            var first = Purchases();
+            Check(first.Any(f=>f.Origin=="a" && f.Grain==3 && f.Silver==3) &&
+                  first.Any(f=>f.Origin=="c" && f.Grain==10 && f.Silver==20),
+                  "The physically impossible preferred quantity preempted a real alternative");
+
+            var preferred = input.Known["regional_offer/a/b/1"];
+            preferred.Values.Text["arrival_source"] = "an-already-settled-local-arrival";
+            preferred.Values.Numbers["community_grain"] = 2;
+            input.Options.Parameters["community_exchange_enabled"] = new Record { Numbers = { ["enabled"] = 1 } };
+            input.RouteRoom["a>b"] = input.RouteRoom["b>a"] = 5;
+            var shared = Purchases().Where(f=>f.Origin=="a").ToArray();
+            Check(shared.Length==2 && shared.Any(f=>f.Purpose=="community_exchange" && f.Grain==2) &&
+                  shared.Any(f=>f.Purpose=="grain_market" && f.Grain==1),
+                  "Two offers for one buyer reused the same lane or forgot one return per physical ticket");
+
+            input.RouteRoom["b>a"] = 1;
+            var returnLimited = Purchases();
+            Check(returnLimited.Length==1 && returnLimited[0].Origin=="c" && returnLimited[0].Grain==10,
+                  "A return path with room only for its receipt still displaced an alternative");
+            input.Accounts["c"].Grain = 10;
+            Check(Purchases().Length==0,"A spare budget and route cannot spend a seller's protected grain");
+        }
+
         private static void MigrationReservesReceivingFood()
         {
             var i = OpeningMonth();
@@ -241,6 +274,7 @@ namespace MingMo.Tests
         public static void Run()
         {
             MonthlyViewsAndLocalFood();
+            BoundedPurchasing();
             MigrationReservesReceivingFood();
             SettlementChangesLaterChoice();
             FiscalCustodyAndQualifiedService();

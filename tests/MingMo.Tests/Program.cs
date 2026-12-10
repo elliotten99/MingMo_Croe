@@ -4,11 +4,16 @@ namespace MingMo.Tests
 {
     internal static class Program
     {
-        static int Main()
+        static int Main(string[] args)
         {
             void Check(string name, Action run) { run(); Console.WriteLine("PASS "+name); }
             try
             {
+                if(args.Length==1&&args[0]=="--bounded-purchasing")
+                {
+                    Check("bounded-purchasing",EconomyChecks.BoundedPurchasing);
+                    return 0;
+                }
                 Check("environment",EnvironmentChecks.Run);
                 Check("environment-dynamics",EnvironmentDynamicsChecks.Run);
                 Check("environment-recovery",EnvironmentRecoveryChecks.Run);

@@ -344,6 +344,41 @@ namespace MingMo.Core
 
             public void Migrate() { PlanMovements(); }
 
+            private long TradeRouteLimit(Path path, Dictionary<string,long> alreadyPlanned,
+                                         out Dictionary<string,(long Room,long Forward,long Return)> charges)
+            {
+                var chargesByCorridor = new Dictionary<string,(long Room,long Forward,long Return)>(IdOrder);
+                charges = chargesByCorridor;
+                void Include(string edgeId, bool returning)
+                {
+                    string corridor = World.PhysicalCorridor(edgeId,input.Opening.Routes[edgeId]);
+                    long room = input.RouteRoom[edgeId];
+                    if (!chargesByCorridor.TryGetValue(corridor,out var charge)) charge.Room = room;
+                    charge.Room = Math.Min(charge.Room,room);
+                    if (returning) charge.Return++;
+                    else charge.Forward++;
+                    chargesByCorridor[corridor] = charge;
+                }
+
+                long maximum = long.MaxValue;
+                foreach (string forward in path.Edges)
+                {
+                    string back = World.TradeReturnEdge(input.Opening,input.Opening.Routes[forward],input.RouteRoom);
+                    if (back == null) return 0;
+                    Include(forward,false);
+                    Include(back,true);
+                }
+                foreach (var entry in charges)
+                {
+                    var charge = entry.Value;
+                    alreadyPlanned.TryGetValue(entry.Key,out long prior);
+                    long free = charge.Room-prior;
+                    if (free < charge.Return) return 0;
+                    if (charge.Forward > 0) maximum = Math.Min(maximum,(free-charge.Return)/charge.Forward);
+                }
+                return maximum;
+            }
+
             public void Trade()
             {
                 if (!Enabled("trade_enabled")) return;
@@ -378,6 +413,8 @@ namespace MingMo.Core
                 // buyers at the same rank compete together for each seller's surplus.
                 int ranks = choices.Count == 0 ? 0 : choices.Values.Max(v => v.Count);
                 var reservedAgainst = new Dictionary<(string Buyer,string Offer),long>();
+                var ownRouteUse = choices.Keys.ToDictionary(buyer=>buyer,buyer=>new Dictionary<string,long>(IdOrder),IdOrder);
+                var routeCharges = new Dictionary<string,Dictionary<string,(long Room,long Forward,long Return)>>(IdOrder);
                 for (int rank = 0; rank < ranks; rank++)
                 {
                     var requests = new Dictionary<string, Dictionary<string, long>>(IdOrder);
@@ -387,6 +424,13 @@ namespace MingMo.Core
                         var b = choices[buyer][rank];
                         reservedAgainst.TryGetValue((buyer,b.Offer.Id),out var claimed);
                         long want = Math.Min(Math.Max(0,b.Amount-claimed), Math.Min(locals[buyer].NeedToBuy, locals[buyer].Spendable / b.Price));
+                        // A buyer can only plan against its own use and capacity already
+                        // visible at this cutoff. Other buyers still compete in World.Clear.
+                        if (!merchantStock.ContainsKey(b.Partner) && want > 0)
+                        {
+                            want = Math.Min(want,TradeRouteLimit(b.Path,ownRouteUse[buyer],out var charges));
+                            routeCharges[buyer] = charges;
+                        }
                         if (want <= 0) continue;
                         if (!requests.TryGetValue(b.Partner, out var bids))
                             requests[b.Partner] = bids = new Dictionary<string, long>(IdOrder);
@@ -406,7 +450,17 @@ namespace MingMo.Core
                             reservedAgainst[(buyer,b.Offer.Id)]=checked(claimed+share.Value);
                             locals[buyer].NeedToBuy -= share.Value;
                             locals[buyer].Spendable -= silver;
-                            if(port)merchantStock[seller]-=share.Value;else locals[seller].Sale-=share.Value;
+                            if (port) merchantStock[seller] -= share.Value;
+                            else
+                            {
+                                locals[seller].Sale -= share.Value;
+                                var own = ownRouteUse[buyer];
+                                foreach (var entry in routeCharges[buyer])
+                                {
+                                    own.TryGetValue(entry.Key,out long prior);
+                                    own[entry.Key] = checked(prior+entry.Value.Forward*share.Value+entry.Value.Return);
+                                }
+                            }
                             string channel=port?"port_resale":b.Community?"community_exchange":b.Offer.Values.S("market_channel","grain_market");
                             Flow("trade",seller,buyer,b.Path,b.Offer.BatchId,grain:share.Value,silver:silver,
                                 purpose:channel,authorization:port||b.Community||MarketRegisters?b.Offer.Id:"");
