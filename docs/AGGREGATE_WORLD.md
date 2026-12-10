@@ -6,7 +6,14 @@
 
 ## 运行与查账
 
-在仓库根目录使用 Python 3.12。Windows 可将下列命令的 `python` 替换为 `py -3.12`。
+下列命令用于复跑七区原版，请先从相同仓库创建独立工作树；不要直接在当前 `main` 执行并与这份历史证据比对，因为默认入口已演进。
+
+```sh
+git worktree add --detach ../mingmo-seven-region-reference f058335798e606dd3eadf322f94ea46032ef0eb2
+cd ../mingmo-seven-region-reference
+```
+
+使用 Python 3.12。Windows 可将下列命令的 `python` 替换为 `py -3.12`。历史取证见[七区联合运行实测](GLOBAL_RESULT.md)。
 
 ```sh
 python -B -m mingmo_core
