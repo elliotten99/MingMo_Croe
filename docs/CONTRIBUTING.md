@@ -1,34 +1,24 @@
 # 并行开发与交接
 
-先读[当前工程基线](STATUS.md)、[工程约束](CORE_SCOPE.md)及 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)，核对任务基线 SHA、唯一负责人及可写路径。当前七线为集成与政体、共享 World、自然人口、经济财政、地方制度、史料数据、独立验收。由实际 Issue 分配模型及负责人，必要时明示备选；不为每个领域再起一套服务。
+[Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 是现行分工与证据入口。既有 PR 优先接续；使用独立 worktree 或独立克隆，不共用可写 checkout。只通过 PR 集成，不强推；先声明共享契约兼容性，再通知调用方。关键改动需要独立复核。
+
+## 机械校验
 
 ```sh
-git fetch origin
-git worktree add -b agent/T042-scope ../mingmo-T042 origin/main
-cd ../mingmo-T042
-git status --short --branch
-git rev-parse HEAD
+python -B tools/agent_policy.py example task
+python -B tools/agent_policy.py example receipt
+python -B tools/agent_policy.py check-task CARD.json --check-diff
+python -B tools/agent_policy.py check-receipt RECEIPT.json
+python -B tools/agent_policy.py lint
+python -B tools/core_check.py core --plan
 ```
 
-无法共享 Git 元数据时用独立克隆＋任务分支；不共用一个 checkout。已有同任务 PR 时沿该分支继续，不重启一份副本。按 [README](../README.md) 验启动和相关测试后再推分支开 PR；仅文档改动则核链接、引用和变更范围，并注明未跑模拟回归。
+`example` 打印占位模板；将真实任务卡和原始回执放在私有交接处，不提交内部卡或凭据。省略 `--check-diff` 可在开工前单验卡；带它时检查相对固定祖先提交的所有路径，包含本地未跟踪文件。目录授权以 `/` 结尾。校验只管可观察的格式、声明和路径，不能证明负责人真的经过授权、模型确实被调用、历史材料可公开，或验收测试真的跑过。依赖、公开边界和是否合并仍由责任人判断。
 
-交接：任务、状态、基线 SHA、分支/提交/PR、改了哪些路径、契约影响、实际验收命令和结果、未跑项、阻塞和下一步。不报告没有推送的提交为远端成果。不把私有文件、未确认设计和凭据写进 Issue/PR。
+`smoke` 只编译 CLI 和核核心指纹；`core` 去掉 `--plan` 后执行与 CI 相同的离线项目检查。线上 Windows/Linux、Unity Editor、真实 Player、第一关和长档性能各自绑定版本；失败或未跑分开写。涉及时间、回执或存档时，除此之外还需针对性检查分段推进、在途存读和重复提交。OhMyGame Canvas 不等于实际运行。
 
-集成人按依赖收 PR；边界改动先声明兼容性，再通知消费者。涉及时间、回执或存档，要评估分段推进、在途存读和重复提交。至少换一位评审者看关键改动。仓库规则和 CI 可用性以实际状态为准，不把文字约定当成强制保护。
+## 需要判断的边界
 
-纯 C# 是正式规则来源。Python 保留用于旧版复跑、资料导出和回归。涉及 Unity 时分别报告 Editor 构建与真实 Player 运行，并绑定核心身份和存档对照；OhMyGame 的设计／Canvas 回执不是试玩验收。
-
-## 云端分线与低成本长期工作流
-
-- Issue #9 是世界底座的现行任务和验收入口；不要另建一份重复进度。独立设计评审线只裁决契约和产品范围；七个工程域各管自己的代码。集成/发行仅 INT，世界状态、时钟、提交和存档仅 CORE 写。QA 不代写事实，CI 排障不改世界规则。
-- 每次从仓库固定 SHA 和已有任务继续。各线独立 worktree 或隔离目录，干净开工、非强推提交；活跃父子 PR 不重基不删除，过期内容移除前先看引用、唯一证据和历史回归。
-- 云端依赖 .NET 8 SDK、Python 3.12、Git，以及可核对仓库权限的连接；基线不要求 Unity GUI、模型、秘密或 GitHub Actions 可启动。复现用到原件时从正式连接取仓库，不换成旧本机树；本机仅补 Windows/Unity 实测。绑定方式能查到才标「已挂载」。
-- 每张执行卡记录：任务号、负责人、基线→当前 SHA、可写范围、依赖、规则与开局版本、实际命令/退出码、证据链接、未跑项、下一动作和恢复条件。没有新失败证据不全文重读；多套主控只交换这张卡，不交换完整聊天。
-- 架构冲突或集成裁决用已授权最高档（如可用的 GPT-6.2 Astra Ultra）；无歧义常规实现按成本/速度用 Sol 或 Kimi Code，图文和大原件用合适的 Terra/Gemini/Kimi 档。每线保留可用的不同供应商备选，先核工作区访问与额度；不自动充值、不因同池换名误报恢复。纯编译、账式、重放和固定检查不调用模型。
-
-### 验证分层与托管 Runner 中断
-
-1. 日常先按改动运行小范围测试；`python tools/core_check.py smoke` 仅编译 CLI 和核核心身份，不是全回归。
-2. 进评审的固定候选可走 `python tools/core_check.py core`；同样八条命令，适用于独立 Windows/Linux 执行器。用 `--plan` 看步骤而不运行，用 `--root` 明确隔离源目录。记录源码身份、Python/.NET/平台、各命令真实输出；失败时后续明确未跑，不转成通过。
-3. 正式发版必须继续满足当前要求的双平台检查、Unity 实机、第一关独立长跑和性能基准，分别记版本。线下通过不能代替 GitHub 标为托管通过；待 Runner 恢复，把同一确切提交补验。若托管任务未分到 Runner，先读注释，不为同一失败签名循环重跑。
-4. 建议待故障定位后另审托管降重：预合并候选以 PR 为主，主线 push 留作合并后回归；同 PR 旧运行按并发组取消，发版仍保留完整矩阵。此文与便携脚本本身不改 GitHub Actions 触发器、权限或账单。
+- 七线按 Issue 写权限；集成/发行由 INT 执行，World、存档、阶段和事实结算由 CORE 持唯一写权。QA 只记证据，不写生产事实；CI 排障不改世界规则。纯 C# 为规则来源，Python 是迁移和工具。
+- 脚本/CI（0）优先；机械整理用轻量（1）；常规实现用胜任的普通编码档（2）；共享契约、跨域争议和最终裁决才用最强已授权模型（3），先有最小复现与反例。批准范围不明或额度用完，不自动升档、充值或启用额外付费。执行回执要区分计划和可核的实际模型；凭据缺失记未披露。
+- 候选、已合并、独立验收不是一件事。交接含真实代码版本、影响、验证命令、未解决反例与恢复条件。没有必要不要向新任务塞完整聊天、旧样件或别线文件。见[当前项目索引](PROJECT_INDEX.md)及[保留与清理](REPOSITORY_HYGIENE.md)。

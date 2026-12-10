@@ -20,10 +20,12 @@ def steps(tier: str, py: str) -> list[list[str]]:
     return [
         ["dotnet", "build", "-c", "Release", TESTS],
         cli,
+        [py, "tools/agent_policy.py", "lint"],
         identity,
         [py, "tools/check_opening_migration.py", "--cli", CLI],
         [py, TESTS + "/verify_cli.py", "--cli", CLI, "--legacy", FIXTURE, "--timeout", "120"],
         [py, TESTS + "/verify_reference.py", "--cli", CLI],
+        [py, "-B", "-m", "unittest", "discover", "-s", TESTS, "-p", "test_world_reference_query.py", "-q"],
         [py, "-B", "-m", "unittest", "discover", "-s", "tests", "-q"],
         ["dotnet", "run", "--no-build", "-c", "Release", "--project", TESTS],
     ]

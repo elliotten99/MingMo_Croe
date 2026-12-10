@@ -18,7 +18,8 @@ class CoreCheckTests(unittest.TestCase):
         r = self.plan("core")
         self.assertEqual(r.returncode, 0, r.stderr)
         for key in ("tests/MingMo.Tests", "tools/check_opening_migration.py",
-                    "verify_cli.py", "verify_reference.py", "unittest discover", "dotnet run --no-build"):
+                    "verify_cli.py", "verify_reference.py", "test_world_reference_query.py",
+                    "tools/agent_policy.py lint", "unittest discover", "dotnet run --no-build"):
             self.assertIn(key, r.stdout, key)
     def test_invalid_tier_does_not_fall_back_to_pass(self):
         self.assertNotEqual(self.plan("unknown").returncode, 0)
