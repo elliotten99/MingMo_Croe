@@ -220,13 +220,16 @@ namespace MingMo.Core
                     recipients.Silver=checked(recipients.Silver+job.Worked);
                     paid.Numbers["worked_hours"]=job.Worked;paid.Numbers["paid_silver"]=job.Worked;
                     paid.Numbers["fiber_used"]=job.Worked;paid.Numbers["output_units"]=job.Worked;
+                    // Natural settlements have posted; this month's physical departures clear later.
+                    paid.Numbers["resident_migration_out_at_pay"]=holder.MigrationOut;
+                    paid.Numbers["resident_deaths_at_pay"]=holder.Deaths;
                     if(EarnedLivelihood)
                     {
                         recipients.Text["last_wage_basis"]=paid.Basis;
                         recipients.Numbers["last_wage_month"]=job.Month;
                         recipients.Numbers["last_wage_hours"]=job.Worked;
-                        recipients.Numbers["last_wage_migration_out"]=state.Accounts[job.Region].MigrationOut;
-                        recipients.Numbers["last_wage_deaths"]=state.Accounts[job.Region].Deaths;
+                        recipients.Numbers["last_wage_migration_out"]=holder.MigrationOut;
+                        recipients.Numbers["last_wage_deaths"]=holder.Deaths;
                     }
                     journal.Add(paid);
                 }

@@ -131,7 +131,7 @@ namespace MingMo.Core
                     Need(account.MigrationOut>=old.N("migration_out")&&account.Deaths>=old.N("deaths"),"resident exit counters reversed");
                     exits=(long)BigInteger.Min(long.MaxValue,(BigInteger)account.MigrationOut-old.N("migration_out")+account.Deaths-old.N("deaths"));
                 }
-                var sources=new SortedDictionary<string,Fact>(StringComparer.Ordinal);
+                var sources=new SortedDictionary<string,(Fact Receipt,long Out,long Deaths)>(StringComparer.Ordinal);
                 foreach(var f in receipts.Where(f=>f.Topic=="private_wage_settled"&&f.Subject==rid))
                 {
                     Need(f.N("as_of")==input.Month-1&&input.Month>1,"pay is not a completed prior period");
@@ -139,13 +139,32 @@ namespace MingMo.Core
                         f.S("recipient")=="wage:"+rid+":"+Group&&f.S("task")==Task,"pay belongs to another group, holder or task");
                     Need(f.N("worked_hours")>0&&f.N("paid_silver")==f.N("worked_hours")&&f.N("output_units")==f.N("worked_hours"),
                         "pay must cite actual one-silver cotton spinning work and output");
+                    bool hasOut=f.Numbers.TryGetValue("resident_migration_out_at_pay",out long paidOut);
+                    bool hasDeaths=f.Numbers.TryGetValue("resident_deaths_at_pay",out long paidDeaths);
+                    Need(hasOut==hasDeaths,"incomplete exit counters on pay receipt");
+                    // Older receipt inputs only prove the prior opening. Keep that conservative bound.
+                    long openingOut=old.N("migration_out"),openingDeaths=old.N("deaths");
+                    if(!hasOut){paidOut=openingOut;paidDeaths=openingDeaths;}
+                    Need(paidOut>=openingOut&&paidOut<=account.MigrationOut&&
+                        paidDeaths>=openingDeaths&&paidDeaths<=account.Deaths,"pay exit counters outside the completed period");
                     if(sources.TryGetValue(f.Basis,out var previous))
-                        Need(previous.N("worked_hours")==f.N("worked_hours")&&previous.N("paid_silver")==f.N("paid_silver")&&
-                            previous.N("output_units")==f.N("output_units"),"conflicting duplicate pay receipt");
-                    else sources.Add(f.Basis,f);
+                        Need(previous.Receipt.N("worked_hours")==f.N("worked_hours")&&previous.Receipt.N("paid_silver")==f.N("paid_silver")&&
+                            previous.Receipt.N("output_units")==f.N("output_units")&&previous.Out==paidOut&&previous.Deaths==paidDeaths,
+                            "conflicting duplicate pay receipt");
+                    else sources.Add(f.Basis,(f,paidOut,paidDeaths));
                 }
                 long paidHours=0,paidSilver=0;
-                foreach(var f in sources.Values){paidHours=checked(paidHours+f.N("worked_hours"));paidSilver=checked(paidSilver+f.N("paid_silver"));}
+                long earliestOut=account.MigrationOut,earliestDeaths=account.Deaths;
+                foreach(var source in sources.Values)
+                {
+                    paidHours=checked(paidHours+source.Receipt.N("worked_hours"));
+                    paidSilver=checked(paidSilver+source.Receipt.N("paid_silver"));
+                    earliestOut=Math.Min(earliestOut,source.Out);
+                    earliestDeaths=Math.Min(earliestDeaths,source.Deaths);
+                }
+                // One aggregate exit bound, rather than charging the same observed exits to every receipt.
+                long exitsSincePay=(long)BigInteger.Min(long.MaxValue,
+                    (BigInteger)account.MigrationOut-earliestOut+account.Deaths-earliestDeaths);
                 if(paidHours>0)Need(old!=null&&paidHours<=old.N("available_workers")&&paidHours<=old.N("nonfarm_workers"),
                     "paid work exceeds the preceding real willing labour pool");
                 long afterFood=checked(account.Grain+settled.Produced-settled.Consumed);
@@ -157,8 +176,9 @@ namespace MingMo.Core
                     "housing is not actual local resident capacity");
                 bool housingSecure=housingKnown&&housing.UsableCapacity>=account.People;
                 long physical=Math.Min(settled.NonfarmWorkers,account.People);
-                long willing=Choose(physical,trial,paidHours,exits,foodSecure&&housingSecure,feedback);
-                long retained=feedback?Math.Min(willing,Math.Max(0,paidHours-Math.Min(paidHours,exits))):0;
+                long willing=Choose(physical,trial,paidHours,exitsSincePay,foodSecure&&housingSecure,feedback);
+                long remaining=paidHours-Math.Min(paidHours,exitsSincePay);
+                long retained=feedback?Math.Min(willing,remaining):0;
                 var next=new Record();next.Numbers["month"]=input.Month;next.Numbers["migration_out"]=account.MigrationOut;
                 next.Numbers["deaths"]=account.Deaths;next.Numbers["nonfarm_workers"]=settled.NonfarmWorkers;
                 next.Numbers["available_workers"]=willing;
@@ -171,10 +191,11 @@ namespace MingMo.Core
                 fact.Text["cohort_identity"]="aggregate_only_no_individual_exit_or_tenure_claim";
                 fact.Numbers["as_of"]=input.Month;fact.Numbers["workers"]=willing;
                 fact.Numbers["nonfarm_workers"]=settled.NonfarmWorkers;fact.Numbers["renewal_willing_lower_bound"]=retained;
-                fact.Numbers["paid_workers_remaining_lower_bound"]=Math.Max(0,paidHours-Math.Min(paidHours,exits));
+                fact.Numbers["paid_workers_remaining_lower_bound"]=remaining;
                 fact.Numbers["trial_workers"]=willing-retained;fact.Numbers["source_paid_month"]=paidHours>0?input.Month-1:0;
                 fact.Numbers["source_worked_hours"]=paidHours;fact.Numbers["source_paid_silver"]=paidSilver;
-                fact.Numbers["all_resident_exits"]=exits;fact.Numbers["household_grain_after_consumption"]=afterFood;
+                fact.Numbers["all_resident_exits"]=exits;fact.Numbers["all_resident_exits_since_pay"]=exitsSincePay;
+                fact.Numbers["household_grain_after_consumption"]=afterFood;
                 fact.Numbers["food_reserve_required"]=reserve>long.MaxValue?long.MaxValue:(long)reserve;
                 fact.Numbers["food_secure"]=foodSecure?1:0;fact.Numbers["housing_known"]=housingKnown?1:0;
                 fact.Numbers["housing_secure"]=housingSecure?1:0;fact.Numbers["feedback_enabled"]=feedback?1:0;
