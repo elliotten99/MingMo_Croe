@@ -74,9 +74,13 @@ namespace MingMo.Core
                         Vacancies = a.People == 0 ? 0 : Math.Min(sale / ration, Math.Max(1, a.People / 12)),
                         Spendable = Math.Max(0, a.Silver - a.WorkingCapital - Math.Max(2, a.Need / 3))
                     };
+                    ApplyGranary(id, locals[id], inboundPeople, arriving.Where(p => p.Kind == "trade").Sum(p => p.Grain));
                     PrepareReception(id,locals[id],inboundPeople,inboundGrain);
                 }
             }
+
+            private bool StaffedCollection => input.Options.Parameters.TryGetValue("population_composition", out var setting)
+                && setting.N("enabled") == 1 && Enabled("clerical_collection_enabled");
 
             private bool Enabled(string name)
             {
@@ -177,6 +181,14 @@ namespace MingMo.Core
                     var staffed=qualified-marketHours;row.Numbers["market_office_hours"]=marketHours;
                     var basic = staffed / 3 + (staffed % 3 == 0 ? 0 : 1);
                     var ordinary = Math.Min(staffed, checked(basic + a.CivilCapacityBonus));
+                    if (StaffedCollection)
+                    {
+                        // The ordinary office already handles part of the work with general staff.
+                        // One remaining professional shift handles at most one additional existing unit.
+                        row.Numbers["general_collection_capacity"] = ordinary;
+                        var extra = Math.Min(staffed - ordinary, a.ClericalServiceWorkers);
+                        ordinary += extra;
+                    }
                     var capacity = RegionalDues.Capacity(row, staffed, ordinary);
                     row.Numbers["assessed"] = assessed;
                     row.Numbers["remitted"] = remitted;
@@ -219,6 +231,7 @@ namespace MingMo.Core
                             quote.Numbers["grain"] = regular ? local.Sale : Math.Min(local.Sale, Math.Max(1, (a.Need + 2) / 3));
                             quote.Numbers["unit_price"] = regular || local.Sale > checked(2 * a.Need) ? 1 : 2;
                             quote.Numbers["host_places"] = local.Vacancies;
+                            DescribeBuildingRoom(id, quote);
                             HostHistory(id,buyer,quote);
                             quote.Numbers["food_need"] = local.NeedToBuy;
                             quote.Numbers["buying_budget"] = local.Spendable;
@@ -310,7 +323,21 @@ namespace MingMo.Core
                             ? register.S("register_authorization") : "";
                         Flow(c.Rule.Kind, from, entry.Key.To, c.Path, c.Rule.Basis, silver: part.Value,
                             purpose: c.Rule.Purpose, authorization: certificate);
-                        if (c.Rule.Kind == "tax") locals[from].Spendable -= part.Value;
+                        if (c.Rule.Kind == "tax")
+                        {
+                            locals[from].Spendable -= part.Value;
+                            if (StaffedCollection)
+                            {
+                                long specialized = Math.Min(part.Value, register.N("ordinary_capacity"))
+                                    - register.N("general_collection_capacity");
+                                if (specialized > 0)
+                                {
+                                    result.OfficeHoursUsed.TryGetValue(from, out var otherHours);
+                                    result.OfficeHoursUsed[from] = checked(otherHours + specialized);
+                                    result.ClericalHoursUsed[from] = specialized;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -399,6 +426,13 @@ namespace MingMo.Core
                 }
             }
 
+            public void QuoteWorkerFood()
+            {
+                if (!PrivateEmployment.EarnedLivelihood(input) || !Enabled("market_reports_enabled")) return;
+                foreach (var local in locals.OrderBy(p => p.Key, IdOrder))
+                    PrivateEmployment.QuoteWorkerFood(input, result, local.Key, local.Value.Sale);
+            }
+
             public void Credit() { PrivateCredit.Plan(input, result, roads); }
         }
 
@@ -416,6 +450,8 @@ namespace MingMo.Core
             market.Migrate();
             market.Trade();
             market.Credit();
+            market.QuoteWorkerFood();
+            PublicMaterialMarket.Plan(input,result);
             return result;
         }
 

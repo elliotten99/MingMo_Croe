@@ -19,7 +19,7 @@ namespace MingMo.Core
         static bool Reached(MonthInput i,Observation n)
         { return n.Status=="received" && n.Id.Length>0 && n.SourceMonth>0 && n.SourceMonth<n.ReceivedMonth && n.ReceivedMonth<=i.Month; }
 
-        static Fact Prior(MonthInput i,string domain,string topic,string rid)
+        internal static Fact Prior(MonthInput i,string domain,string topic,string rid)
         {
             if(!i.PreviousFacts.TryGetValue(domain,out var fs))return null;
             return fs.SingleOrDefault(f=>f.Topic==topic && f.Subject==rid &&
@@ -39,14 +39,14 @@ namespace MingMo.Core
             Add(stock,basis,units);
         }
 
-        internal static void Consume(DomainState state,string rid,string asset,long units,Fact outcome)
+        internal static void Consume(DomainState state,string rid,string asset,long units,Fact outcome,Func<string,bool> eligible=null)
         {
             if(units==0)return;
             var stock=state.Row("public_store/"+rid+"/"+asset);
             while(units>0)
             {
                 if(stock.Refs.Count==0)throw new InvalidOperationException("Public material lacks a delivered lot: "+rid+"/"+asset);
-                string basis=stock.Refs[0];
+                string basis=eligible==null?stock.Refs[0]:stock.Refs.First(eligible);
                 long used=Math.Min(units,stock.N(basis));
                 if(used<=0)throw new InvalidOperationException("Nonpositive public stock lot");
                 if(outcome!=null)
@@ -55,12 +55,152 @@ namespace MingMo.Core
                     Add(outcome,"input/"+asset+"/"+basis,used);
                 }
                 units-=used;Add(stock,basis,-used);
-                if(stock.N(basis)==0){stock.Refs.RemoveAt(0);stock.Numbers.Remove(basis);}
+                if(stock.N(basis)==0){stock.Refs.Remove(basis);stock.Numbers.Remove(basis);}
             }
+        }
+
+        static void ReceiveRepairLots(MonthInput i,DomainState state,string rid,Record stock)
+        {
+            if(!i.PreviousFacts.TryGetValue("settlement",out var settlements))return;
+            foreach(var lot in settlements.Where(f=>f.Topic=="repair_materials_delivered" &&
+                f.Subject==rid && f.N("as_of")==i.Month-1).OrderBy(f=>f.Basis,StringComparer.Ordinal))
+            {
+                string id=lot.Basis, claim=lot.S("case_id");
+                if(id.Length==0 || claim.Length==0 || !lot.Refs.Contains(id) ||
+                    lot.N("tools")!=1 || lot.N("building_material")!=1)
+                    throw new InvalidOperationException("Incomplete settled repair kit at "+rid);
+                string key="repair_delivery/"+rid+"/"+id;
+                if(state.Rows.ContainsKey(key))continue;
+                var receipt=state.Row(key);
+                receipt.Text["case_id"]=claim;receipt.Numbers["settled_month"]=lot.N("as_of");
+                receipt.Numbers["received_month"]=i.Month;receipt.Refs.AddRange(lot.Refs);
+                if(lot.S("controller").Length>0)receipt.Text["controller"]=lot.S("controller");
+                if(state.Rows.TryGetValue("building_supply/"+claim,out var earmark))
+                {
+                    receipt.Text["family"]=earmark.S("family");receipt.Text["operation"]=earmark.S("operation");
+                    receipt.Text["kind"]=lot.S("kind");
+                }
+                foreach(string asset in new[]{"building_material","tools"})
+                {
+                    Store(state,rid,asset,1,lot,i.Month-1);
+                    Add(stock,asset,1);Add(stock,asset+"_received",1);
+                }
+                if(state.Rows.TryGetValue("repair_request/"+rid,out var request) && request.S("case_id")==claim)
+                    request.Text["delivered_pool"]=id;
+            }
+        }
+
+        // One limited civil request per confirmed loss. Each subsequent kit
+        // needs evidence that the preceding kit's work reduced an actual loss.
+        static void ReviewRepairRequest(MonthInput i,DomainPlan p,string rid,Record stock,Fact pressure,Fact completed,bool held,BuildingWorks.Opportunity building,Observation market)
+        {
+            if(!i.Options.Parameters.TryGetValue("repair_procurement",out var policy) || policy.N("enabled")!=1 ||
+                pressure==null)return;
+            string rowKey="repair_request/"+rid, controller=i.Jurisdictions[rid].Controller;
+            p.State.Rows.TryGetValue(rowKey,out var request);
+            if(BuildingWorks.Enabled(i) && p.State.Rows.TryGetValue("asset_office/"+rid,out var underway) &&
+                (underway.S("status")=="started" || underway.N("completed_month")==i.Month))
+            {
+                if(request!=null){request.Numbers["reviewed"]=i.Month;request.Numbers["uncovered"]=0;}
+                return;
+            }
+            long damage=pressure.N("infrastructure_damage");
+            if(building?.Operation=="new_build" && stock.N("credits")<=0)building=null;
+            long finished=completed?.N("reconstruction_units")??0;
+            long awaitingVerification=stock.N("reconstruction_work_month")==i.Month-1?stock.N("reconstruction_work_units"):0;
+            if(finished>0)
+            {
+                stock.Numbers["reconstruction_work_month"]=i.Month;
+                stock.Numbers["reconstruction_work_units"]=finished;
+            }
+            if(request!=null && request.S("delivered_pool").Length>0)
+            {
+                if(request.N("work_month")>0 && request.N("work_month")==i.Month-2 && pressure.N("infrastructure_repaired")>0)
+                    request.Numbers["verified_month"]=i.Month;
+                if(finished>0 && completed.Refs.Contains(request.S("delivered_pool")))
+                    request.Numbers["work_month"]=i.Month;
+            }
+            string family=building?.Stock.Family??"", op=building?.Operation??"";
+            bool uncovered=building==null
+                ?damage>checked(finished+awaitingVerification) && BuildingWorks.FreeKits(p.State,rid,stock,"","")==0
+                :BuildingWorks.FreeKits(p.State,rid,stock,family,op)==0;
+            if(request!=null)
+            {
+                request.Numbers["uncovered"]=uncovered?1:0;
+                request.Numbers["reviewed"]=i.Month;
+            }
+            if(building==null && damage==0 || request!=null && (request.S("controller")!=controller || request.S("family")!=family || request.S("operation")!=op))
+            {
+                if(request!=null)request.Numbers["closed"]=1;
+                if(damage==0 && building==null)return;
+            }
+            if(held || !Enabled(i,"service_enabled") || !Enabled(i,"material_issue_enabled") ||
+                !i.Opening.Polities.ContainsKey(controller) || !uncovered)return;
+            // Earlier openings suppress all new requests while any kit is on its way.
+            // The candidate separates a district inquiry from warehouse clearance:
+            // an unseen consignment for another case cannot change its signed intent.
+            if(!ProjectReconfirmation.Enabled(i) && i.Pools.Any(f=>(f.Kind=="repair_purchase" || f.Kind=="repair_gift") &&
+                f.Destination=="repair_escrow:"+rid && f.Status=="in_transit"))return;
+
+            string claim="";
+            if(request!=null && request.N("closed")==0)
+            {
+                claim=request.S("case_id");
+                if(request.S("delivered_pool").Length!=0)
+                {
+                    if(building==null && request.N("verified_month")==0)return;
+                    if(building!=null && !BuildingWorks.PriorProjectPosted(p.State,i,rid,request.S("delivered_pool")))return;
+                    claim="";
+                }
+                else if(request.N("valid_until")>=i.Month)return;
+            }
+            if(i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid])return;
+            if(building?.PreviousRequest!=null)claim=building.PreviousRequest.Values.S("case_id");
+            if(claim.Length==0)claim="repair/"+rid+"/"+controller+"/"+i.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var values=new Record();
+            values.Text["region"]=rid;values.Text["controller"]=controller;
+            values.Text["case_id"]=claim;values.Text["observation_key"]=claim;
+            values.Numbers["units"]=1;values.Numbers["as_of"]=i.Month;
+            values.Numbers["valid_until"]=checked(i.Month+11); // Twelve synthetic monthly periods, issue month included.
+            values.Refs.Add(Evidence(pressure,i.Month-1));
+            if(building!=null)
+            {
+                values.Text["family"]=family;values.Text["operation"]=op;
+                values.Refs.Add(building.Stock.Basis);values.Refs.Add(building.Evidence);
+                var earmark=p.State.Row("building_supply/"+claim);earmark.Text["family"]=family;earmark.Text["operation"]=op;
+                DistrictBuildingReview.RememberInquiry(i,rid,earmark,market);
+                if(building.PreviousRequest!=null)
+                {
+                    earmark.Numbers["reconfirmed_month"]=i.Month;
+                    // Only the office retains the source of this decision. Other
+                    // workshops receive normal inquiry terms, not a rival's quote.
+                    earmark.Text["previous_request"]=building.PreviousRequest.Id;
+                    earmark.Text["prior_late_quote"]=building.LateQuote.Id;
+                }
+            }
+            var local=Address(rid);
+            var seen=i.Observations(local,"group_pressure").FirstOrDefault(o=>o.Source==local &&
+                Reached(i,o) && o.SourceMonth==i.Month-1 && o.Values.S("region")==rid);
+            if(seen!=null)values.Refs.Add(seen.Id);
+
+            request=p.State.Row(rowKey);
+            if(building!=null || request.Text.ContainsKey("family")){request.Text["family"]=family;request.Text["operation"]=op;}
+            request.Text["case_id"]=claim;request.Text["controller"]=controller;request.Text["delivered_pool"]="";
+            request.Numbers["uncovered"]=1;request.Numbers["reviewed"]=i.Month;
+            request.Numbers["closed"]=0;request.Numbers["work_month"]=0;request.Numbers["verified_month"]=0;
+            request.Numbers["issued"]=i.Month;request.Numbers["valid_until"]=values.N("valid_until");
+            request.Refs.Clear();request.Refs.AddRange(values.Refs);
+            ++p.OfficeHoursUsed[rid];
+            var recipients=new SortedSet<string>(StringComparer.Ordinal){local,"polity:"+controller};
+            foreach(var road in i.Opening.Routes.Values.Where(e=>e.Origin==rid))
+                recipients.Add(Address(road.Destination));
+            foreach(string address in recipients)
+                p.Signals.Add(new Signal{Sender=local,Recipient=address,Topic="public_material_request",Lag=1,Values=values});
         }
 
         static void Receive(MonthInput i,DomainPlan p,string rid,Record r)
         {
+            ReceiveRepairLots(i,p.State,rid,r);
             var supplies=Prior(i,"nonfarm","regional_supplies_delivered",rid);
             if(supplies!=null && r.N("delivery_period")<i.Month-1)
             {
@@ -85,7 +225,7 @@ namespace MingMo.Core
             }
         }
 
-        static void Pay(Record r,DomainState state,Fact f,long amount)
+        internal static void Pay(Record r,DomainState state,Fact f,long amount)
         {
             while(amount>0)
             {
@@ -156,7 +296,7 @@ namespace MingMo.Core
             board.Text["procedure"]="synthetic_local_selection";
         }
 
-        static void BoardWork(DomainPlan p,string rid,Record board,Fact fact,long units)
+        internal static void BoardWork(DomainPlan p,string rid,Record board,Fact fact,long units)
         {
             Consume(p.State,rid,"appointment/"+board.S("authority"),units,fact);
             foreach(string original in fact.Refs.ToArray())
@@ -209,7 +349,7 @@ namespace MingMo.Core
         { return service=="care"?care:service=="reception"?reception:service=="reconstruction"?damage:0; }
 
         static Fact Complete(MonthInput i,DomainPlan p,string rid,Record r,Record shift,Fact social,
-            long care,long reception,long damage,ref long cloth,ref long clothUsed)
+            long care,long reception,long damage,LocalShelter shelter,ref long cloth,ref long clothUsed)
         {
             if(shift.N("work_month")!=i.Month-1 || shift.N("requested")==0)return null;
             long available=Math.Max(0,social.N("public_labor_used")-shift.N("ordinary_work"));
@@ -218,8 +358,15 @@ namespace MingMo.Core
             string service=shift.S("service");
             bool authorized=Enabled(i,"material_issue_enabled") && shift.S("custodian")==i.Jurisdictions[rid].Controller;
             long issued=authorized?shift.N("material_limit"):0;
-            long usable=service=="reconstruction"?Math.Min(issued,Available(r,service,cloth)):checked(r.N("credits")+Math.Min(issued,cloth));
+            long usable=service=="reconstruction"?Math.Min(issued,BuildingWorks.FreeKits(p.State,rid,r,"","")):checked(r.N("credits")+Math.Min(issued,cloth));
             long units=Math.Min(workers,Math.Min(Need(service,care,reception,damage),usable));
+            bool residentPermit=service=="reception" && shift.S("resident_report").Length>0;
+            if(residentPermit)
+            {
+                bool canIssue=authorized && Enabled(i,"service_enabled") && shelter!=null &&
+                    i.Accounts[rid].QualifiedServiceWorkers>p.OfficeHoursUsed[rid];
+                units=canIssue?Math.Min(units,shelter.Ready):0;
+            }
             long substitutes=shift.N("substitutes");
             long volunteers=shift.N("requested")-substitutes;
             units=Math.Min(units,checked(volunteers+Math.Min(substitutes,r.N("credits"))));
@@ -233,11 +380,19 @@ namespace MingMo.Core
             f.Numbers["service_units"]=units;f.Numbers["care_units"]=service=="care"?units:0;
             f.Numbers["reconstruction_units"]=service=="reconstruction"?units:0;f.Numbers["reception_units"]=service=="reception"?units:0;
             f.Refs.Add(Evidence(social,i.Month-1));
+            if(residentPermit)
+            {
+                ++p.OfficeHoursUsed[rid];f.Numbers["office_hours"]=1;f.Numbers["resident_places"]=units;
+                f.Text["resident_report"]=shift.S("resident_report");f.Text["rechecked_housing_report"]=shelter.Report.Id;
+                f.Refs.Add(shift.S("resident_report"));
+                if(!f.Refs.Contains(shelter.Report.Id))f.Refs.Add(shelter.Report.Id);
+                r.Numbers["resident_permit_until"]=i.Month+2;
+            }
             if(service=="reconstruction")
             {
                 foreach(string key in new[]{"building_material","tools"})
                 {
-                    Consume(p.State,rid,key,units,f);
+                    Consume(p.State,rid,key,units,f,lot=>BuildingWorks.Eligible(p.State,rid,lot,"",""));
                     Add(r,key,-units);Add(r,key+"_used",units);f.Numbers[key+"_used"]=units;
                 }
             }
@@ -345,10 +500,22 @@ namespace MingMo.Core
             long arrivals=Math.Min(social.N("people"),recent);
             long reception=Math.Max(0,arrivals-r.N("host_unoccupied"));
             var shift=p.State.Row("recovery_shift/"+rid+"/"+(i.Month%2));
-            var done=Complete(i,p,rid,r,shift,social,care,reception,damage,ref cloth,ref clothUsed);
+            var shelter=LocalShelter.Read(i,rid,r,market);
+            long arrivalNeed=reception;
+            if(shelter!=null)reception=Math.Max(arrivalNeed,shelter.Ready);
+            var done=Complete(i,p,rid,r,shift,social,care,reception,damage,shelter,ref cloth,ref clothUsed);
             if(done!=null && done.S("service")=="reception")
             {Add(r,"host_unoccupied",done.N("service_units"));r.Numbers["host_expiry"]=i.Month+2;}
+            // Completion can have opened a permit during this cutoff.
+            if(shelter!=null && r.N("resident_permit_until")>=i.Month)
+            {shelter.Ready=0;reception=arrivalNeed;}
             bool hold=Review(i,p,rid,r,advice,pressure);
+            BuildingWorks.Settle(i,p,rid,r,social);
+            var project=BuildingWorks.Choose(i,rid,social,pressure,market);
+            project=BuildingWorks.CompareLocalUse(i,p,rid,r,social,pressure,market,project);
+            project=ProjectReconfirmation.Select(i,p,rid,r,social,pressure,market,project,hold);
+            if(DistrictBuildingReview.Defer(i,p,rid,r,social,pressure,market,project,hold))project=null;
+            ReviewRepairRequest(i,p,rid,r,pressure,done,hold,project,market);
             var services=new[]{("care",care),("reception",reception),("reconstruction",damage)};
             bool activeAdvice=advice!=null && (advice.Values.S("stage")=="persistent" || advice.Values.S("stage")=="crisis");
             // Before choosing, subtract the just-reported and still scheduled work.
@@ -370,12 +537,35 @@ namespace MingMo.Core
             bool learning=social.N("students")>0 && social.N("teachers")>0;
             long spare=Math.Max(0,social.N("working_age")-social.N("care_workers")-social.N("students")-social.N("teachers")-ordinary);
             long request=hold || !Enabled(i,"service_enabled")?0:Math.Min(3,Math.Min(spare,Math.Min(demand,Available(r,service,availableCloth))));
+            bool residentCall=service=="reception" && shelter!=null && shelter.Ready>arrivalNeed;
+            if(residentCall && (other.N("work_month")==i.Month && other.S("resident_report").Length>0 ||
+                i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid]))request=0;
             if(learning && !activeAdvice && shortfall==0 && atRisk==0)request=Math.Min(1,request);
-            long substitutes;
-            request=Enlist(i,p,rid,r,pressure,social,done,stalls,shortfall,request,out substitutes);
+            long builders=0;
+            if(BuildingWorks.Enabled(i) && !hold)
+            {
+                if(service=="reconstruction")
+                    request=Math.Min(request,BuildingWorks.FreeKits(p.State,rid,r,"",""));
+                // Care and reception keep priority. For structural works, avoid
+                // pledging the same on-hand kit to two calls in this month.
+                long shiftLimit=Math.Min(3,spare);
+                long immediate=(service=="care" || service=="reception")?Math.Min(1,request):0;
+                builders=BuildingWorks.Desired(i,p,rid,r,project,shiftLimit-immediate);
+                if(builders>0)
+                {
+                    request=Math.Min(request,shiftLimit-builders);
+                    if(service=="reconstruction")
+                        request=Math.Min(request,Math.Max(0,Available(r,service,cloth)-builders));
+                }
+            }
+            long willing=Enlist(i,p,rid,r,pressure,social,done,stalls,shortfall,checked(request+builders),out long substitutes);
+            request=Math.Min(request,willing);substitutes=Math.Min(request,substitutes);
+            builders=BuildingWorks.Call(i,p,rid,r,project,Math.Min(builders,Math.Max(0,willing-request-r.N("substitute_hours_requested"))),ordinary+request);
             string choice=r.N("withholding")>0?(substitutes>0?"hire_limited_substitute":"withhold_volunteers"):request==0?(hold?"refer_for_review":learning?"retain_schooling":"retain_stores"):
                 service=="reconstruction"?"release_materials":r.N("credits")>0?"use_recovery_grant":"release_cloth";
             shift.Text["service"]=service;shift.Text["basis"]=pressure!=null?Evidence(pressure,i.Month-1):Evidence(social,i.Month-1);
+            if(residentCall && request>0)shift.Text["resident_report"]=shelter.Report.Id;
+            else shift.Text.Remove("resident_report");
             shift.Text["custodian"]=j.Controller;shift.Numbers["material_limit"]=!issue?0:Math.Min(request,
                 service=="reconstruction"?Math.Min(r.N("tools"),r.N("building_material")):availableCloth);
             shift.Numbers["substitutes"]=substitutes;shift.Numbers["work_month"]=i.Month+1;shift.Numbers["requested"]=request;shift.Numbers["ordinary_work"]=ordinary;
@@ -398,6 +588,12 @@ namespace MingMo.Core
             v.Numbers["declined_hours"]=r.N("volunteer_hours_declined");v.Numbers["substitute_hours"]=substitutes;v.Numbers["at_risk"]=atRisk;
             v.Refs.Add(Evidence(social,i.Month-1));if(pressure!=null)v.Refs.Add(Evidence(pressure,i.Month-1));
             if(market!=null)v.Refs.Add(market.Id);if(advice!=null)v.Refs.Add(advice.Id);
+            if(shelter!=null)
+            {
+                shelter.Describe(v);
+                v.Numbers["displaced"]=Math.Max(v.N("displaced"),shelter.Report.Values.N("displaced"));
+                v.Numbers["resident_places"]=done?.N("resident_places")??0;
+            }
             if(done!=null)
             {
                 v.Refs.Add(done.Basis);v.Refs.AddRange(done.Refs);
@@ -406,7 +602,7 @@ namespace MingMo.Core
             }
             foreach(string address in new[]{Address(rid),"polity:"+j.Controller})
                 p.Signals.Add(new Signal{Sender=Address(rid),Recipient=address,Topic="local_recovery_return",Lag=1,Values=v});
-            return request;
+            return checked(request+builders);
         }
     }
 }

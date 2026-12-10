@@ -58,6 +58,36 @@ namespace MingMo.Core
                 }
             }
 
+            // Several realized margins belong to the same merchant. They fund
+            // one order together with its free principal, after its normal reserve.
+            private Fact PortFunding(string buyer, Bid bid, long price)
+            {
+                if (!PrivateEmployment.EarnedLivelihood(input)) return null;
+                var account = input.Accounts[buyer];
+                long left = Math.Min(price, account.N("earned_reinvestment_budget"));
+                if (left <= 0) return null;
+                var house = input.Opening.PrivateHolders[buyer];
+                var funding = new Fact { Topic = "merchant_reinvestment_authorized", Subject = buyer };
+                funding.Text["supplier"] = bid.Partner;
+                foreach (var note in PortReceipts(house, "merchant_payment_received", int.MaxValue)
+                    .Where(o => o.Status == "received" && o.ReceivedMonth < input.Month &&
+                           o.Values.S("origin") == buyer && o.Source == "region:" + o.Values.S("destination"))
+                    .GroupBy(o => o.Id, IdOrder).Select(g => g.First())
+                    .OrderBy(o => o.SourceMonth).ThenBy(o => o.Id, IdOrder))
+                {
+                    long share = Math.Min(left, Math.Min(note.Values.N("silver"), account.N("earned_receipt/" + note.Id)));
+                    if (share <= 0) continue;
+                    if (funding.Refs.Count == 0) funding.Basis = note.Id;
+                    funding.Refs.Add(note.Id);
+                    funding.Numbers["funding/" + note.Id] = share;
+                    left -= share;
+                    if (left == 0) break;
+                }
+                if (funding.Refs.Count == 0) return null;
+                funding.Refs.Add(bid.Offer.Id);
+                return funding;
+            }
+
             private void PortPurchases()
             {
                 if (!Enabled("port_markets_enabled")) return;
@@ -70,7 +100,9 @@ namespace MingMo.Core
                     var a=input.Accounts[house.Id]; string policy=input.Opening.Regions[house.Region].S("port_merchant_policy","turnover");
                     merchantStock[house.Id]=a.Grain;
                     long reserve=Math.Max(1,house.OpeningSilver/(policy=="keep_partners"?2:policy=="spread"?3:4));
-                    long cash=Math.Max(0,a.Silver-reserve);
+                    long priorClaims = PrivateEmployment.EarnedLivelihood(input) ?
+                        checked(a.WorkingCapital + a.N("due_cash_reserve")) : 0;
+                    long cash=Math.Max(0,a.Silver-reserve-priorClaims);
                     var inbound=input.Pools.Where(f=>f.Kind=="trade" && f.Destination==house.Id).Sum(f=>f.Grain);
                     long capacity=Math.Max(0,Math.Max(2,house.OpeningSilver/2)-a.Grain-inbound);
                     var localReports=Offers(house.Region).Where(o=>seaRoads.Find(house.Region,o.Values.S("region"),true)!=null).ToList();
@@ -107,11 +139,16 @@ namespace MingMo.Core
                     foreach(var picked in Apportion(wants,wholesale,rotation).Where(x=>x.Value>0).OrderBy(x=>x.Key,IdOrder))
                     {
                         var bid=region.Value[picked.Key]; sale.Sale-=picked.Value;
-                        Flow("trade",region.Key,picked.Key,bid.Path,bid.Offer.BatchId,grain:picked.Value,silver:checked(picked.Value*bid.Price),
-                            purpose:"port_procurement",authorization:bid.Offer.Id);
+                        long price = checked(picked.Value * bid.Price);
+                        var funding = PortFunding(picked.Key,bid,price);
+                        if (funding != null) result.Facts.Add(funding);
+                        Flow("trade",region.Key,picked.Key,bid.Path,funding?.Basis ?? bid.Offer.BatchId,
+                            grain:picked.Value,silver:price,purpose:funding == null ? "port_procurement" : "port_reinvestment",
+                            authorization:bid.Offer.Id);
                         var fact=new Fact{Topic="merchant_procurement_authorized",Subject=picked.Key,Basis=bid.Offer.Id};
                         fact.Text["supplier"]=region.Key;fact.Numbers["grain"]=picked.Value;fact.Numbers["price"]=bid.Price;
-                        fact.Refs.Add(result.State.Rows["port_company/"+picked.Key].S("demand_report"));result.Facts.Add(fact);
+                        fact.Refs.Add(result.State.Rows["port_company/"+picked.Key].S("demand_report"));
+                        result.Facts.Add(fact);
                     }
                 }
             }
@@ -186,10 +223,11 @@ namespace MingMo.Core
                     place.Reception = proof;
                 }
                 long localBeds = a.People > 0 ? Math.Max(0, Math.Max(1,a.People/12) - settling - inboundPeople) : 0;
+                long housingRoom = ReviewShelter(id, place, ledger, old, proof, ref extra, inboundPeople);
                 long supportReserve = Math.Min(place.Sale, checked(Math.Min(a.MigrationPressure, Math.Max(1,a.People/12)) * place.Ration));
                 place.Sale -= supportReserve;
-                place.OrdinaryPlaces = Math.Min(localBeds, place.Sale / place.Ration);
-                place.Vacancies = Math.Min(localBeds + extra, place.Sale / place.Ration);
+                place.OrdinaryPlaces = Math.Min(housingRoom, Math.Min(localBeds, place.Sale / place.Ration));
+                place.Vacancies = Math.Min(housingRoom, Math.Min(localBeds + extra, place.Sale / place.Ration));
                 place.InboundGrain = inboundGrain;
                 ledger.Numbers["food_kept_for_recovery"] = supportReserve;
                 ledger.Numbers["ordinary_places"] = place.OrdinaryPlaces;
@@ -204,6 +242,7 @@ namespace MingMo.Core
             {
                 var a = input.Accounts[id]; var local = locals[id];
                 var ledger = result.State.Rows["movement/" + id];
+                DescribeBuildingRoom(id, v);
                 v.Numbers["shortfall"] = a.Shortfall; v.Numbers["migration_pressure"] = a.MigrationPressure;
                 v.Numbers["migration_in"] = a.MigrationIn; v.Numbers["migration_out"] = a.MigrationOut;
                 v.Numbers["host_places"] = local.Vacancies; v.Numbers["stalled_people"] = ledger.N("previous_stalled");
@@ -254,6 +293,7 @@ namespace MingMo.Core
 
             private void PlanMovements()
             {
+                if (BuildingNetwork) { PlanBuildingMovements(); return; }
                 if (!Enabled("migration_enabled")) return;
                 var petitions = new Dictionary<string,Dictionary<string,Bid>>(IdOrder);
                 foreach (var source in input.Opening.Regions.Keys)

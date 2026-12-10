@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><StartupObject>MingMo.FeedbackChecks.Program</StartupObject></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" /></ItemGroup>
+</Project>

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>8.0</LangVersion><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" /><Compile Include="../MingMo.Tests/EnvironmentChecks.cs" Link="EnvironmentChecks.cs" /></ItemGroup>
+</Project>

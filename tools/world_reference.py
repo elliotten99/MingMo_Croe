@@ -10,6 +10,19 @@ import sys
 import tempfile
 from urllib.parse import quote
 
+# Public query enum, matching OpeningEvidence.ValidateHistoricalInput. A grade may
+# be valid even when the selected database has no entries in that class.
+EVIDENCE_GRADES = ("primary", "secondary", "inferred", "model_parameter",
+                   "synthetic", "unverified", "runtime_derived")
+
+
+class QueryInputError(ValueError):
+    def __init__(self, code, message, **details):
+        super().__init__(message)
+        self.code = code
+        self.details = details
+
+
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE release(year INTEGER PRIMARY KEY, content_version TEXT NOT NULL, rules_sha TEXT NOT NULL);
@@ -83,6 +96,12 @@ def add_year(db, compiled):
                 fields = ((field + "." + sub, v) for sub, v in sorted(value.items())) if isinstance(value, dict) else [(field, value)]
                 for name, content in fields:
                     evidence_id = scope_for(section, subject)
+                    if section == "Regions" and name.startswith(("Numbers.asset/","Text.asset/")):
+                        family = name.split("/",2)[1]
+                        evidence_id = data["Text"]["asset/"+family+"/basis"]
+                        binding = rows[evidence_id]
+                        if binding["Text"].get("region") != subject or binding["Text"].get("domain") != "asset/"+family:
+                            raise ValueError(f"Building configuration has a mismatched regional binding: {subject} {name}")
                     if section == "Metadata" and name.startswith("Numbers.history_crisis/"):
                         evidence_id = "parameter/" + name[len("Numbers."):]
                     identifier = "/".join(quote(token, safe="") for token in ("opening", section, subject, name))
@@ -100,7 +119,8 @@ def build(args):
             with db:
                 db.executescript(SCHEMA)
                 for year in range(args.first, args.last + 1):
-                    raw = subprocess.check_output([args.dotnet, str(args.cli), "--start-year", str(year), "--content-pack"])
+                    flags = ["--building-assets"] if args.building_assets else []
+                    raw = subprocess.check_output([args.dotnet, str(args.cli), "--start-year", str(year), *flags, "--content-pack"])
                     add_year(db, json.loads(raw))
                 if list(db.execute("PRAGMA foreign_key_check")) or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise ValueError("Index integrity failed")
@@ -114,6 +134,9 @@ def build(args):
         Path(name).unlink(missing_ok=True)
 
 def query(args):
+    if args.grade is not None and args.grade not in EVIDENCE_GRADES:
+        raise QueryInputError("invalid_evidence_grade", "Unknown evidence grade: " + repr(args.grade),
+                              allowed_grades=list(EVIDENCE_GRADES))
     uri = args.database.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
@@ -142,13 +165,23 @@ def query(args):
             conditions.append("e.kind='source' AND e.grade NOT IN ('synthetic','model_parameter','unverified','runtime_derived')")
         elif args.collection == "configuration":
             conditions.append("(e.kind<>'source' OR e.grade IN ('synthetic','model_parameter'))")
+        loaded_years = [row[0] for row in db.execute("SELECT year FROM release ORDER BY year")]
+        if args.year not in loaded_years:
+            # A valid year without an installed opening is still an empty query,
+            # but must not be confused with a loaded opening that has no match.
+            print(packed({"view": "content_research", "collection": args.collection,
+                          "opening_year": args.year, "entries": [],
+                          "query_status": "opening_version_not_loaded",
+                          "loaded_opening_years": loaded_years}))
+            return
         entries = []
         for row in db.execute("SELECT e.* FROM entry e WHERE " + " AND ".join(conditions) + " ORDER BY e.id LIMIT 100", params):
             item = dict(row)
             item["payload"] = json.loads(item["payload"])
             item["sources"] = [x[0] for x in db.execute("SELECT target FROM reference WHERE year=? AND entry_id=? ORDER BY target", (args.year, item["id"]))]
             entries.append(item)
-        print(packed({"view": "content_research", "collection": args.collection, "opening_year": args.year, "entries": entries}))
+        print(packed({"view": "content_research", "collection": args.collection, "opening_year": args.year,
+                      "entries": entries, "query_status": "matched" if entries else "no_match"}))
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
@@ -157,6 +190,7 @@ if __name__ == "__main__":
     build_args = commands.add_parser("build")
     build_args.add_argument("--cli", required=True, type=Path)
     build_args.add_argument("--dotnet", default="dotnet")
+    build_args.add_argument("--building-assets", action="store_true", help="Index the declared synthetic building scenario and regional units.")
     build_args.add_argument("--first", type=int, default=1627)
     build_args.add_argument("--last", type=int, default=1644)
     build_args.add_argument("--output", type=Path, required=True)
@@ -170,4 +204,10 @@ if __name__ == "__main__":
         query_args.add_argument("--" + field)
     query_args.set_defaults(run=query)
     args = parser.parse_args()
-    args.run(args)
+    try:
+        args.run(args)
+    except QueryInputError as error:
+        print(packed({"view": "content_research", "collection": args.collection,
+                      "opening_year": args.year, "query_status": "invalid_filter",
+                      "error": error.code, "message": str(error), **error.details}))
+        sys.exit(2)

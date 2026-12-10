@@ -137,6 +137,8 @@ namespace MingMo.Core
             return o;
         }
 
+        private const int AdmissionSaveVersion=2;
+
         internal sealed class Header
         {
             public WorldOptions Options;
@@ -150,13 +152,23 @@ namespace MingMo.Core
             using(var stream=new MemoryStream())
             using(var w=new BinaryWriter(stream,Encoding.UTF8,true))
             {
-                w.Write(World.FormatVersion); w.Write(World.EngineVersion);
+                bool admission=state.Interventions.Any(x=>x is AdmissionExperiment);
+                w.Write(admission?AdmissionSaveVersion:World.FormatVersion); w.Write(World.EngineVersion);
                 WriteOptions(w,options); w.Write(release); w.Write(state.Day); w.Write(state.Interventions.Count);
                 foreach(var change in state.Interventions)
-                { w.Write(change.Day); w.Write(change.Key); w.Write(change.PoolId); }
+                {
+                    w.Write(change.Day); w.Write(change.Key);
+                    if(admission)w.Write(change is AdmissionExperiment);
+                    if(change is AdmissionExperiment experiment)
+                    {
+                        w.Write(experiment.Kind);w.Write(experiment.Target);
+                        w.Write(experiment.ThroughMonth);w.Write(experiment.Places);
+                    }
+                    else w.Write(change.PoolId);
+                }
                 w.Write(digest); w.Flush();
                 var body=Convert.ToBase64String(stream.ToArray());
-                return "MINGMO1."+body+"."+Digest(body);
+                return (admission?"MINGMO2.":"MINGMO1.")+body+"."+Digest(body);
             }
         }
 
@@ -164,17 +176,25 @@ namespace MingMo.Core
         {
             if (saved==null || saved.Length>16000000) throw new InvalidDataException("Invalid save size");
             var words=saved.Split('.');
-            if (words.Length!=3 || words[0]!="MINGMO1" || words[2]!=Digest(words[1]))
+            if (words.Length!=3 || (words[0]!="MINGMO1" && words[0]!="MINGMO2") || words[2]!=Digest(words[1]))
                 throw new InvalidDataException("Invalid save envelope or checksum");
             using(var stream=new MemoryStream(Convert.FromBase64String(words[1]), false))
             using(var r=new BinaryReader(stream,Encoding.UTF8))
             {
-                if(r.ReadInt32()!=World.FormatVersion || r.ReadString()!=World.EngineVersion)
+                bool admission=words[0]=="MINGMO2";
+                if(r.ReadInt32()!=(admission?AdmissionSaveVersion:World.FormatVersion) || r.ReadString()!=World.EngineVersion)
                     throw new InvalidDataException("Unsupported managed save release");
                 var h=new Header{Options=Options(r),Configuration=r.ReadString(),Day=r.ReadInt32()};
                 if(h.Day<0) throw new InvalidDataException("Invalid saved day");
                 int count=Count(r);
-                for(int i=0;i<count;i++) h.Inputs.Add(new Intervention{Day=r.ReadInt32(),Key=r.ReadString(),PoolId=r.ReadString()});
+                for(int i=0;i<count;i++)
+                {
+                    int day=r.ReadInt32();string key=r.ReadString();
+                    Intervention change=admission && r.ReadBoolean()
+                        ? (Intervention)new AdmissionExperiment{Kind=r.ReadString(),Target=r.ReadString(),ThroughMonth=r.ReadInt32(),Places=r.ReadInt64()}
+                        : new Intervention{PoolId=r.ReadString()};
+                    change.Day=day;change.Key=key;h.Inputs.Add(change);
+                }
                 h.Result=r.ReadString();
                 if(stream.Position!=stream.Length) throw new InvalidDataException("Trailing save data");
                 return h;

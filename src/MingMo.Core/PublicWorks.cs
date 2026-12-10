@@ -40,7 +40,7 @@ namespace MingMo.Core
         {
             var office=output.State.Row(rid);
             var j=input.Jurisdictions[rid];
-            long backlog=office.N("backlog"), works=office.N("works"), slots=office.N("slots");
+            long backlog=office.N("backlog")-office.N("registrar_backlog"), works=office.N("works"), slots=office.N("slots");
             if (office.S("collector")!=j.Collector) ++backlog;
             if (office.S("controller")!=j.Controller) ++backlog;
             office.Text["collector"]=j.Collector;
@@ -72,6 +72,7 @@ namespace MingMo.Core
                 office.Numbers["justice_credits"]=checked(office.N("justice_credits")+v.N("amount"));
                 office.Numbers["justice_financed"]=checked(office.N("justice_financed")+v.N("amount"));
             }
+            RegionalOfficeDuty.Open(input,output,rid);
             long reserved=RegionalOffice.Prepare(input,output,rid);
             CivilJustice.Process(input,output,rid,office,reserved);
             RegionalOffice.Work(input,output,rid,reserved);
@@ -111,13 +112,16 @@ namespace MingMo.Core
                 if(purpose=="route_upkeep" && clothRequired)LocalInstitutions.Consume(output.State,rid,"cloth",service,fact);
                 output.Facts.Add(fact);
             }
+            long registrarVacancy=localBoard?RegionalOfficeDuty.Staff(input,output,rid):0;
             if(localBoard)LocalInstitutions.SelectOfficers(input,output,rid,office,ref backlog,ref slots);
             long recoveryLabor=LocalInstitutions.Work(input,output,rid,office,used,ref stock,ref clothUsed);
+            ClericalServiceGroup.Review(input,output,rid,office);
             office.Numbers["cloth_stock"]=stock;
             office.Numbers["cloth_used_this_month"]=clothUsed;
             office.Numbers["cloth_used"]=checked(office.N("cloth_used")+clothUsed);
             office.Numbers["works"]=works;
-            office.Numbers["backlog"]=backlog;
+            if(RegionalOfficeDuty.Enabled(input,rid))office.Numbers["registrar_backlog"]=registrarVacancy;
+            office.Numbers["backlog"]=checked(backlog+registrarVacancy);
             office.Numbers["slots"]=slots;
             office.Numbers["public_labor"]=checked(used+recoveryLabor);
             output.AdminBonus[rid]=slots;

@@ -23,7 +23,7 @@ namespace MingMo.Core
         {
             string address="region:"+rid;
             return i.Observations(address,"regional_assessment_return")
-                .Where(o=>o.Source==address && Reached(i,o) && o.Values.S("region")==rid &&
+                .Where(o=>o.Source==address && Reached(i,o) && (!RegionalOfficeDuty.Enabled(i,rid) || o.ReceivedMonth<i.Month) && o.Values.S("region")==rid &&
                     o.Values.S("controller")==j.Controller && o.Values.S("collector")==j.Collector &&
                     o.Values.N("as_of")==o.SourceMonth && i.Month-o.SourceMonth<=4 &&
                     Population.All(k=>o.Values.Numbers.ContainsKey(k)&&o.Values.N(k)>=0))
@@ -52,6 +52,7 @@ namespace MingMo.Core
         {
             foreach(var n in i.Observations("region:"+rid,"investment_settled").Where(o=>
                 o.Values.S("purpose")==Purpose && o.Values.S("region")==rid && Reached(i,o) &&
+                (!RegionalOfficeDuty.Enabled(i,rid) || o.ReceivedMonth<i.Month) &&
                 o.Source=="treasury:"+o.Values.S("polity") && o.Values.N("amount")>0))
             {
                 var receipt=state.Row("register_sessions/"+n.Id);
@@ -125,7 +126,7 @@ namespace MingMo.Core
             }
             if(r.N("credits")==0 || i.Accounts[rid].QualifiedServiceWorkers<1)return 0;
             if(open && (!Enabled(i,"certification_enabled") || i.Month<=r.N("survey_month") || observation.SourceMonth<=r.N("survey_source_month")))return 0;
-            return 1;
+            return RegionalOfficeDuty.CanWork(i,plan,rid,r,open)?1:0;
         }
 
         internal static void Work(MonthInput i,DomainPlan plan,string rid,long reserved)
@@ -144,14 +145,14 @@ namespace MingMo.Core
                 r.Numbers["survey_due"]=observed.Values.N("register_due");
                 foreach(string k in Population)r.Numbers["survey_"+k]=observed.Values.N(k);
                 var fact=new Fact{Topic="regional_register_surveyed",Subject=rid,Basis=observed.Id};
-                fact.Numbers["held_service_hours"]=1;fact.Refs.Add(fee);plan.Facts.Add(fact);return;
+                fact.Numbers["held_service_hours"]=1;fact.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,fact);plan.Facts.Add(fact);return;
             }
             var sampled=new Record();foreach(string k in Population)sampled.Numbers[k]=r.N("survey_"+k);
             if((r.N("prior_return_month")>0 && !Reconciled(r,"prior_",sampled)) || !Reconciled(r,"survey_",observed.Values))
             {
                 r.Text["phase"]="awaiting_return";r.Numbers["unreconciled_month"]=i.Month;
                 var rejected=new Fact{Topic="regional_register_unreconciled",Subject=rid,Basis=r.S("survey_return")};
-                rejected.Refs.Add(fee);plan.Facts.Add(rejected);return;
+                rejected.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,rejected);plan.Facts.Add(rejected);return;
             }
             long capacity=Math.Min(3,Math.Max(1,r.N("survey_due")));
             string basis="register/"+rid+"/"+i.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -172,7 +173,7 @@ namespace MingMo.Core
             var fact2=new Fact{Topic="regional_register_certified",Subject=rid,Basis=basis};
             foreach(var n in opinion.Numbers)fact2.Numbers[n.Key]=n.Value;
             fact2.Text["scope_basis"]=r.S("scope_basis");fact2.Text["controller"]=j.Controller;
-            fact2.Text["collector"]=j.Collector;fact2.Refs.AddRange(opinion.Refs);plan.Facts.Add(fact2);
+            fact2.Text["collector"]=j.Collector;fact2.Refs.AddRange(opinion.Refs);RegionalOfficeDuty.RecordWork(i,plan,rid,fact2,opinion);plan.Facts.Add(fact2);
             foreach(string recipient in new[]{"region:"+rid,"polity:"+j.Controller})
                 plan.Signals.Add(new Signal{Sender="region:"+rid,Recipient=recipient,Topic=Return,Values=opinion,Lag=1});
         }

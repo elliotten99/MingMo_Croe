@@ -91,6 +91,8 @@ namespace MingMo.Core
                     r.People<=0 || r.Grain<0 || r.Silver<0 || r.HarvestMonths.Count==0 || r.MarketContacts.Count==0)
                     throw new InvalidOperationException("Incomplete opening region: "+r.Id);
             }
+            PopulationOpening.Configure(o,options);
+            BuildingOpening.Configure(o,options);
             OpeningEvidence.Apply(o);
             History.ValidateOptions(o,options);
             return o;

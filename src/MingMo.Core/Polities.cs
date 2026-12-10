@@ -23,6 +23,15 @@ namespace MingMo.Core
             public bool ObservedShortage;
             public bool Recovery;
             public bool CompletedService;
+            public bool External;
+            public int Mandate;
+            public int LastPaidMonth;
+            public string PaymentReceipt = "";
+            public string SurveyId = "";
+            public string ControlReport = "";
+            public string RecoveryReport = "";
+            public CabinetOpportunities.Interest Interest;
+            public int Stake => Mandate + (Interest?.Points ?? 0);
             public string Basis = "";
         }
 
@@ -50,6 +59,8 @@ namespace MingMo.Core
             order = right.Need.CompareTo(left.Need);
             if (order != 0) return order;
             order = right.ObservedShortage.CompareTo(left.ObservedShortage);
+            if (order != 0) return order;
+            order=left.LastPaidMonth.CompareTo(right.LastPaidMonth);
             return order != 0 ? order : StringComparer.Ordinal.Compare(left.Region, right.Region);
         }
 
@@ -251,6 +262,7 @@ namespace MingMo.Core
                 s.Values.Numbers["since"] = local.N("since");
                 s.Values.Numbers["strategic_pressure"]=local.N("outstanding_pressure");
                 s.Values.Numbers["maintained_guard"]=local.N("maintained_guard");
+                if(CabinetOpportunities.Enabled(input))CabinetOpportunities.AttachLocalReceipts(input,s);
                 plan.Signals.Add(s);
             }
         }
@@ -289,6 +301,7 @@ namespace MingMo.Core
                 if (holder==pid) record.Numbers.Remove("lost_at");
                 record.Text["collector"] = holder;
                 record.Text["controller"] = alignment.Values.S("controller");
+                if(CabinetOpportunities.Enabled(input)) record.Text["authority_observation"]=alignment.Id;
                 record.Numbers["source_month"] = alignment.SourceMonth;
             }
             var taxes = reports.Read(recipient, "tax_arrived", origin);
@@ -342,10 +355,17 @@ namespace MingMo.Core
             }
             MacroDiplomacy.Consider(input,plan,spec,cabinet,cash);
             var candidates=new List<Candidate>();
+            bool compareInterests=CabinetOpportunities.Enabled(input);
+            var interests=compareInterests?CabinetOpportunities.Read(input,pid):null;
+            bool useReceipts=compareInterests && input.Options.Parameters.TryGetValue("outcome_feedback",out var feedback) &&
+                feedback.N("enabled")==1 && feedback.N("cabinet_receipt_order",1)==1;
+            var lastPayments=useReceipts?CabinetOpportunities.LastPayments(input,pid):null;
             foreach (var pair in input.Opening.Regions)
             {
                 string rid=pair.Key;
-                if (!Claimants(pair.Value).Contains(pid)) continue;
+                CabinetOpportunities.Interest interest=null;
+                if(compareInterests)interests.TryGetValue(rid,out interest);
+                if (!Claimants(pair.Value).Contains(pid) && interest==null) continue;
                 var report=known.Read(address,"regional_return",RegionAddress(rid));
                 if (report==null || month-report.SourceMonth>3 || report.Values.S("region")!=rid) continue;
                 var district=plan.State.Row("known/"+ValueKey(pid,rid));
@@ -365,7 +385,14 @@ namespace MingMo.Core
                 long observed=district.N("condition_observed_month",-1);
                 bool corroborated=district.S("civil_proposal")=="civil_supply_review" && district.N("observed_shortfall")>0
                     && observed>=0 && observed<=district.N("condition_source_month") && month-observed<=4;
-                candidates.Add(new Candidate{Region=rid, Need=need, Recovery=serviceNeeded && report.Values.N("food_need")<need, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
+                bool external=district.S("controller",report.Values.S("controller"))!=pid;
+                bool paysService=serviceNeeded && report.Values.N("food_need")<need;
+                Observation payment=null;
+                if(useReceipts)lastPayments.TryGetValue((rid,paysService?"recovery_service":"food_relief"),out payment);
+                candidates.Add(new Candidate{Region=rid, LastPaidMonth=payment?.SourceMonth??0, PaymentReceipt=payment?.Id??"",
+                    External=external, Mandate=holder||!external?2:0,
+                    Interest=interest, SurveyId=report.Id, ControlReport=district.S("authority_observation"),
+                    RecoveryReport=serviceNeeded?recovery.Id:"", Need=need, Recovery=paysService, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
                         recovery.Values.S("sponsor")==pid && recovery.Values.N("grant_sessions")>0),
                     Grant=spec.N(holder?"home_grant":"challenger_grant",holder?2:5),
                     ReportMonth=report.SourceMonth, Basis=serviceNeeded && report.Values.N("food_need")<need?recovery.Id:source, Incumbent=holder,
@@ -374,7 +401,12 @@ namespace MingMo.Core
                     ResponseMonth=(int)district.N("source_month",0)});
             }
             string priority=spec.S("priority","seek_commissions");
-            candidates.Sort((a,b)=>CompareCandidates(priority,a,b));
+            candidates.Sort((a,b)=>
+            {
+                if(compareInterests && a.Rejected==b.Rejected && a.Stake!=b.Stake)
+                    return b.Stake.CompareTo(a.Stake);
+                return CompareCandidates(priority,a,b);
+            });
             long outstanding=0;
             // Treasury surveys use the opening balance of their source month.
             // Its own allocations may still be on the way to the next survey.
@@ -389,20 +421,74 @@ namespace MingMo.Core
             summary.Text["strategy"]=priority;
             summary.Numbers["budget"]=ceiling;
             summary.Numbers["outstanding"]=outstanding;
+            int rank=0;
             foreach (var item in candidates)
             {
+                rank++;
+                Fact voucher=null;
+                if(compareInterests)
+                {
+                    voucher=new Fact{Topic="cabinet_opportunity_rank",Subject=pid,Basis=item.SurveyId};
+                    voucher.Text["region"]=item.Region;
+                    voucher.Text["decision"]="not_authorized";
+                    voucher.Numbers["rank"]=rank;
+                    voucher.Numbers["budget_before"]=available;
+                    voucher.Numbers["slots_before"]=Math.Max(0,spec.N("partners",2)-selected.Count);
+                    voucher.Numbers["external"]=item.External?1:0;
+                    voucher.Numbers["mandate"]=item.Mandate;
+                    voucher.Numbers["import_interest"]=item.Interest?.Imports??0;
+                    voucher.Numbers["arrival_interest"]=item.Interest?.Arrivals??0;
+                    voucher.Numbers["fiscal_interest"]=item.Interest?.Fiscal??0;
+                    voucher.Numbers["service_interest"]=item.Interest?.Service??0;
+                    voucher.Numbers["stake"]=item.Stake;
+                    voucher.Numbers["authorized"]=0;
+                    voucher.Refs.Add(item.SurveyId);
+                    if(useReceipts)
+                    {
+                        voucher.Numbers["last_known_paid_month"]=item.LastPaidMonth;
+                        if(item.PaymentReceipt.Length>0)
+                        {
+                            voucher.Text["last_payment_receipt"]=item.PaymentReceipt;
+                            voucher.Refs.Add(item.PaymentReceipt);
+                        }
+                    }
+                    foreach(var id in new[]{item.ControlReport,item.RecoveryReport})
+                        if(id.Length>0 && !voucher.Refs.Contains(id))voucher.Refs.Add(id);
+                    if(item.Interest!=null)voucher.Refs.AddRange(item.Interest.Basis.Where(id=>!voucher.Refs.Contains(id)));
+                    plan.Facts.Add(voucher);
+                }
                 summary.Numbers["need/"+item.Region]=item.Need;
                 if (item.ObservedShortage)
                     summary.Text["civil_observation/"+item.Region]=plan.State.Rows["known/"+ValueKey(pid,item.Region)].S("civil_observation");
                 if (item.Rejected)
                 {
+                    if(voucher!=null)voucher.Text["reason"]="local_changed_collector";
                     summary.Text["decision/"+item.Region]="local_changed_collector";
                     summary.Numbers["observation/"+item.Region]=item.ResponseMonth;
                     continue;
                 }
-                if (selected.Count>=spec.N("partners",2) || available<=0) continue;
+                if(compareInterests && item.External && item.Stake==0)
+                {
+                    voucher.Text["reason"]="no_observed_interest";
+                    continue;
+                }
+                if (selected.Count>=spec.N("partners",2) || available<=0)
+                {
+                    if(voucher!=null)voucher.Text["reason"]=available<=0?"budget_spent":"partners_filled";
+                    continue;
+                }
                 long amount=Math.Min(available,Math.Min(item.Need,item.Grant));
-                if (amount<=0) continue;
+                if (amount<=0)
+                {
+                    if(voucher!=null)voucher.Text["reason"]="no_authorized_amount";
+                    continue;
+                }
+                if(voucher!=null)
+                {
+                    voucher.Text["decision"]="authorized";
+                    voucher.Text["reason"]=item.Continuing?"continue_service":"fund_service";
+                    voucher.Numbers["authorized"]=amount;
+                }
                 Authorize(plan,"relief",pid,item.Region,month,amount,item.Basis,item.Recovery);
                 summary.Numbers["grant/"+item.Region]=amount;
                 summary.Text["decision/"+item.Region]=item.Continuing?"continue_service":"fund_service";
