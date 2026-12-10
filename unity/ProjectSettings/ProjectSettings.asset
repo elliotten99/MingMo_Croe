@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 28
+  productGUID: 74dc4555befb49aabec65c825291407f
+  companyName: MingMo
+  productName: MingMo World
+  bundleVersion: 0.1.0
+  applicationIdentifier:
+    Standalone: org.mingmo.world
+  scriptingBackend:
+    Standalone: 0
+  apiCompatibilityLevelPerPlatform:
+    Standalone: 6
