@@ -45,6 +45,11 @@ namespace MingMo.Cli
                     case "--seed": options.Seed=long.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--start-year": options.StartYear=int.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--opening-profile": options.Profile=Next();newOptions=true;break;
+                    case "--production-attribution":
+                        if (!options.Parameters.TryGetValue("earned_livelihood", out var attribution))
+                            options.Parameters.Add("earned_livelihood", attribution = new Record());
+                        attribution.Numbers["production_attribution_enabled"] = 1;
+                        goto case "--earned-livelihood";
                     case "--earned-livelihood":
                         if (!options.Parameters.TryGetValue("earned_livelihood", out var business))
                             options.Parameters.Add("earned_livelihood", business = new Record());
@@ -190,7 +195,7 @@ namespace MingMo.Cli
                     case "--provenance": provenance=true;break;
                     case "--audit": audit=true;break;
                     case "--help":
-                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --without-clerical-collection --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --local-crowding-housing --marginal-local-works --review-uncommitted-granary --reconfirm-expired-project --review-material-window --population-composition FILE --sample-migrant-skills --transport-known-qualifications --private-employment --earned-livelihood --without-wage-food --stop-new-paid-work REGION FIRST_MONTH --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B --close-corridor-window ID FIRST_MONTH LAST_MONTH] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("MingMo.Cli [--production-attribution --seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --without-clerical-collection --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --local-crowding-housing --marginal-local-works --review-uncommitted-granary --reconfirm-expired-project --review-material-window --population-composition FILE --sample-migrant-skills --transport-known-qualifications --private-employment --earned-livelihood --without-wage-food --stop-new-paid-work REGION FIRST_MONTH --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B --close-corridor-window ID FIRST_MONTH LAST_MONTH] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }

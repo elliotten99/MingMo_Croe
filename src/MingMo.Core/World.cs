@@ -77,6 +77,10 @@ namespace MingMo.Core
                     Controller=r.Controller,Collector=r.Controller,Basis="opening"});
             }
             if(EarnedLivelihood&&!PrivateWorkEnabled)throw new ArgumentException("Earned livelihood requires private employment");
+            if(options.Parameters.TryGetValue("earned_livelihood",out var attribution) &&
+                (attribution.N("production_attribution_enabled")<0||attribution.N("production_attribution_enabled")>1||
+                 ProductionAttributionEnabled&&!EarnedLivelihood))
+                throw new ArgumentException("Production attribution requires the earned livelihood accounting mode");
             OpenAssets();
             OpenPrivateHolders();
             OpenRepairEscrow();
@@ -234,8 +238,13 @@ namespace MingMo.Core
             if(domain!="polities") input.Accounts=WorldSave.Copy(accounts);
             if(PrivateWorkEnabled)
                 foreach(var account in input.Accounts.Values)
+                {
                     foreach(var key in account.Numbers.Keys.Where(k=>k.StartsWith(CottonIncome,StringComparison.Ordinal)||k.StartsWith(GeneralIncome,StringComparison.Ordinal)||k.StartsWith(StockBook,StringComparison.Ordinal)||k=="unrecovered_commercial_loss").ToArray())
                         account.Numbers.Remove(key);
+                    if(ProductionAttributionEnabled)
+                        foreach(var key in account.Text.Keys.Where(k=>k.StartsWith(StockBook,StringComparison.Ordinal)).ToArray())
+                            account.Text.Remove(key);
+                }
             if(AssetsEnabled && (domain=="public" || domain=="economy"))
                 foreach(var rid in opening.Regions.Keys)
                     input.Accounts[rid].QualifiedServiceWorkers=OfficeCapacity(draft,rid,input.Accounts[rid].QualifiedServiceWorkers);
@@ -416,7 +425,11 @@ namespace MingMo.Core
                 SettlePrivateWork(draft,jobs,wageJournal);
                 if(EarnedLivelihood)
                     foreach(var industry in plans["nonfarm"].Industry)
-                        TakeCommercialStock(draft.Accounts[industry.Key],"fiber",industry.Value.FiberUsed);
+                    {
+                        var draw=TakeCommercialStock(draft.Accounts[industry.Key],"fiber",industry.Value.FiberUsed,
+                            recordProductionEvidence:ProductionAttributionEnabled);
+                        if(ProductionAttributionEnabled)AttributeSpinning(industry.Key,industry.Value,draw,wageJournal);
+                    }
             }
             foreach(var p in plans["history"].Modifiers)
             {

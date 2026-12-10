@@ -8,6 +8,11 @@ internal static class Program
             EarningsChecks.Run();
             return;
         }
+        if (args.Length > 0 && args[0] == "--factors")
+        {
+            ProductionWorld.Run(args);
+            return;
+        }
         if (args.Length > 0 && args[0] == "--earnings")
         {
             EarningsWorld.Run(args);

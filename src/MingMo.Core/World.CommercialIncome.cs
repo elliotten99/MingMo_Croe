@@ -51,7 +51,7 @@ namespace MingMo.Core
         // Only actual acquisitions enter the inventory cost book. Pooled bought goods
         // leave at their proportional historical cost, rounded up until the final unit.
         // A mixed-purpose financed purchase stays ineligible for wages in its entirety.
-        private static Fact TakeCommercialStock(Account a,string item,long units,bool commercialSale=false)
+        private static Fact TakeCommercialStock(Account a,string item,long units,bool commercialSale=false,bool recordProductionEvidence=false)
         {
             var row=new Fact{Topic="sale_inventory_basis",Subject=a.Id};
             row.Text["commodity"]=item;
@@ -64,6 +64,7 @@ namespace MingMo.Core
                 long take=Math.Min(remaining,count);
                 if(take==0)continue;
                 long cost=(long)(((BigInteger)value*take+count-1)/count);
+                if(item=="fiber")WithdrawFiberEvidence(a,prefix,bucket,take,count,recordProductionEvidence?row:null);
                 ChargeShare(a,prefix+"units",take);
                 ChargeShare(a,prefix+"cost",cost);
                 row.Numbers[bucket+"_units"]=take;row.Numbers[bucket+"_cost"]=cost;
@@ -113,7 +114,9 @@ namespace MingMo.Core
                 long quantity=row.N("bought_"+bucket+"_units");
                 if(quantity==0)continue;
                 string prefix=StockBook+row.S("commodity")+"/"+bucket+"/";
-                Add(holder,prefix+"units",quantity);Add(holder,prefix+"cost",row.N("bought_"+bucket+"_cost"));
+                long cost=row.N("bought_"+bucket+"_cost");
+                if(ProductionAttributionEnabled&&pool.Fiber>0)NoteFiberPurchase(holder,prefix,pool,quantity,cost);
+                Add(holder,prefix+"units",quantity);Add(holder,prefix+"cost",cost);
             }
         }
 

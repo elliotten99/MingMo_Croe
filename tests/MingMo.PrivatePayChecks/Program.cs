@@ -109,6 +109,7 @@ namespace MingMo.Core
             try
             {
                 if(args.Length==2 && args[0]=="--audit") CustodyAudit.Read(args[1]);
+                else if(args.Length==4 && args[0]=="--production-attribution-evidence") ProductionAttributionGame.Run(args[1],args[2],args[3]);
                 else if(args.Length==2 && args[0]=="--noncotton-payroll") NonCottonPayrollChecks.Run(args[1]);
                 else if(args.Length==0 || (args.Length==1 && args[0]=="--earned"))
                 {
@@ -116,6 +117,7 @@ namespace MingMo.Core
                     World.CheckMerchandiseAndIncome();
                     World.CheckFinancedCottonCustody();
                     World.CheckWorkerPurchases();
+                    World.CheckAttributionLimits();
                     NonCottonPayrollChecks.Run();
                 }
                 else throw new ArgumentException("Use --audit SAVE, --earned, or run all custody checks without arguments");
