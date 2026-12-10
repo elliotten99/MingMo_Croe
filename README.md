@@ -2,7 +2,7 @@
 
 「崇祯／明末」是开发代号。正式无 AI 世界由纯 C# 程序集 `MingMo.Core` 推进。命令行、独立验收和 Unity 可用源码共享同一套规则与存档契约。默认开局使用全域聚合结算，玩家、模型与具名执行器均关闭。
 
-**第一次进入仓库：**从 `main` 开工，先读[工程基线与证据索引](docs/STATUS.md)和[协作约定](AGENTS.md)。当前主线已合入 [C# 工程基线 #12](https://github.com/elliotten99/MingMo_Croe/pull/12)，不是第一关验收通过，也不是可玩版。后续候选、负责人与实测更新统一查 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)。
+**第一次进入仓库：**从 `main` 开工，先读[项目文档导航](docs/PROJECT_INDEX.md)、[工程基线与证据索引](docs/STATUS.md)和[协作约定](AGENTS.md)。当前主线已合入 [C# 工程基线 #12](https://github.com/elliotten99/MingMo_Croe/pull/12)，不是第一关验收通过，也不是可玩版。后续候选、负责人与实测更新统一查 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)。
 
 ```sh
 dotnet run -c Release --project src/MingMo.Cli -- --seed 0 --day 720
