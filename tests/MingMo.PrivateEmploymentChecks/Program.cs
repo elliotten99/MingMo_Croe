@@ -2,6 +2,11 @@ internal static class Program
 {
     public static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--wage-cutoff")
+        {
+            WageCutoffChecks.Run();
+            return;
+        }
         if (args.Length == 1 && args[0] == "--rules")
         {
             RulesChecks.Run();
@@ -23,6 +28,6 @@ internal static class Program
             WageWorld.Run(args);
             return;
         }
-        throw new ArgumentException("Use --rules or --world");
+        throw new ArgumentException("Use --rules, --wage-cutoff, or --world");
     }
 }
