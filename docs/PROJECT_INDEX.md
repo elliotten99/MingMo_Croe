@@ -1,6 +1,15 @@
 # 项目文档导航
 
-这是公开工程文档的入口，不是游戏设计总册或实时进度表。启动命令见 [README](../README.md)，已合版本及证据边界见 [STATUS](STATUS.md)，工程范围见 [CORE_SCOPE](CORE_SCOPE.md)。活动候选及验收见 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)。
+这是公开工程文档的导航，不是游戏设计总册或实时进度表。
+
+| 要找什么 | 唯一维护入口 |
+| --- | --- |
+| 项目用途、首次启动 | [README](../README.md) |
+| 已合基线、历史验收证据 | [STATUS](STATUS.md) |
+| 当前任务、候选及新回执 | [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) |
+| 隔离协作、验证与 CI | [CONTRIBUTING](CONTRIBUTING.md) |
+| 资料查询命令；史料适用范围 | [README 查询入口](../README.md#逐期盘面与史料查询)；[来源边界](REGIONAL_SOURCE_BOUNDS.md) |
+| 工程范围与约束 | [CORE_SCOPE](CORE_SCOPE.md) |
 
 ## 按模块查阅
 

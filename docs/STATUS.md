@@ -1,12 +1,13 @@
 # 工程基线与证据索引
 
-这是仓库入口，不维护实时百分比。做发行或验收时，先在 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 找对应 PR、代码提交、规则指纹和原始证据，再进入该版本；不要把下面各行当成同一次实测。
+本页只维护已合基线和按版本保存的证据，不维护实时进度。做发行或验收时，先在 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 找对应 PR、代码提交、规则指纹和原始证据，再进入该版本；不要把下面各行当成同一次实测。
 
 | 版本 | 写入与用途 | 已核边界 |
 | --- | --- | --- |
 | [C# 工程基线 #12](https://github.com/elliotten99/MingMo_Croe/pull/12) | 已合 `main`，合并提交 `c6df8332b16f7de76b51b2c4dc1b5a41af16dcd6`；与已测提交 `700c87952428d14a7afbb5f4fed356ba4b37f63d` 文件一致 | [Windows / Ubuntu](https://github.com/elliotten99/MingMo_Croe/actions/runs/47885629033) 已过。Unity 6000.0.85f2 的 Mono 与 IL2CPP 均实跑，第 360→720 日双向读档与直跑相同；见 Issue #9 回执。这不是全域验收或试玩结论。 |
-| [分线集成候选 #13](https://github.com/elliotten99/MingMo_Croe/pull/13) | 独立草稿，灾修、工艺采用及政体预算的实验规则 | 部分因果已有同版正反例；[候选 CI](https://github.com/elliotten99/MingMo_Croe/actions/runs/47906374381) 和实机以实际回执为准，不继承 #12 的结果。 |
-| [后续候选 #18](https://github.com/elliotten99/MingMo_Croe/pull/18) | 活跃评审链：[#13](https://github.com/elliotten99/MingMo_Croe/pull/13) → [#15](https://github.com/elliotten99/MingMo_Croe/pull/15) → [#16](https://github.com/elliotten99/MingMo_Croe/pull/16) → #18。尚未合进 `main`。 | 现行 #18 草稿同步 Linux 候选；严格持续就业门槛未过，不能沿用 #12 的 Windows、Unity 回执。以 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 和精确提交为准。 |
+| [候选 #13（历史）](https://github.com/elliotten99/MingMo_Croe/pull/13) | 已关闭，未合入。 | [候选 CI](https://github.com/elliotten99/MingMo_Croe/actions/runs/47906374381) 仅对应当时的候选，不继承其他版本证据。 |
+| [后续候选 #18](https://github.com/elliotten99/MingMo_Croe/pull/18) | 历史评审链：[#13](https://github.com/elliotten99/MingMo_Croe/pull/13) → [#15](https://github.com/elliotten99/MingMo_Croe/pull/15) → [#16](https://github.com/elliotten99/MingMo_Croe/pull/16) → #18。尚未合进 `main`。 | 该版只记录 Linux 候选证据；严格持续就业门槛未过，不能沿用 #12 的 Windows、Unity 回执。以 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 和精确提交为准。 |
+| [Unity 工程入口 #24](https://github.com/elliotten99/MingMo_Croe/pull/24) | 已合入，合并提交 `97fbcd13ec5bbefb34853130003b11b7d90bbe91`。 | [工程入口](../unity/README.md)；Unity 接入和互读验证不等于无 AI 全域底座验收。 |
 | [旧 Python 七区世界](WORLD_HANDOFF.md) | 旧版复跑和迁移对照，不是正式运行核心 | 前版证据保留，不冒充新版成绩。 |
 
 当前候选的完整链与回执以 [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) 为准，不从旧 PR 的打开状态推断是否待合。老样件、在用对照和可清理生成物的处置见[仓库保留与清理](REPOSITORY_HYGIENE.md)。
