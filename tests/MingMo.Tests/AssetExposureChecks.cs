@@ -146,6 +146,29 @@ namespace MingMo.Tests
             Same(w.State.Accounts["r"].People,100,"asset destruction cannot invent deaths or departures");
             Console.WriteLine("ASSET World: M2 intent -> M3 Sound950/Damaged50, water19; repeat no debit; new event -> M6 Sound0/Damaged570/Destroyed430; queued save/load equal");
         }
-        public static void Run(){PureExposure();CapacityAndHousing();FloodAndLaborPool();ActualWorldTiming();Console.WriteLine("AssetExposureChecks: 4 groups passed");}
+        internal static void DeclaredZeroWaterworksStillCapsSupply()
+        {
+            (Fact Settlement, Fact Capacity) Observe(long? stock)
+            {
+                var opening=Opening();
+                var declarations=opening.Regions["r"].Numbers;
+                if(stock.HasValue)declarations["asset/waterworks/opening"]=stock.Value;
+                else declarations.Remove("asset/waterworks/opening");
+                var world=new World(opening,Options(),Rules());world.AdvanceTo(30);
+                var facts=world.State.Batches[1].Facts["environment"];
+                return (facts.Single(f=>f.Topic=="region_environment_settled"),
+                    facts.SingleOrDefault(f=>f.Topic=="classified_water_capacity"));
+            }
+            var missing=Observe(null);var zero=Observe(0);var one=Observe(1);
+            Same(missing.Settlement.N("water_used"),20,"undeclared waterworks keep legacy allocation");
+            Check(missing.Capacity==null,"undeclared waterworks did not publish a classified measure");
+            Same(one.Capacity?.N("capacity") ?? -1,1,"positive declaration has measured waterworks capacity");
+            Same(one.Settlement.N("water_used"),1,"declared one-unit capacity caps water");
+            Same(zero.Settlement.N("water_need"),20,"a cap changes supply, not demand");
+            Same(zero.Settlement.N("water_used"),0,"declared zero waterworks caps supply");
+            Same(zero.Capacity?.N("capacity") ?? -1,0,"zero declaration has measured waterworks capacity");
+        }
+
+        public static void Run(){PureExposure();CapacityAndHousing();FloodAndLaborPool();ActualWorldTiming();DeclaredZeroWaterworksStillCapsSupply();Console.WriteLine("AssetExposureChecks: 5 groups passed");}
     }
 }

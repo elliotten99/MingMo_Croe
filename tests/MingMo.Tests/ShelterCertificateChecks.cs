@@ -66,7 +66,9 @@ namespace MingMo.Tests
                 var v=new Record();v.Text["region"]="host";v.Numbers["as_of"]=i.Month;v.Numbers["host_places"]=3;
                 p.Signals.Add(new Signal{Topic="regional_offer",Sender="region:host",Recipient="region:home",Values=v,Lag=1});
             }
-            if(i.Month!=6 && i.Month!=7)return p;
+            bool splitHousing=opt.N("split_housing")==1;
+            if(splitHousing && i.Month>=8)return MingMo.Core.Economy.Plan(i);
+            if(i.Month!=6 && (i.Month!=7 || splitHousing))return p;
             var service=i.Observations("region:host","local_recovery_return").Single();
             var board=new Fact{Topic="regional_shelter_balance",Subject="host",Basis="shelter/host/"+i.Month};
             long used=i.Month==7 && opt.N("overclaim")==1?2:1;
@@ -74,16 +76,20 @@ namespace MingMo.Tests
             board.Numbers["service_occupants/"+service.Id]=i.Month==6?used:0;
             board.Refs.Add(service.Id);p.Facts.Add(board);
             var invitation=i.Observations("region:home","regional_offer").Single();
-            p.Flows.Add(new FlowProposal{Kind="migration",Origin="home",Destination="host",Purpose="supported_migration",
-                People=3,Basis=invitation.Id,Authorization=service.Id,Route=new List<string>{"out"}});
+            if(splitHousing)
+                p.Flows.Add(new FlowProposal{Kind="migration",Origin="home",Destination="host",Purpose="housing_displacement",
+                    People=1,Basis=invitation.Id,Route=new List<string>{"out"}});
+            p.Flows.Add(new FlowProposal{Kind="migration",Origin="home",Destination="host",
+                Purpose=splitHousing?"housing_displacement":"supported_migration",People=splitHousing?1:3,
+                Basis=invitation.Id,Authorization=service.Id,Route=new List<string>{"out"}});
             return p;
         }
-        private static World Open(string sponsor,bool reissue=false,bool overclaim=false,string saved=null,long reserved=0)
+        private static World Open(string sponsor,bool reissue=false,bool overclaim=false,string saved=null,long reserved=0,bool splitHousing=false)
         {
             var o=new WorldOptions{StartYear=1627,HistoryEnabled=false};
             o.Parameters["building_assets"]=new Record();o.Parameters["building_assets"].Numbers["enabled"]=1;
             var opt=new Record();opt.Text["sponsor"]=sponsor;opt.Numbers["reissue"]=reissue?1:0;
-            opt.Numbers["reserved"]=reserved;opt.Numbers["overclaim"]=overclaim?1:0;o.Parameters["probe"]=opt;
+            opt.Numbers["reserved"]=reserved;opt.Numbers["overclaim"]=overclaim?1:0;o.Parameters["probe"]=opt;opt.Numbers["split_housing"]=splitHousing?1:0;
             var g=new Opening{StartYear=1627};
             foreach(string id in new[]{"host","home"})
             {
@@ -100,8 +106,28 @@ namespace MingMo.Tests
                 new DomainRule("polities","1",Empty,Politics),new DomainRule("public","1",Empty,Office),new DomainRule("economy","1",Empty,Economy)};
             return saved==null?new World(g,o,rules):World.Load(saved,g,o,rules);
         }
+        internal static void SplitHousingArrivalsBothCountForReturn()
+        {
+            var world=Open("home_office",splitHousing:true);world.AdvanceTo(270);
+            var state=world.State;
+            var arrived=state.FlowPools.Values.Where(p=>p.Kind=="migration" && p.Purpose=="housing_displacement" &&
+                p.Origin=="home" && p.Destination=="host" && p.Status=="settled").ToArray();
+            if(arrived.Length!=2 || arrived.Any(p=>p.SettledMonth!=7 || p.People!=1 || p.PeopleGroups.Count!=0) ||
+                arrived.Count(p=>p.Authorization.Length>0)!=1)
+                throw new Exception("Expected one ordinary and one supported housing arrival without group tracking");
+            var receipt=state.SignalPools.Values.Single(o=>o.Topic=="migration_arrived" &&
+                o.Recipient=="region:host" && o.Source=="region:home" && o.SourceMonth==7);
+            if(receipt.Status!="received" || receipt.ReceivedMonth!=8 || receipt.Values.N("people")!=2 || receipt.Values.Refs.Count!=2)
+                throw new Exception("Expected both arrivals in one received local clearing receipt");
+            long purpose=receipt.Values.N("people_by_purpose/housing_displacement");
+            long homeCohort=state.Domains["economy"].Rows["shelter/host"].N("from/home");
+            if(purpose!=2 || homeCohort!=2)
+                throw new Exception("Both actual arrivals should qualify for return: purpose="+purpose+", cohort="+homeCohort);
+        }
+
         internal static void Run()
         {
+            SplitHousingArrivalsBothCountForReturn();
             foreach(string sponsor in new[]{"home_office","visiting_office"})
             {
                 var w=Open(sponsor);w.AdvanceTo(180);var mid=w.Save();w.AdvanceTo(240);

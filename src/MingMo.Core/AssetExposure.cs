@@ -101,7 +101,7 @@ namespace MingMo.Core
             foreach(var pair in input.Assets.Where(x=>x.Value.Family=="waterworks"))
             {
                 var a=pair.Value;ValidateStock(a);Need(pair.Key==a.Region+"/waterworks","mixed waterworks segment groups");
-                if(a.Opening==0&&a.Sound==0&&a.Damaged==0&&a.Destroyed==0&&a.UnderConstruction==0)continue;
+                // Missing stocks are absent from input.Assets; a declared empty stock caps supply at zero.
                 Need(input.Opening.Regions[a.Region].S("asset/waterworks/capacity_unit")=="water_units_per_period","unknown water capacity dimension");
                 Need(a.CapacityUnit=="water_units_per_period","water stock capacity is not a water quantity");
                 limits.Add(a.Region,a.UsableCapacity);

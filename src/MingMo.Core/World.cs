@@ -886,10 +886,16 @@ namespace MingMo.Core
             {
                 if(!clearing || previous.BatchId!=batch.Id)throw new InvalidOperationException("Duplicate aggregate statistic "+key);
                 foreach(var name in new[]{"amount","grain","fiber","silver","people"})Add(previous.Values,name,signal.Values.N(name));
-                if((CompositionEnabled || QualificationTransportEnabled) && signal.Topic=="migration_arrived")
-                    foreach(var field in signal.Values.Numbers.Where(v=>v.Key.StartsWith("people_group/",StringComparison.Ordinal) ||
-                                v.Key.StartsWith("people_by_purpose/",StringComparison.Ordinal)))
-                        Add(previous.Values,field.Key,field.Value);
+                if(signal.Topic=="migration_arrived")
+                {
+                    if(CompositionEnabled || QualificationTransportEnabled)
+                        foreach(var field in signal.Values.Numbers.Where(v=>v.Key.StartsWith("people_group/",StringComparison.Ordinal)))
+                            Add(previous.Values,field.Key,field.Value);
+                    // Housing return cohorts are independent of whether resident skills are tracked.
+                    if(AssetsEnabled)
+                        foreach(var field in signal.Values.Numbers.Where(v=>v.Key.StartsWith("people_by_purpose/",StringComparison.Ordinal)))
+                            Add(previous.Values,field.Key,field.Value);
+                }
                 foreach(var name in new[]{"cumulative_remitted","cumulative_repaid","cumulative_collected","principal","paid","latest_departure_month"})
                     if(signal.Values.Numbers.TryGetValue(name,out var n))previous.Values.Numbers[name]=Math.Max(previous.Values.N(name),n);
                 if(signal.Values.Text.Keys.Any(k=>k.StartsWith("purpose_of/",StringComparison.Ordinal)))
