@@ -104,8 +104,15 @@ namespace MingMo.Core
             long held = output.State.Rows.Values.LongCount(row => row.S("offering_workshop") == seller &&
                 row.S("decision") == "offered" && row.N("valid_until") >= input.Month);
             long surplus = Math.Min(Stock(stock, "timber"), Stock(stock, "iron_tools")) - floor - held;
+            // This is the first firm offer for this seller and request. Its price must
+            // reach an actor before that actor can use it on the next cutoff. A new
+            // paid offer also needs funding, treasury transit and the local funds notice.
+            // Existing signed prices and their funding are handled by Purchase below.
+            bool reviewWindow = input.Options.Parameters["repair_procurement"].N("material_market_feedback") == 1;
+            long firstDispatch = checked((long)input.Month + (mode == "gift" ? 2 : 5));
             string reason = mode == "refuse" ? "owner_refused" :
-                surplus < 1 ? "retain_for_local_use" : "offered";
+                surplus < 1 ? "retain_for_local_use" :
+                reviewWindow && firstDispatch > r.N("valid_until") ? "insufficient_offer_window" : "offered";
             local.Numbers["valid_until"] = r.N("valid_until");
             if (local.S("decision") == reason) return;
             local.Text["decision"] = reason;
@@ -117,6 +124,13 @@ namespace MingMo.Core
             decision.Numbers["timber"] = Stock(stock, "timber");
             decision.Numbers["iron_tools"] = Stock(stock, "iron_tools");
             decision.Numbers["retained_per_material"] = floor;
+            if (reviewWindow)
+            {
+                decision.Numbers["committed_kits"] = held;
+                decision.Numbers["available_kits"] = Math.Max(0, surplus);
+                decision.Numbers["earliest_dispatch"] = firstDispatch;
+                decision.Numbers["valid_until"] = r.N("valid_until");
+            }
             output.Facts.Add(decision);
             if (reason != "offered") return;
 

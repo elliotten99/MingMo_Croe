@@ -8,6 +8,25 @@ namespace MingMo.Core
     {
         public static bool Enabled(WorldOptions o) =>
             o.Parameters.TryGetValue("building_assets",out var config) && config.N("enabled")==1;
+        // Person places confirmed both by the office's local return and by the closed population account.
+        public static long ReportedHousingShortfall(WorldOptions options,int month,string region,string controller,
+            Observation report,long previousPeople,AssetStock housing)
+        {
+            if (!Enabled(options) || options.Parameters["building_assets"].N("local_crowding_new_build")!=1 ||
+                housing==null || housing.Region!=region || housing.Family!="housing" ||
+                housing.CapacityPerUnit<=0 || housing.UnderConstruction!=0 || previousPeople<=housing.UsableCapacity)
+                return 0;
+            string local="region:"+region;
+            if (report==null || report.Id.Length==0 || report.Status!="received" || report.Topic!="regional_return" ||
+                report.Source!=local || report.Recipient!=local || report.SourceMonth<=0 ||
+                report.SourceMonth>=report.ReceivedMonth || report.ReceivedMonth>=month || month-report.SourceMonth>4 ||
+                report.Values.S("region")!=region || report.Values.S("controller")!=controller ||
+                report.Values.N("as_of")!=report.SourceMonth)
+                return 0;
+            long people=report.Values.N("people",-1), capacity=report.Values.N("housing_capacity",-1);
+            return capacity>=0 && people>capacity ? Math.Min(people-capacity,previousPeople-housing.UsableCapacity) : 0;
+        }
+
         public static string ExposureKey(string region,string family,string eventKey) =>
             string.Join("/",new[]{region,family,eventKey}.Select(Uri.EscapeDataString));
     }
@@ -263,15 +282,51 @@ namespace MingMo.Core
             if(op=="repair")return a.Damaged>0;
             if(op=="rebuild")return a.Destroyed>0;
             if(op!="new_build" || a.CapacityPerUnit<=0 || a.NewBuilding>0)return false;
-            if(family=="housing")return social!=null && Cited(social) && social.N("people")>a.UsableCapacity &&
-                (social.N("migration_in")>0 || (pressure!=null && pressure.N("people_at_risk")>0));
+            if(family=="housing")
+            {
+                if(social==null)return false;
+                if(social.N("migration_in")>0 || (pressure!=null && pressure.N("people_at_risk")>0))
+                    return Cited(social) && social.N("people")>a.UsableCapacity;
+                string local="region:"+region;
+                if(!state.Known.TryGetValue(Key(local,"regional_return",local,""),out var report) ||
+                    !request.Refs.Contains(report.Id))return false;
+                return BuildingAssets.ReportedHousingShortfall(options,month,region,draft.Jurisdictions[region].Controller,
+                    report,social.N("people"),a)>0 && HasRecoveryCredit(draft.Domains["public"],region,month);
+            }
             if(family=="public_service")return social!=null && Cited(social) && social.N("care_waiting")>a.UsableCapacity;
             return family=="granary" && request.Refs.Select(id=>Received(id,"regional_return","region:"+region,month))
                 .Any(o=>o!=null && o.Source==o.Recipient && o.Values.N("grain")>a.UsableCapacity);
         }
 
+        // Recovery credits are previously paid local services. Buying a kit still requires the treasury's
+        // separate purchase authorization and real silver in the receiving escrow.
+        private bool HasRecoveryCredit(DomainState office,string region,int month)
+        {
+            if(!office.Rows.TryGetValue("recovery/"+region,out var store) || store.N("credits")<=0)return false;
+            foreach(string id in store.Refs)
+            {
+                var n=Received(id,"relief_arrived","region:"+region,month);
+                if(n==null || n.Values.S("purpose")!="recovery_service" || n.Values.S("region")!=region ||
+                    n.Source!="treasury:"+n.Values.S("polity") || n.Values.Refs.Count==0)continue;
+                string key="recovery_grant/"+id;
+                if(!office.Rows.TryGetValue(key,out var balance) || balance.N("remaining")<=0 ||
+                    balance.N("paid")!=n.Values.N("amount") || balance.N("remaining")>balance.N("paid") ||
+                    !balance.Refs.SequenceEqual(n.Values.Refs))continue;
+                if(state.Domains["public"].Rows.TryGetValue(key,out var prior) &&
+                    balance.N("remaining")>prior.N("remaining"))continue;
+                if(n.Values.Refs.All(pool=>SeenLocalSupport(pool,region,n.Values.S("polity"),month) &&
+                    state.FlowPools[pool].Purpose=="recovery_service"))return true;
+            }
+            return false;
+        }
+
         private void ValidateAssetEvidence(WorldState draft,Batch b)
         {
+            foreach(var service in b.Facts["public"].Where(f=>f.Topic=="local_recovery_completed" && f.N("reconstruction_units")>0))
+                foreach(string lot in service.Refs.Distinct(StringComparer.Ordinal))
+                    if(state.FlowPools.TryGetValue(lot,out var kit) && RepairDelivery(kit.Kind) &&
+                        (service.N("input/tools/"+lot)>0 || service.N("input/building_material/"+lot)>0))
+                        CheckAssetMaterialPurpose(state,kit,service);
             foreach(var group in b.Facts)
             foreach(var f in group.Value.Where(x=>x.Topic=="asset_exposure" || x.Topic=="asset_project_started" || x.Topic=="asset_project_completed"))
             {
@@ -336,8 +391,11 @@ namespace MingMo.Core
                     long opened=Held(old,store,lot);
                     // Deliveries from the preceding window can be accepted before this period's job.
                     long incoming=0;
-                    if(state.FlowPools.TryGetValue(lot,out var kit) && RepairDelivery(kit.Kind) &&
-                        kit.SettledMonth==labor && state.Accounts[kit.Destination].Location==rid)incoming=1;
+                    if(state.FlowPools.TryGetValue(lot,out var kit) && RepairDelivery(kit.Kind))
+                    {
+                        CheckAssetMaterialPurpose(state,kit,f);
+                        if(kit.SettledMonth==labor)incoming=1;
+                    }
                     if(earlier.Facts.TryGetValue("nonfarm",out var supply))
                         incoming+=supply.Where(r=>r.Topic=="regional_supplies_delivered" && r.Subject==rid &&
                             (r.Basis.Length>0?r.Basis:r.Topic+"/"+rid+"/"+Number(labor))==lot).Sum(r=>r.N(item));
@@ -351,8 +409,9 @@ namespace MingMo.Core
             bool localPaid=f.Refs.Any(id=>state.SignalPools.TryGetValue(id,out var n) && n.Status=="received" && n.Recipient=="region:"+rid &&
                 n.ReceivedMonth<b.Month && n.Values.Refs.Contains(fund) &&
                 ((cash.Kind=="repair_payment" && n.Topic=="repair_seller_paid") ||
-                 (cash.Kind=="relief" && n.Topic=="relief_arrived" && cash.Destination==rid && cash.Purpose=="recovery_service" &&
-                  f.N("grant/"+n.Id)==silver && VerifiedGrantSpend(old,office,n,silver))));
+                 (cash.Kind=="relief" && n.Topic=="relief_arrived" && cash.Destination==rid && cash.Origin==n.Source &&
+                  cash.Purpose=="recovery_service" && n.Values.S("purpose")==cash.Purpose &&
+                  f.N("grant/"+n.Id)==silver && VerifiedGrantSpend(old,office,n,work.Sum(r=>r.N("grant/"+n.Id))))));
             if(!localPaid || (cash.Kind=="repair_payment" && (f.N("input/building_material/"+cash.Basis)<=0 ||
                 f.N("input/tools/"+cash.Basis)<=0)) || !(cash.Kind=="relief" || cash.Kind=="repair_payment"))
                 throw new InvalidOperationException("Funding does not belong to this work or its informed custodian");
@@ -361,12 +420,28 @@ namespace MingMo.Core
             draft.AssetFundingUsed[fund]=previous+silver;
         }
 
+        // A purchased or donated repair kit travels under its original mandate. Ordinary
+        // regional production has no procurement mandate and uses the warehouse debit above.
+        private static void CheckAssetMaterialPurpose(WorldState ledger,FlowPool kit,Fact project)
+        {
+            string region=project.Subject, local="region:"+region;
+            if(kit.Status!="settled" || kit.Destination!=RepairProcurement.Escrow(region) ||
+                !ledger.SignalPools.TryGetValue(kit.Basis,out var request) ||
+                request.Topic!="public_material_request" || request.Status!="received" ||
+                request.Source!=local || request.Recipient!=local || request.Values.S("case_id")!=kit.Purpose ||
+                request.Values.S("region")!=region ||
+                (project.Topic=="asset_project_completed" && request.Values.S("controller")!=project.S("controller")) ||
+                request.Values.S("family")!=(project.Topic=="asset_project_completed"?project.S("family"):"") ||
+                request.Values.S("operation")!=(project.Topic=="asset_project_completed"?project.S("operation"):""))
+                throw new InvalidOperationException("Material lot does not authorize this regional project, operation, or office");
+        }
+
         private static bool VerifiedGrantSpend(DomainState old,DomainState office,Observation n,long silver)
         {
             var key="recovery_grant/"+n.Id;
             if(!office.Rows.TryGetValue(key,out var now))return false;
             var available=old.Rows.TryGetValue(key,out var before)?before.N("remaining"):now.N("paid");
-            return now.N("paid")==n.Values.N("amount") && available-now.N("remaining")>=silver;
+            return now.N("paid")==n.Values.N("amount") && now.N("remaining")>=0 && available-now.N("remaining")>=silver;
         }
 
         private static void WriteAssetBalance(Record f,string k,AssetStock s)

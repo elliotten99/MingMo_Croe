@@ -23,6 +23,7 @@ namespace MingMo.Cli
             var options=new WorldOptions();
             string load=null, save=null, actor=null;
             int day=90;
+            bool sampleMigrantSkills=false, localCrowdingHousing=false, marginalLocalWorks=false, reviewUncommittedGranary=false, reconfirmExpiredProject=false, reviewMaterialWindow=false;
             bool newOptions=false, provenance=false, audit=false, trajectory=false, contentPack=false;
             string evidenceRegion=null, recallTopic="";
             int? recallMonth=null;
@@ -44,6 +45,52 @@ namespace MingMo.Cli
                     case "--seed": options.Seed=long.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--start-year": options.StartYear=int.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--opening-profile": options.Profile=Next();newOptions=true;break;
+                    case "--earned-livelihood":
+                        if (!options.Parameters.TryGetValue("earned_livelihood", out var business))
+                            options.Parameters.Add("earned_livelihood", business = new Record());
+                        business.Numbers["enabled"] = 1;
+                        goto case "--private-employment";
+                    case "--without-wage-food":
+                        if (!options.Parameters.TryGetValue("earned_livelihood", out var purchases))
+                            options.Parameters.Add("earned_livelihood", purchases = new Record());
+                        purchases.Numbers["grain_purchase_enabled"] = 0;
+                        newOptions = true;
+                        break;
+                    case "--private-employment":
+                        if (!options.Parameters.TryGetValue("private_employment", out var hiring))
+                            options.Parameters.Add("private_employment", hiring = new Record());
+                        hiring.Numbers["enabled"] = 1;
+                        newOptions = true;
+                        break;
+                    case "--stop-new-paid-work":
+                        string place = Next();
+                        int firstMonth = int.Parse(Next(), CultureInfo.InvariantCulture);
+                        if (string.IsNullOrWhiteSpace(place) || firstMonth < 1)
+                            throw new ArgumentException("A hiring restriction needs a region and positive first month.");
+                        if (!options.Parameters.TryGetValue("private_employment", out var restrictions))
+                            options.Parameters.Add("private_employment", restrictions = new Record());
+                        restrictions.Numbers.Add("stop_new/" + place, firstMonth);
+                        newOptions = true;
+                        break;
+                    case "--transport-known-qualifications":
+                        options.Parameters["qualification_transport"] = new Record();
+                        options.Parameters["qualification_transport"].Numbers["enabled"] = 1;
+                        newOptions = true;
+                        break;
+                    case "--sample-migrant-skills":
+                        sampleMigrantSkills=true;newOptions=true;break;
+                    case "--population-composition":
+                        options.Parameters.Add("population_composition",CompositionInput.Read(Next()));newOptions=true;break;
+                    case "--review-uncommitted-granary":
+                        reviewUncommittedGranary=true;newOptions=true;break;
+                    case "--marginal-local-works":
+                        marginalLocalWorks=true;newOptions=true;break;
+                    case "--local-crowding-housing":
+                        localCrowdingHousing=true;newOptions=true;break;
+                    case "--review-material-window":
+                        reviewMaterialWindow=true;newOptions=true;break;
+                    case "--reconfirm-expired-project":
+                        reconfirmExpiredProject=true;newOptions=true;break;
                     case "--building-assets":
                         options.Parameters["building_assets"]=new Record();
                         options.Parameters["building_assets"].Numbers["enabled"]=1;newOptions=true;break;
@@ -107,6 +154,12 @@ namespace MingMo.Cli
                     case "--no-civil-execution":
                         var justice=new Record(); justice.Numbers["execution_enabled"]=0;
                         options.Parameters.Add("justice",justice); newOptions=true; break;
+                    case "--without-clerical-collection":
+                        if (!options.Parameters.TryGetValue("economy", out var employment))
+                            options.Parameters.Add("economy", employment = new Record());
+                        employment.Numbers["clerical_collection_enabled"] = 0;
+                        newOptions = true;
+                        break;
                     case "--no-private-credit":
                         if(!options.Parameters.TryGetValue("economy",out var credit))options.Parameters.Add("economy",credit=new Record());
                         credit.Numbers["private_credit_enabled"]=0; newOptions=true; break;
@@ -117,6 +170,14 @@ namespace MingMo.Cli
                         options.Parameters.Add("history_input/"+constituent,selection);newOptions=true;break;
                     case "--historical-pressure": options.Shock=true;newOptions=true;break;
                     case "--no-relief": options.Relief=false;newOptions=true;break;
+                    case "--close-corridor-window":
+                        string corridor = Next();
+                        var closure = new Record();
+                        closure.Numbers["first_month"] = int.Parse(Next(), CultureInfo.InvariantCulture);
+                        closure.Numbers["last_month"] = int.Parse(Next(), CultureInfo.InvariantCulture);
+                        options.Parameters.Add("corridor_closure/" + corridor, closure);
+                        newOptions = true;
+                        break;
                     case "--close-corridor":
                         string a=Next(), b=Next();
                         options.BlockedRoutes.Add(a+">"+b);options.BlockedRoutes.Add(b+">"+a);newOptions=true;break;
@@ -129,7 +190,7 @@ namespace MingMo.Cli
                     case "--provenance": provenance=true;break;
                     case "--audit": audit=true;break;
                     case "--help":
-                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("MingMo.Cli [--seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --without-clerical-collection --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --local-crowding-housing --marginal-local-works --review-uncommitted-granary --reconfirm-expired-project --review-material-window --population-composition FILE --sample-migrant-skills --transport-known-qualifications --private-employment --earned-livelihood --without-wage-food --stop-new-paid-work REGION FIRST_MONTH --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B --close-corridor-window ID FIRST_MONTH LAST_MONTH] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }
@@ -137,6 +198,57 @@ namespace MingMo.Cli
             if (load!=null && newOptions) throw new ArgumentException("An existing save fixes its opening options.");
             if((recallMonth.HasValue && actor==null) || (recallTopic.Length>0 && !recallMonth.HasValue))
                 throw new ArgumentException("Actor recall needs --actor ADDRESS and --recall-month MONTH.");
+            if (options.Parameters.TryGetValue("earned_livelihood", out var livelihood) && livelihood.N("enabled") != 1)
+                throw new ArgumentException("--without-wage-food requires --earned-livelihood.");
+            if (options.Parameters.TryGetValue("private_employment", out var wageOptions))
+            {
+                if (wageOptions.N("enabled") != 1)
+                    throw new ArgumentException("--stop-new-paid-work requires --private-employment.");
+                var places = wageOptions.Numbers.Keys.Where(k => k.StartsWith("stop_new/", StringComparison.Ordinal)).ToArray();
+                if (places.Length > 0)
+                {
+                    var map = Geography.Create(options).Regions;
+                    if (places.Any(k => !map.ContainsKey(k.Substring("stop_new/".Length))))
+                        throw new ArgumentException("Unknown region for hiring restriction.");
+                }
+            }
+            if (localCrowdingHousing)
+            {
+                if (!options.Parameters.TryGetValue("building_assets",out var assets))
+                    throw new ArgumentException("--local-crowding-housing requires --building-assets.");
+                assets.Numbers["local_crowding_new_build"]=1;
+            }
+            if (marginalLocalWorks)
+            {
+                if (!localCrowdingHousing)
+                    throw new ArgumentException("--marginal-local-works requires --local-crowding-housing.");
+                options.Parameters["building_assets"].Numbers["marginal_local_use"]=1;
+            }
+            if (reviewUncommittedGranary)
+            {
+                if (!marginalLocalWorks)
+                    throw new ArgumentException("--review-uncommitted-granary requires --marginal-local-works.");
+                options.Parameters["building_assets"].Numbers["defer_uncommitted_granary"]=1;
+            }
+            if (reconfirmExpiredProject)
+            {
+                if (!options.Parameters.TryGetValue("building_assets",out var assets) ||
+                    !options.Parameters.TryGetValue("repair_procurement",out var procurement) || procurement.N("enabled")!=1)
+                    throw new ArgumentException("--reconfirm-expired-project requires --building-assets and --repair-mode.");
+                assets.Numbers["reconfirm_expired_project"]=1;
+            }
+            if (reviewMaterialWindow)
+            {
+                if (!options.Parameters.TryGetValue("repair_procurement",out var market) || market.N("enabled")!=1)
+                    throw new ArgumentException("--review-material-window requires --repair-mode.");
+                market.Numbers["material_market_feedback"]=1;
+            }
+            if (sampleMigrantSkills)
+            {
+                if (!options.Parameters.TryGetValue("population_composition", out var composition))
+                    throw new ArgumentException("--sample-migrant-skills requires an explicit regional composition.");
+                composition.Numbers["systematic_migration_sampling"] = 1;
+            }
             int views=(actor!=null?1:0)+(trajectory?1:0)+(audit?1:0)+(provenance?1:0)+
                 (evidenceRegion!=null?1:0)+(contentPack?1:0);
             if(views>1)throw new ArgumentException("Select exactly one research, audit, trajectory or participant view.");

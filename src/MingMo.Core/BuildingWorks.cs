@@ -12,6 +12,7 @@ namespace MingMo.Core
         {
             public AssetStock Stock;
             public string Operation, Evidence;
+            public Observation PreviousRequest, LateQuote;
             public long Units;
         }
 
@@ -27,7 +28,7 @@ namespace MingMo.Core
             return gap==0?0:1+(gap-1)/s.CapacityPerUnit;
         }
 
-        internal static Opportunity Choose(MonthInput i,string rid,Fact social,Fact pressure,Observation market)
+        internal static Opportunity Choose(MonthInput i,string rid,Fact social,Fact pressure,Observation market,string onlyFamily=null)
         {
             if(!Enabled(i)||pressure==null||social==null)return null;
             var assets=new[]{"granary","housing","public_service","waterworks"}
@@ -38,15 +39,27 @@ namespace MingMo.Core
                 Opportunity best=null;
                 foreach(var a in assets)
                 {
-                    if(a.UnderConstruction>0)continue;
+                    if(a.UnderConstruction>0 || onlyFamily!=null && a.Family!=onlyFamily)continue;
                     long units;
                     string basis=Evidence(pressure,i.Month-1);
                     if(op=="rebuild")units=a.Destroyed;
                     else if(op=="repair")units=a.Damaged;
                     else if(a.Family=="housing")
                     {
-                        if(social.N("migration_in")<=0 && pressure.N("people_at_risk")<=0)continue;
-                        units=Required(social.N("people"),a);basis=Evidence(social,i.Month-1);
+                        long demand=social.N("people");
+                        if(social.N("migration_in")>0 || pressure.N("people_at_risk")>0)
+                        {
+                            basis=Evidence(social,i.Month-1);
+                        }
+                        else
+                        {
+                            long shortage=BuildingAssets.ReportedHousingShortfall(i.Options,i.Month,rid,
+                                i.Jurisdictions[rid].Controller,market,demand,a);
+                            if(shortage==0)continue;
+                            demand=checked(a.UsableCapacity+shortage);
+                            basis=market.Id;
+                        }
+                        units=Required(demand,a);
                     }
                     else if(a.Family=="granary")
                     {
@@ -68,10 +81,50 @@ namespace MingMo.Core
             return null;
         }
 
+        // Optional short-horizon comparison of two competing new works.
+        // A district grain return reports consumption and reserves, not merchant orders.
+        internal static Opportunity CompareLocalUse(MonthInput i,DomainPlan p,string rid,Record store,
+            Fact social,Fact pressure,Observation market,Opportunity preferred)
+        {
+            if(preferred?.Operation!="new_build" || preferred.Stock.Family!="granary" ||
+                i.Options.Parameters["building_assets"].N("marginal_local_use")!=1 || store.N("credits")<=0 ||
+                !store.Refs.Any(id=>p.State.Rows.TryGetValue("recovery_grant/"+id,out var grant) &&
+                    grant.N("remaining")>0 && grant.Refs.Count==1))return preferred;
+            var home=Choose(i,rid,social,pressure,market,"housing");
+            if(home?.Operation!="new_build")return preferred;
+            long gap=BuildingAssets.ReportedHousingShortfall(i.Options,i.Month,rid,i.Jurisdictions[rid].Controller,
+                market,social.N("people"),home.Stock);
+            if(gap<=0)return preferred;
+            var report=market.Values;
+            long kin=report.N("kin_hosted",-1),lodged=report.N("service_hosted",-1);
+            long food=report.N("grain",-1),warehouse=report.N("granary_capacity",-1);
+            long need=report.N("need",-1),consumed=report.N("consumed",-1),kept=report.N("food_kept_for_recovery",-1);
+            if(kin<0 || lodged<0 || food<0 || warehouse<0 || need<=0 || consumed<0 || consumed>need || kept<0)
+                return preferred;
+            gap=Math.Max(0,Math.Max(0,gap-kin)-lodged);
+            if(gap==0)return preferred;
+
+            // Both reported and currently usable storage must cover the local reserve,
+            // recovery provision and one period of observed actual consumption.
+            long accessible=Math.Min(food,Math.Min(warehouse,preferred.Stock.UsableCapacity));
+            long routineReserve=checked(need*i.Opening.Regions[rid].SaleReserveMonths);
+            long operatingUse=checked(routineReserve+kept+consumed);
+            if(accessible<operatingUse || report.N("shortfall",-1)!=0 || report.N("food_need",-1)!=0)return preferred;
+            p.State.Rows.TryGetValue("repair_request/"+rid,out var active);
+            if(ProjectReconfirmation.Committed(i,p,rid,store,active,preferred) ||
+                FreeKits(p.State,rid,store,"granary","new_build")>FreeKits(p.State,rid,store,"housing","new_build"))
+                return preferred;
+
+            home.Units=Math.Min(home.Units,1+(gap-1)/home.Stock.CapacityPerUnit);
+            return home;
+        }
+
         internal static bool Eligible(DomainState state,string rid,string lot,string family,string operation)
         {
             if(!state.Rows.TryGetValue("repair_delivery/"+rid+"/"+lot,out var receipt))return true;
-            return receipt.S("family")==family && receipt.S("operation")==operation;
+            string authority=receipt.S("controller");
+            return receipt.S("family")==family && receipt.S("operation")==operation &&
+                (authority.Length==0 || (state.Rows.TryGetValue(rid,out var office) && office.S("controller")==authority));
         }
 
         internal static long FreeKits(DomainState state,string rid,Record store,string family,string operation)
@@ -111,7 +164,7 @@ namespace MingMo.Core
                     string lot=n.Values.Refs[1];
                     if((onlyPool=="" || onlyPool==n.Values.Refs[0]) && tools.N(lot)>0 && wood.N(lot)>0 &&
                         state.Rows.TryGetValue("repair_delivery/"+rid+"/"+lot,out var receipt) &&
-                        receipt.S("case_id")==n.Values.S("case_id") && receipt.S("family")==family && receipt.S("operation")==op)
+                        receipt.S("case_id")==n.Values.S("case_id") && Eligible(state,rid,lot,family,op))
                         return new Funding{Pool=n.Values.Refs[0],Notice=n.Id,Lot=lot,Units=1,Silver=n.Values.N("amount")};
                 }
             }
@@ -176,6 +229,7 @@ namespace MingMo.Core
                 LocalInstitutions.Pay(store,p.State,f,units);
                 f.Numbers["grant/"+funds.Notice]=units;
             }
+            DistrictBuildingReview.RememberCompletion(i,p,rid,job,f);
             p.Facts.Add(f);
             foreach(string lot in f.Refs.Where(id=>p.State.Rows.ContainsKey("repair_delivery/"+rid+"/"+id)).Distinct())
                 if(!job.Refs.Contains(lot))job.Refs.Add(lot);

@@ -1,0 +1,25 @@
+{
+  "initial_clerical": {
+    "central_plains": 1,
+    "jianghuai": 2,
+    "joseon": 2,
+    "later_jin": 2,
+    "liaodong": 2,
+    "lingnan": 2,
+    "middle_yangtze": 2,
+    "nanjing": 2,
+    "north_china": 2,
+    "shaanxi_frontier": 2,
+    "shanxi": 2,
+    "shuntian": 2,
+    "sichuan": 2,
+    "songjiang": 2,
+    "southeast": 2,
+    "southwest": 2,
+    "steppe": 2,
+    "suzhou": 2,
+    "xian": 2
+  },
+  "opening_year": 1627,
+  "schema": "synthetic-clerical-opening/1"
+}

@@ -19,7 +19,7 @@ namespace MingMo.Core
         static bool Reached(MonthInput i,Observation n)
         { return n.Status=="received" && n.Id.Length>0 && n.SourceMonth>0 && n.SourceMonth<n.ReceivedMonth && n.ReceivedMonth<=i.Month; }
 
-        static Fact Prior(MonthInput i,string domain,string topic,string rid)
+        internal static Fact Prior(MonthInput i,string domain,string topic,string rid)
         {
             if(!i.PreviousFacts.TryGetValue(domain,out var fs))return null;
             return fs.SingleOrDefault(f=>f.Topic==topic && f.Subject==rid &&
@@ -74,6 +74,7 @@ namespace MingMo.Core
                 var receipt=state.Row(key);
                 receipt.Text["case_id"]=claim;receipt.Numbers["settled_month"]=lot.N("as_of");
                 receipt.Numbers["received_month"]=i.Month;receipt.Refs.AddRange(lot.Refs);
+                if(lot.S("controller").Length>0)receipt.Text["controller"]=lot.S("controller");
                 if(state.Rows.TryGetValue("building_supply/"+claim,out var earmark))
                 {
                     receipt.Text["family"]=earmark.S("family");receipt.Text["operation"]=earmark.S("operation");
@@ -91,7 +92,7 @@ namespace MingMo.Core
 
         // One limited civil request per confirmed loss. Each subsequent kit
         // needs evidence that the preceding kit's work reduced an actual loss.
-        static void ReviewRepairRequest(MonthInput i,DomainPlan p,string rid,Record stock,Fact pressure,Fact completed,bool held,BuildingWorks.Opportunity building)
+        static void ReviewRepairRequest(MonthInput i,DomainPlan p,string rid,Record stock,Fact pressure,Fact completed,bool held,BuildingWorks.Opportunity building,Observation market)
         {
             if(!i.Options.Parameters.TryGetValue("repair_procurement",out var policy) || policy.N("enabled")!=1 ||
                 pressure==null)return;
@@ -134,9 +135,12 @@ namespace MingMo.Core
                 if(damage==0 && building==null)return;
             }
             if(held || !Enabled(i,"service_enabled") || !Enabled(i,"material_issue_enabled") ||
-                !i.Opening.Polities.ContainsKey(controller) || !uncovered ||
-                i.Pools.Any(f=>(f.Kind=="repair_purchase" || f.Kind=="repair_gift") &&
-                    f.Destination=="repair_escrow:"+rid && f.Status=="in_transit"))return;
+                !i.Opening.Polities.ContainsKey(controller) || !uncovered)return;
+            // Earlier openings suppress all new requests while any kit is on its way.
+            // The candidate separates a district inquiry from warehouse clearance:
+            // an unseen consignment for another case cannot change its signed intent.
+            if(!ProjectReconfirmation.Enabled(i) && i.Pools.Any(f=>(f.Kind=="repair_purchase" || f.Kind=="repair_gift") &&
+                f.Destination=="repair_escrow:"+rid && f.Status=="in_transit"))return;
 
             string claim="";
             if(request!=null && request.N("closed")==0)
@@ -151,6 +155,7 @@ namespace MingMo.Core
                 else if(request.N("valid_until")>=i.Month)return;
             }
             if(i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid])return;
+            if(building?.PreviousRequest!=null)claim=building.PreviousRequest.Values.S("case_id");
             if(claim.Length==0)claim="repair/"+rid+"/"+controller+"/"+i.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var values=new Record();
             values.Text["region"]=rid;values.Text["controller"]=controller;
@@ -163,6 +168,15 @@ namespace MingMo.Core
                 values.Text["family"]=family;values.Text["operation"]=op;
                 values.Refs.Add(building.Stock.Basis);values.Refs.Add(building.Evidence);
                 var earmark=p.State.Row("building_supply/"+claim);earmark.Text["family"]=family;earmark.Text["operation"]=op;
+                DistrictBuildingReview.RememberInquiry(i,rid,earmark,market);
+                if(building.PreviousRequest!=null)
+                {
+                    earmark.Numbers["reconfirmed_month"]=i.Month;
+                    // Only the office retains the source of this decision. Other
+                    // workshops receive normal inquiry terms, not a rival's quote.
+                    earmark.Text["previous_request"]=building.PreviousRequest.Id;
+                    earmark.Text["prior_late_quote"]=building.LateQuote.Id;
+                }
             }
             var local=Address(rid);
             var seen=i.Observations(local,"group_pressure").FirstOrDefault(o=>o.Source==local &&
@@ -282,7 +296,7 @@ namespace MingMo.Core
             board.Text["procedure"]="synthetic_local_selection";
         }
 
-        static void BoardWork(DomainPlan p,string rid,Record board,Fact fact,long units)
+        internal static void BoardWork(DomainPlan p,string rid,Record board,Fact fact,long units)
         {
             Consume(p.State,rid,"appointment/"+board.S("authority"),units,fact);
             foreach(string original in fact.Refs.ToArray())
@@ -498,7 +512,10 @@ namespace MingMo.Core
             bool hold=Review(i,p,rid,r,advice,pressure);
             BuildingWorks.Settle(i,p,rid,r,social);
             var project=BuildingWorks.Choose(i,rid,social,pressure,market);
-            ReviewRepairRequest(i,p,rid,r,pressure,done,hold,project);
+            project=BuildingWorks.CompareLocalUse(i,p,rid,r,social,pressure,market,project);
+            project=ProjectReconfirmation.Select(i,p,rid,r,social,pressure,market,project,hold);
+            if(DistrictBuildingReview.Defer(i,p,rid,r,social,pressure,market,project,hold))project=null;
+            ReviewRepairRequest(i,p,rid,r,pressure,done,hold,project,market);
             var services=new[]{("care",care),("reception",reception),("reconstruction",damage)};
             bool activeAdvice=advice!=null && (advice.Values.S("stage")=="persistent" || advice.Values.S("stage")=="crisis");
             // Before choosing, subtract the just-reported and still scheduled work.

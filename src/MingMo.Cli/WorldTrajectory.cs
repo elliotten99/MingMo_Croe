@@ -24,6 +24,9 @@ namespace MingMo.Cli
                         control[f.Subject]=f.S("polity");
                 }
                 var closing=state.Batches.TryGetValue(batch.Month+1,out var following)?following.OpeningBalances:state.Accounts;
+                var privateBalances=opening.PrivateHolders.Keys.ToDictionary(id=>id,id=>closing[id].Silver);
+                foreach (var holder in closing.Where(p=>p.Key.StartsWith("wage:",StringComparison.Ordinal)))
+                    privateBalances[holder.Key]=holder.Value.Silver;
                 var jurisdictions=opening.Regions.Keys.ToDictionary(id=>id,id=>
                 {
                     var a=closing[id];var delta=batch.Regions[id];
@@ -48,7 +51,7 @@ namespace MingMo.Cli
                 periods.Add(new {period=batch.Month,year=batch.Year,season=batch.MonthOfYear,id=batch.Id,parent=batch.PreviousBatch,
                     input_hash=batch.InputHash,regions=jurisdictions,
                     treasury=opening.Polities.Keys.ToDictionary(id=>id,id=>closing["treasury:"+id].Silver),
-                    private_holders=opening.PrivateHolders.Keys.ToDictionary(id=>id,id=>closing[id].Silver),
+                    private_holders=privateBalances,
                     policies=batch.Policies,provisions=batch.Provisions,worked=batch.ServiceWorked,
                     actual_settlements=settlements,posted=batch.PostedFlows,received=reports,facts=batch.Facts});
             }

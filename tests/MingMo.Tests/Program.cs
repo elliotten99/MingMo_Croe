@@ -19,9 +19,17 @@ namespace MingMo.Tests
                 Check("history",HistoryChecks.Run);
                 Check("public",PublicWorksChecks.Run);
                 Check("regional-office",RegionalOfficeChecks.Run);
+                Check("resident-group-settlement",ResidentGroupChecks.Run);
+                Check("temporary-corridor-closure",CorridorWindowChecks.Run);
+                Check("population-composition",PopulationCompositionChecks.Run);
+                Check("office-duty",RegionalOfficeDutyChecks.Run);
+                Check("regional-clerical-group",RegionalClericalGroupChecks.Run);
+                Check("regional-employment",RegionalEmploymentChecks.Run);
                 Check("local-institutions",LocalInstitutionsChecks.Run);
                 Check("local-shelter",LocalShelterChecks.Run);
                 Check("repair-settlement",RepairSettlementChecks.Run);
+                Check("housing-procurement",HousingProcurementChecks.Run);
+                Check("repair-reissue",RepairReissueChecks.Run);
                 Check("building-exposure",AssetExposureChecks.Run);
                 Check("building-stock",BuildingAssetChecks.RunQuick);
                 Check("building-works",BuildingWorksChecks.Run);

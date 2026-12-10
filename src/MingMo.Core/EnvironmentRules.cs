@@ -45,6 +45,7 @@ namespace MingMo.Core
     }
     public sealed class EnvironmentDefinition
     {
+        public bool QualificationTransport { get; set; }
         public int StartYear { get; set; } = 1640;
         public int StartMonth { get; set; } = 1;
         public Dictionary<string, BasinDefinition> Basins { get; set; } = new Dictionary<string, BasinDefinition>(StringComparer.Ordinal);
@@ -54,6 +55,8 @@ namespace MingMo.Core
     // A detached authoritative opening snapshot, never a second account writer.
     public sealed class PopulationSnapshot
     {
+        public Dictionary<string,long> GroupIn { get; set; } = new Dictionary<string,long>(StringComparer.Ordinal);
+        public Dictionary<string,long> GroupOut { get; set; } = new Dictionary<string,long>(StringComparer.Ordinal);
         public long People { get; set; }
         public long Grain { get; set; }
         public long Births { get; set; }
@@ -244,6 +247,8 @@ namespace MingMo.Core
         public long MigrationPressure { get; set; }
         public long QualifiedWorkers { get; set; }
         public long QualifiedServiceWorkers { get; set; }
+        public long ClericalServiceWorkers { get; set; }
+        public Dictionary<string,long> ResidentGroups { get; set; } = new Dictionary<string,long>(StringComparer.Ordinal);
         public int WaterPercent { get; set; }
     }
     public sealed class EnvironmentFact
@@ -318,6 +323,7 @@ namespace MingMo.Core
         {
             ValidateDefinition(content); var b = new StringBuilder();
             Append(b, content.StartYear); Append(b, content.StartMonth);
+            if(content.QualificationTransport)Append(b,"qualification_transport/1");
             var p = content.Policy;
             foreach (var x in new[] { p.MaxHungerLaborLossBp, p.BirthRateBp, p.BaseDeathRateBp, p.HungerDeathRateBp, p.WeatherVariationBp }) Append(b, x);
             foreach (var id in Keys(content.Basins))
@@ -438,9 +444,10 @@ namespace MingMo.Core
             int month, int day, int year, int monthOfYear, long seed,
             IReadOnlyDictionary<string, Record> land = null, IReadOnlyDictionary<string, long> nonfarm = null,
             IReadOnlyDictionary<string,long> processing = null, IReadOnlyDictionary<string,Record> recovery = null,
-            IReadOnlyDictionary<string,long> waterCapacity = null, IReadOnlyDictionary<string,ShelterWorkPressure> shelter = null)
+            IReadOnlyDictionary<string,long> waterCapacity = null, IReadOnlyDictionary<string,ShelterWorkPressure> shelter = null, IReadOnlyDictionary<string,Record> clericalTraining = null)
         {
             ValidateDefinition(content); ValidateState(content, state);
+            Require(!content.QualificationTransport || clericalTraining==null || clericalTraining.Count==0,"General qualification transport does not authorize specialized training");
             Require(month == state.LastMonth+1 && day >= 0 && seed >= 0, "Environment requires a consecutive World month");
             int offset = checked(content.StartMonth+month-2);
             Require(year == content.StartYear+offset/12 && monthOfYear == offset%12+1, "Wrong authoritative calendar");
@@ -567,11 +574,12 @@ namespace MingMo.Core
                 var actualResidents=new Account{People=a.People,Grain=a.Grain,Need=a.Need,Births=a.Births,Deaths=a.Deaths,MigrationIn=a.MigrationIn,MigrationOut=a.MigrationOut};
                 var pressure=PopulationPressure.Advance(id,month,state.Pressure[id],actualResidents,priorFood,priorSocial,completedRecovery);next.Pressure[id]=pressure.State;
                 long persistentLoss=Quotient((BigInteger)a.People*pressure.NutritionWorkLossBp+Bp-1,Bp,out rem);lost=Math.Max(lost,persistentLoss);
-                long medicineUsed=0,serviceWorkers=0;
+                long medicineUsed=0,serviceWorkers=0;SocietyPlan currentSociety=null;
                 long workers = Math.Max(0, a.People-lost), units = workers, reference = cfg.ReferencePeople, qualified = 0, qualifiedService = 0;
                 if (cfg.Society != null)
                 {
-                    var society = SocietyRules.PlanMonth(id, month, cfg, next.Society[id], a, workers, completedRecovery==null?0:Math.Max(0,completedRecovery.N("care_units")), pressure.FrailtyBp, pressure.State.N("nutrition_debt_bp")<6000, pressure.State.N("nutrition_debt_bp")<2500&&pressure.State.N("recovery_months")>=2&&a.Grain>=a.Need);
+                    var society = SocietyRules.PlanMonth(id, month, cfg, next.Society[id], a, workers, completedRecovery==null?0:Math.Max(0,completedRecovery.N("care_units")), pressure.FrailtyBp, pressure.State.N("nutrition_debt_bp")<6000, pressure.State.N("nutrition_debt_bp")<2500&&pressure.State.N("recovery_months")>=2&&a.Grain>=a.Need,clericalTraining!=null&&clericalTraining.TryGetValue(id,out var completedClerical)?completedClerical:null);
+                    currentSociety=society;
                     next.Society[id] = society.State; workers = society.ProductiveWorkers; units = society.ProductiveUnits; reference = society.ReferenceWorkers; qualified = society.QualifiedWorkers; qualifiedService = society.QualifiedServiceWorkers; medicineUsed=society.MedicineUsed;serviceWorkers=society.ServiceWorkers; pressure.Audit.Numbers["care_waiting"]=society.Audit.CareWaiting;
                     plan.Facts.Add(new EnvironmentFact { Kind = "region_social_settled", Subject = id, Month = month, Day = day, Values = society.Audit.Values() });
                 }
@@ -614,6 +622,21 @@ namespace MingMo.Core
                 long closingPeople = checked(a.People+births-deaths);
                 long migration = Quotient((BigInteger)closingPeople*Math.Min(previousRatio, currentRatio)+Bp-1, Bp, out rem);
                 var result = new RegionEnvironmentPlan { Produced = produced, Consumed = consumed, Births = births, Deaths = deaths, Need = need, AbleWorkers = workers, NonfarmWorkers = industrialWorkers, MigrationPressure = Math.Min(closingPeople, Math.Max(migration,pressure.MigrationPressure)), MedicineUsed = medicineUsed, ServiceWorkers = serviceWorkers, QualifiedWorkers = qualified, QualifiedServiceWorkers = qualifiedService, WaterPercent = r.WaterNeed > 0 ? (int)Quotient((BigInteger)used*100, r.WaterNeed, out rem) : 100 };
+                if(cfg.Society!=null && cfg.Society.CompositionEnabled)
+                {
+                    var closedGroups=SocietyRules.CloseComposition(currentSociety,a,births,deaths,cfg);
+                    result.ResidentGroups=content.QualificationTransport?QualificationTransportRules.Publish(closedGroups):closedGroups;
+                    result.QualifiedWorkers=currentSociety.State.Qualified;
+                    result.QualifiedServiceWorkers=Math.Min(result.QualifiedServiceWorkers,result.QualifiedWorkers);
+                    result.ClericalServiceWorkers=content.QualificationTransport?0:Math.Min(currentSociety.ClericalServiceWorkers,Math.Min(currentSociety.State.ClericalQualified,result.QualifiedServiceWorkers));
+                    currentSociety.Audit.ClericalServiceWorkers=result.ClericalServiceWorkers;
+                    var socialFact=plan.Facts.Last(f=>f.Kind=="region_social_settled"&&f.Subject==id);
+                    foreach(var metric in currentSociety.Audit.Values())socialFact.Values[metric.Key]=metric.Value;
+                    if(content.QualificationTransport)
+                        plan.Facts.Add(new EnvironmentFact{Kind="resident_qualification_settled",Subject=id,Month=month,Day=day,Values=new Dictionary<string,long>{{"qualified",result.ResidentGroups["qualified"]},{"qualification_unknown",result.ResidentGroups["qualification_unknown"]},{"people",closingPeople}}});
+                    else
+                        plan.Facts.Add(new EnvironmentFact{Kind="resident_composition_settled",Subject=id,Month=month,Day=day,Values=new Dictionary<string,long>{{"clerical",result.ResidentGroups["clerical"]},{"other_qualified",result.ResidentGroups["other_qualified"]},{"other_residents",result.ResidentGroups["other_residents"]},{"people",closingPeople},{"clerical_service_workers",result.ClericalServiceWorkers}}});
+                }
                 pressure.Audit.Numbers["migration_pressure"]=result.MigrationPressure;pressure.Audit.Numbers["infrastructure_damage"]=r.InfrastructureDamage;pressure.Audit.Numbers["infrastructure_repaired"]=r.InfrastructureRepaired;pressure.Audit.Numbers["flood_damage_created"]=r.FloodDamageCreated;pressure.Audit.Numbers["shock_damage_created"]=r.ShockDamageCreated;pressure.Audit.Numbers["frozen_water"]=r.FrozenWater;pressure.Audit.Numbers["recovery_backlog"]=checked(pressure.Audit.N("livelihood_backlog")+r.InfrastructureDamage);
                 plan.Facts.Add(new EnvironmentFact{Kind="group_pressure",Subject=id,Month=month,Day=day,Values=new Dictionary<string,long>(pressure.Audit.Numbers,StringComparer.Ordinal)});
                 next.Pressure[id].Text["condition"]=pressure.Audit.S("condition");
@@ -666,7 +689,7 @@ namespace MingMo.Core
         { Require(row.Numbers.TryGetValue(key, out var n), "Missing explicit configuration: "+key); return n; }
         private static EnvironmentDefinition Definition(Opening opening)
         {
-            var def = new EnvironmentDefinition { StartYear = opening.StartYear, StartMonth = opening.StartMonth };
+            var def = new EnvironmentDefinition { StartYear = opening.StartYear, StartMonth = opening.StartMonth, QualificationTransport=QualificationTransportRules.Enabled(opening) };
             var p = opening.NaturePolicy;
             def.Policy = new NaturePolicy { MaxHungerLaborLossBp = checked((int)Required(p,"max_hunger_labor_loss_bp")),
                 BirthRateBp = checked((int)Required(p,"birth_rate_bp")), BaseDeathRateBp = checked((int)Required(p,"base_death_rate_bp")),
@@ -685,11 +708,12 @@ namespace MingMo.Core
                     NeedPerMonth = r.NeedPerMonth, WaterNeed = r.WaterNeed, InfrastructureAssetUnits = r.N("irrigation_asset_units",0), SoilCapacity = r.SoilCapacity, OpeningSoilWater = r.OpeningSoilWater,
                     SoilEvaporationBp = checked((int)r.SoilEvaporationBp), YieldByMonthBp = r.YieldByMonthBp.ToArray(), GrowingMonths = r.GrowingMonths.ToArray(), HarvestMonths = r.HarvestMonths.ToArray() };
                 if (r.Numbers.ContainsKey("dependent_share_bp"))
-                    cfg.Society = new SocietyProfile { DependentShareBp = checked((int)Required(r,"dependent_share_bp")), MaturityMonths = checked((int)r.N("maturity_months",216)), CareNeedBp = checked((int)Required(r,"care_need_bp")),
+                    cfg.Society = new SocietyProfile {CompositionEnabled=def.QualificationTransport||opening.Metadata.N("population_composition_enabled")==1,InitialClericalQualified=def.QualificationTransport?0:r.N("initial_clerical_qualified"), DependentShareBp = checked((int)Required(r,"dependent_share_bp")), MaturityMonths = checked((int)r.N("maturity_months",216)), CareNeedBp = checked((int)Required(r,"care_need_bp")),
                         CareSlots = Required(r,"care_slots"), MedicineCareSlots = r.N("medicine_care_slots",0), CareLaborPerSlot = checked((int)Required(r,"care_labor_per_slot")), TrainingSlots = Required(r,"training_slots"),
                         TrainingMonths = checked((int)Required(r,"training_months")), QualifiedServiceSlots = r.N("qualified_service_slots",0), StudentsPerTeacher = checked((int)Required(r,"students_per_teacher")),
                         InitialQualifiedBp = checked((int)Required(r,"initial_qualified_bp")), QualifiedYieldBonusBp = checked((int)Required(r,"qualified_yield_bonus_bp")),
                         CustomPriority = r.Text.TryGetValue("custom_priority",out var priority) ? priority : "" };
+                if(cfg.Society!=null && cfg.Society.CompositionEnabled && !def.QualificationTransport)Require(r.Numbers.ContainsKey("initial_clerical_qualified"),"Composition opening must explicitly declare initial clerical residents: "+pair.Key);
                 def.Regions.Add(pair.Key,cfg);
             }
             ValidateDefinition(def); return def;
@@ -749,7 +773,7 @@ namespace MingMo.Core
             Require(input != null,"Missing monthly snapshot"); var cfg = Definition(input.Opening);
             var accounts = input.Opening.Regions.Keys.ToDictionary(id => id, id => {
                 Require(input.Accounts.TryGetValue(id,out var a),"Missing real regional account");
-                return new PopulationSnapshot { People = a.People, Grain = a.Grain, Births = a.Births, Deaths = a.Deaths, MigrationIn = a.MigrationIn, MigrationOut = a.MigrationOut, PublicLaborDue = a.PublicLaborDue, BastFiber = a.BastFiber, CareMedicine = a.CareMedicine, ServiceLaborDue = a.ServiceLaborDue, Need = a.Need };
+                return new PopulationSnapshot {GroupIn=QualificationTransportRules.Snapshot(a,true,cfg.QualificationTransport),GroupOut=QualificationTransportRules.Snapshot(a,false,cfg.QualificationTransport), People = a.People, Grain = a.Grain, Births = a.Births, Deaths = a.Deaths, MigrationIn = a.MigrationIn, MigrationOut = a.MigrationOut, PublicLaborDue = a.PublicLaborDue, BastFiber = a.BastFiber, CareMedicine = a.CareMedicine, ServiceLaborDue = a.ServiceLaborDue, Need = a.Need };
             },StringComparer.Ordinal);
             var modifiers = input.Modifiers.Select(m => new EnvironmentalModifier { Source = m.Source, Target = m.Target, Channel = m.Channel, Value = checked((int)m.Value), StartMonth = m.StartMonth, EndMonth = m.EndMonth }).ToList();
             var labor=new Dictionary<string,long>(StringComparer.Ordinal);
@@ -759,11 +783,17 @@ namespace MingMo.Core
             if(spinning&&input.PreviousFacts.TryGetValue("nonfarm",out var materialFacts))foreach(var id in input.Opening.Regions.Keys)processing[id]=materialFacts.Where(f=>f.Topic=="bast_processing_requested"&&f.Subject==id).Select(f=>f.N("water_units")).DefaultIfEmpty(0).Max();
             var recovery=new Dictionary<string,Record>(StringComparer.Ordinal);
             if(input.PreviousFacts.TryGetValue("public",out var completedServices))foreach(var id in input.Opening.Regions.Keys){var completed=completedServices.SingleOrDefault(f=>f.Topic=="local_recovery_completed"&&f.Subject==id);if(completed!=null){Require(completed.N("as_of")==input.Month-1,"Public recovery is not a completed prior service");recovery[id]=completed;}}
+            var clericalTraining=new Dictionary<string,Record>(StringComparer.Ordinal);
+            if(input.PreviousFacts.TryGetValue("public",out var skillFacts))foreach(var id in input.Opening.Regions.Keys)
+            {
+                var completed=skillFacts.SingleOrDefault(f=>f.Topic=="clerical_training_completed"&&f.Subject==id);
+                if(completed!=null){Require(completed.N("as_of")==input.Month-1&&completed.Refs.Count>0&&!string.IsNullOrWhiteSpace(completed.Basis),"Clerical skill must cite a completed prior class");var proof=CloneRecord(completed);proof.Text["proof_id"]=completed.Basis;clericalTraining[id]=proof;}
+            }
             var waterLimits=AssetExposureRules.WaterLimits(input);var housing=AssetExposureRules.HousingPressure(input);
             var result = PlanMonth(cfg,Decode(input.State),accounts,modifiers,input.Month,input.Day,input.Year,input.MonthOfYear,input.Seed,input.Land.Count==0?null:input.Land,labor,processing,recovery,
-                waterLimits.Count==0?null:waterLimits,housing.Count==0?null:housing);
+                waterLimits.Count==0?null:waterLimits,housing.Count==0?null:housing,clericalTraining);
             var plan = new DomainPlan { State = Encode(result.State) };
-            foreach (var p in result.Regions) plan.Regions.Add(p.Key,new RegionSettlement { Produced = p.Value.Produced, Consumed = p.Value.Consumed, Births = p.Value.Births, Deaths = p.Value.Deaths, Need = p.Value.Need, AbleWorkers = p.Value.AbleWorkers, NonfarmWorkers = p.Value.NonfarmWorkers, MedicineUsed = p.Value.MedicineUsed, ServiceWorkers = p.Value.ServiceWorkers, MigrationPressure = p.Value.MigrationPressure, WaterPercent = p.Value.WaterPercent, QualifiedWorkers = p.Value.QualifiedWorkers, QualifiedServiceWorkers = p.Value.QualifiedServiceWorkers });
+            foreach (var p in result.Regions) plan.Regions.Add(p.Key,new RegionSettlement { Produced = p.Value.Produced, Consumed = p.Value.Consumed, Births = p.Value.Births, Deaths = p.Value.Deaths, Need = p.Value.Need, AbleWorkers = p.Value.AbleWorkers, NonfarmWorkers = p.Value.NonfarmWorkers, MedicineUsed = p.Value.MedicineUsed, ServiceWorkers = p.Value.ServiceWorkers, MigrationPressure = p.Value.MigrationPressure, WaterPercent = p.Value.WaterPercent, QualifiedWorkers = p.Value.QualifiedWorkers, QualifiedServiceWorkers = p.Value.QualifiedServiceWorkers,ClericalServiceWorkers=p.Value.ClericalServiceWorkers,ResidentGroups=new SortedDictionary<string,long>(p.Value.ResidentGroups,StringComparer.Ordinal) });
             foreach (var f in result.Facts)
             {
                 var fact = new Fact { Topic = f.Kind, Subject = f.Subject, Basis = string.Join(";",f.Sources) };
@@ -775,6 +805,7 @@ namespace MingMo.Core
                     plan.Signals.Add(new Signal{Sender="region:"+f.Subject,Recipient="region:"+f.Subject,Topic="group_pressure",Lag=1,Values=values});
                 }
             }
+            WageLivelihoodRules.Plan(input,plan);
             AssetExposureRules.Plan(input,plan);
             return plan;
         }

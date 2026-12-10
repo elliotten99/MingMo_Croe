@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+
+namespace MingMo.Core
+{
+    // A choice of work within the existing resident labour pool. No money, food,
+    // occupation, migrant identity or employment settlement is created here.
+    public static class WageLivelihoodRules
+    {
+        public const string Group = "textile_workers";
+        public const string Task = "cotton_spinning";
+        private const string Prefix = "wage-choice/";
+        private static void Need(bool ok,string reason)
+        { if(!ok)throw new InvalidOperationException("Wage livelihood: "+reason); }
+
+        public static long Choose(long available,long trial,long paidHours,long exits,bool secure,bool feedback)
+        {
+            Need(available>=0&&trial>=0&&paidHours>=0&&exits>=0,"negative labour choice");
+            long retained=feedback?Math.Max(0,paidHours-Math.Min(paidHours,exits)):0;
+            // A finite local trial is a willingness, not an already funded job.
+            // After receiving pay, a secure region may recruit another trial;
+            // insecurity permits renewal of the known paid work, not expansion.
+            long starters=!feedback||paidHours==0||secure?trial:0;
+            return (long)BigInteger.Min(available,(BigInteger)retained+starters);
+        }
+
+        // Precautionary self-provision is a synthetic choice, not a claim that
+        // this particular worker group received less than its ration.
+        private static void PlanFood(MonthInput input,DomainPlan environment,string rid,
+            Account residents,RegionSettlement settled,Record old,Record next)
+        {
+            if(!input.Options.Parameters.TryGetValue("earned_livelihood",out var policy)||policy.N("enabled")!=1)return;
+            string buyer="wage:"+rid+":"+Group;
+            Need(input.Accounts.TryGetValue(buyer,out var purse),"missing true wage holder");
+            Need(purse.Id==buyer&&purse.Location==rid&&purse.Silver>=0&&purse.Grain>=0,"invalid own wage/food holder");
+            string wageBasis=purse.S("last_wage_basis");
+            long wageMonth=purse.N("last_wage_month"),wageHours=purse.N("last_wage_hours");
+            long seenOut=purse.N("last_wage_migration_out"),seenDeaths=purse.N("last_wage_deaths");
+            Need(wageMonth>=0&&wageHours>=0&&seenOut>=0&&seenDeaths>=0,"negative wage-holder anchor");
+            bool anchored=wageBasis.Length>0||wageMonth>0||wageHours>0;
+            if(anchored)Need(wageBasis.Length>0&&wageMonth>0&&wageMonth<input.Month&&wageHours>0&&
+                residents.MigrationOut>=seenOut&&residents.Deaths>=seenDeaths,"pay anchor is not a prior actual local work snapshot");
+            long sincePay=anchored?(long)BigInteger.Min(long.MaxValue,(BigInteger)residents.MigrationOut-seenOut+residents.Deaths-seenDeaths):0;
+            long members=anchored?Math.Min(residents.People,Math.Max(0,wageHours-Math.Min(wageHours,sincePay))):0;
+            long riskMonth=old==null?0:old.N("food_risk_month"),riskShortfall=old==null?0:old.N("food_risk_shortfall");
+            Need(riskMonth>=0&&riskMonth<input.Month&&riskShortfall>=0,"invalid previous local risk memory");
+            if(input.State.Rows.TryGetValue("region/"+rid,out var priorLocal))
+            {
+                long observed=priorLocal.N("last_month"),shortfall=priorLocal.N("hunger_shortfall");
+                Need(observed>=0&&observed<input.Month&&shortfall>=0,"local food risk is not prior observed nature");
+                if(observed>riskMonth&&shortfall>0){riskMonth=observed;riskShortfall=shortfall;}
+            }
+            if(riskMonth<input.Month-3){riskMonth=0;riskShortfall=0;}
+            next.Numbers["food_risk_month"]=riskMonth;next.Numbers["food_risk_shortfall"]=riskShortfall;
+            string riskRef=riskMonth>0?"region_environment_settled/"+rid+"/"+riskMonth.ToString(CultureInfo.InvariantCulture):"";
+            var offers=input.Observations("region:"+rid,"worker_food_offer").Where(o=>
+                o.Status=="received"&&o.Source=="region:"+rid&&o.ReceivedMonth>o.SourceMonth&&
+                o.SourceMonth>=1&&o.ReceivedMonth<input.Month&&o.SourceMonth>=input.Month-3&&
+                o.Values.S("seller")==rid&&o.Values.S("buyer")==buyer&&o.Values.N("as_of")==o.SourceMonth&&
+                o.Values.N("grain")>0&&o.Values.N("unit_price")>0&&o.Values.N("valid_until")>=input.Month&&
+                o.Values.N("valid_until")<=o.SourceMonth+3)
+                .OrderBy(o=>o.Values.N("unit_price")).ThenByDescending(o=>o.SourceMonth).ThenBy(o=>o.Id,StringComparer.Ordinal).ToList();
+            var quote=offers.FirstOrDefault();
+            string reason="limited_next_period_reserve";
+            if(policy.N("grain_purchase_enabled",1)!=1)reason="purchase_disabled";
+            else if(members==0)reason="no_verified_present_paid_group";
+            else if(settled.Need==0||residents.People==0)reason="no_original_resident_food_need";
+            else if(purse.Grain>0)reason="own_reserve_already_sufficient";
+            else if(riskMonth==0||riskShortfall==0)reason="no_recent_known_local_risk";
+            else if(quote==null)reason="no_received_legal_local_offer";
+            else if(purse.Silver<quote.Values.N("unit_price"))reason="own_cash_below_quoted_price";
+            long bid=reason=="limited_next_period_reserve"?1:0;
+            if(bid>0)
+            {
+                var request=new Fact{Topic="worker_food_bid",Subject=rid,Basis="worker-food-bid/"+rid+"/"+input.Month.ToString(CultureInfo.InvariantCulture)};
+                request.Text["buyer"]=buyer;request.Text["worker_group"]=Group;
+                request.Text["purpose"]="synthetic_precautionary_reserve_not_claimed_group_hunger";
+                request.Numbers["as_of"]=input.Month;request.Numbers["grain"]=bid;
+                request.Numbers["max_unit_price"]=quote.Values.N("unit_price");request.Numbers["risk_month"]=riskMonth;
+                request.Numbers["wage_month"]=wageMonth;request.Refs.Add(wageBasis);request.Refs.Add(quote.Id);request.Refs.Add(riskRef);environment.Facts.Add(request);
+            }
+            // Consumption uses only the holder's opening stock. World substitutes
+            // it into this same original resident consumption; this is no new eater.
+            long use=members>0&&settled.Need>0?Math.Min(1,Math.Min(purse.Grain,settled.Consumed)):0;
+            if(use>0)
+            {
+                var request=new Fact{Topic="worker_food_use",Subject=rid,Basis="worker-food-use/"+rid+"/"+input.Month.ToString(CultureInfo.InvariantCulture)};
+                request.Text["buyer"]=buyer;request.Text["worker_group"]=Group;
+                request.Numbers["as_of"]=input.Month;request.Numbers["grain"]=use;environment.Facts.Add(request);
+            }
+            var audit=new Fact{Topic="worker_food_choice",Subject=rid,Basis="worker-food-choice/"+rid+"/"+input.Month.ToString(CultureInfo.InvariantCulture)};
+            audit.Text["buyer"]=buyer;audit.Text["worker_group"]=Group;audit.Text["choice"]=reason;
+            audit.Text["numeric_basis"]="synthetic_one_unit_precaution_within_existing_residents";
+            audit.Text["risk_scope"]="local_shortfall_is_not_identified_group_hunger";
+            audit.Text["wage_basis"]=wageBasis;audit.Numbers["wage_month"]=wageMonth;
+            audit.Numbers["all_resident_exits_since_work"]=sincePay;
+            audit.Numbers["as_of"]=input.Month;audit.Numbers["present_paid_workers_lower_bound"]=members;
+            audit.Numbers["own_opening_silver"]=purse.Silver;audit.Numbers["own_opening_grain"]=purse.Grain;
+            audit.Numbers["risk_month"]=riskMonth;audit.Numbers["risk_shortfall"]=riskShortfall;
+            audit.Numbers["received_quote"]=quote==null?0:1;audit.Numbers["requested_grain"]=bid;
+            audit.Numbers["requested_old_stock_use"]=use;audit.Numbers["original_resident_need"]=settled.Need;
+            audit.Numbers["original_resident_consumed"]=settled.Consumed;
+            if(wageBasis.Length>0)audit.Refs.Add(wageBasis);if(quote!=null)audit.Refs.Add(quote.Id);if(riskRef.Length>0)audit.Refs.Add(riskRef);
+            environment.Facts.Add(audit);
+        }
+
+        public static void Plan(MonthInput input,DomainPlan environment)
+        {
+            Need(input!=null&&environment!=null,"missing monthly snapshot");
+            if(!input.Options.Parameters.TryGetValue("private_employment",out var options)||options.N("enabled")!=1)return;
+            long trial=options.N("trial_workers",1);
+            Need(trial>=0,"negative synthetic trial limit");
+            bool feedback=options.N("wage_feedback_enabled",1)==1;
+            var receipts=input.PreviousFacts.TryGetValue("settlement",out var completed)?completed:new List<Fact>();
+            foreach(var pair in environment.Regions)
+            {
+                string rid=pair.Key;
+                Need(input.Opening.Regions.ContainsKey(rid)&&input.Accounts.ContainsKey(rid),"unknown local residents");
+                var region=input.Opening.Regions[rid];var account=input.Accounts[rid];var settled=pair.Value;
+                Need(account.People>=0&&account.MigrationOut>=0&&account.Deaths>=0&&settled.NonfarmWorkers>=0,
+                    "invalid resident or allocated labour snapshot");
+                string key=Prefix+rid;input.State.Rows.TryGetValue(key,out var old);
+                if(input.Month>1)Need(old!=null&&old.N("month")==input.Month-1,"missing previous local work choice");
+                else Need(input.Month==1&&old==null,"invalid first choice");
+                long exits=0;
+                if(old!=null)
+                {
+                    Need(account.MigrationOut>=old.N("migration_out")&&account.Deaths>=old.N("deaths"),"resident exit counters reversed");
+                    exits=(long)BigInteger.Min(long.MaxValue,(BigInteger)account.MigrationOut-old.N("migration_out")+account.Deaths-old.N("deaths"));
+                }
+                var sources=new SortedDictionary<string,Fact>(StringComparer.Ordinal);
+                foreach(var f in receipts.Where(f=>f.Topic=="private_wage_settled"&&f.Subject==rid))
+                {
+                    Need(f.N("as_of")==input.Month-1&&input.Month>1,"pay is not a completed prior period");
+                    Need(!string.IsNullOrWhiteSpace(f.Basis)&&f.S("employer")==rid&&f.S("worker_group")==Group&&
+                        f.S("recipient")=="wage:"+rid+":"+Group&&f.S("task")==Task,"pay belongs to another group, holder or task");
+                    Need(f.N("worked_hours")>0&&f.N("paid_silver")==f.N("worked_hours")&&f.N("output_units")==f.N("worked_hours"),
+                        "pay must cite actual one-silver cotton spinning work and output");
+                    if(sources.TryGetValue(f.Basis,out var previous))
+                        Need(previous.N("worked_hours")==f.N("worked_hours")&&previous.N("paid_silver")==f.N("paid_silver")&&
+                            previous.N("output_units")==f.N("output_units"),"conflicting duplicate pay receipt");
+                    else sources.Add(f.Basis,f);
+                }
+                long paidHours=0,paidSilver=0;
+                foreach(var f in sources.Values){paidHours=checked(paidHours+f.N("worked_hours"));paidSilver=checked(paidSilver+f.N("paid_silver"));}
+                if(paidHours>0)Need(old!=null&&paidHours<=old.N("available_workers")&&paidHours<=old.N("nonfarm_workers"),
+                    "paid work exceeds the preceding real willing labour pool");
+                long afterFood=checked(account.Grain+settled.Produced-settled.Consumed);
+                Need(afterFood>=0&&settled.Need>=0&&region.SaleReserveMonths>=1,"invalid actual household food reserve");
+                var reserve=(BigInteger)settled.Need*region.SaleReserveMonths;
+                bool foodSecure=afterFood>=reserve;
+                bool housingKnown=input.Assets.TryGetValue(rid+"/housing",out var housing);
+                if(housingKnown)Need(housing.Region==rid&&housing.Family=="housing"&&housing.CapacityUnit=="resident_place"&&housing.UsableCapacity>=0,
+                    "housing is not actual local resident capacity");
+                bool housingSecure=housingKnown&&housing.UsableCapacity>=account.People;
+                long physical=Math.Min(settled.NonfarmWorkers,account.People);
+                long willing=Choose(physical,trial,paidHours,exits,foodSecure&&housingSecure,feedback);
+                long retained=feedback?Math.Min(willing,Math.Max(0,paidHours-Math.Min(paidHours,exits))):0;
+                var next=new Record();next.Numbers["month"]=input.Month;next.Numbers["migration_out"]=account.MigrationOut;
+                next.Numbers["deaths"]=account.Deaths;next.Numbers["nonfarm_workers"]=settled.NonfarmWorkers;
+                next.Numbers["available_workers"]=willing;
+                environment.State.Rows[key]=next;
+                var fact=new Fact{Topic="private_wage_labor_available",Subject=rid,
+                    Basis="wage-choice/"+rid+"/"+input.Month.ToString(CultureInfo.InvariantCulture)};
+                fact.Text["worker_group"]=Group;fact.Text["task"]=Task;
+                fact.Text["choice"]=retained>0?"renew_paid_work":willing>0?"limited_trial":"no_available_shift";
+                fact.Text["numeric_basis"]="synthetic_local_choice";
+                fact.Text["cohort_identity"]="aggregate_only_no_individual_exit_or_tenure_claim";
+                fact.Numbers["as_of"]=input.Month;fact.Numbers["workers"]=willing;
+                fact.Numbers["nonfarm_workers"]=settled.NonfarmWorkers;fact.Numbers["renewal_willing_lower_bound"]=retained;
+                fact.Numbers["paid_workers_remaining_lower_bound"]=Math.Max(0,paidHours-Math.Min(paidHours,exits));
+                fact.Numbers["trial_workers"]=willing-retained;fact.Numbers["source_paid_month"]=paidHours>0?input.Month-1:0;
+                fact.Numbers["source_worked_hours"]=paidHours;fact.Numbers["source_paid_silver"]=paidSilver;
+                fact.Numbers["all_resident_exits"]=exits;fact.Numbers["household_grain_after_consumption"]=afterFood;
+                fact.Numbers["food_reserve_required"]=reserve>long.MaxValue?long.MaxValue:(long)reserve;
+                fact.Numbers["food_secure"]=foodSecure?1:0;fact.Numbers["housing_known"]=housingKnown?1:0;
+                fact.Numbers["housing_secure"]=housingSecure?1:0;fact.Numbers["feedback_enabled"]=feedback?1:0;
+                fact.Refs.AddRange(sources.Keys);environment.Facts.Add(fact);
+                PlanFood(input,environment,rid,account,settled,old,next);
+            }
+        }
+    }
+}

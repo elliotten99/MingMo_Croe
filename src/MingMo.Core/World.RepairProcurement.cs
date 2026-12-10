@@ -42,6 +42,7 @@ namespace MingMo.Core
                 f.Text["case_id"]=p.Purpose;f.Text["seller"]=p.Origin;f.Text["kind"]=p.Kind;
                 if(state.SignalPools.TryGetValue(p.Basis,out var order) && order.Topic=="public_material_request")
                 {
+                    f.Text["controller"]=order.Values.S("controller");
                     f.Text["family"]=order.Values.S("family");f.Text["operation"]=order.Values.S("operation");
                 }
                 f.Numbers["settled_month"]=p.SettledMonth;f.Numbers["tools"]=1;f.Numbers["building_material"]=1;f.Numbers["as_of"]=p.SettledMonth;
@@ -107,7 +108,7 @@ namespace MingMo.Core
                     f.Basis.Length==0?f.Topic+"/"+region+"/"+Number(state.Month):f.Basis));
                 if(v.S("family").Length>0)loss=AuthorizedAssetRequest(draft,v,b.Month);
                 bool signed=draft.Domains["public"].Rows.TryGetValue("repair_request/"+region,out var application) &&
-                    application.S("case_id")==id && application.S("controller")==pid &&
+                    application.S("case_id")==id && application.S("controller")==pid && SameProjectUse(application,v) &&
                     application.N("issued")==b.Month && application.N("uncovered")==1 &&
                     b.OfficeHoursUsed.TryGetValue(region,out var hours) && hours>0;
                 if(domain!="public" || s.Sender!="region:"+region || j.Controller!=pid || !audience || !loss ||
@@ -128,6 +129,9 @@ namespace MingMo.Core
         private static bool SameRepairCase(Observation request,Record q) =>
             request.Values.S("region")==q.S("region") && request.Values.S("controller")==q.S("controller") &&
             request.Values.S("case_id")==q.S("case_id");
+
+        private static bool SameProjectUse(Record a,Record b) =>
+            a.S("family")==b.S("family") && a.S("operation")==b.S("operation");
 
         private static bool HasKit(Account a,Record quote=null) =>
             Units(a.SectorStock,"timber")>(quote?.N("retained_timber")??0) &&
@@ -172,7 +176,7 @@ namespace MingMo.Core
             string seller=offer.Values.S("seller"),mode=offer.Values.S("mode");
             var invitation=Received(offer.Values.Refs.FirstOrDefault(),"public_material_request","region:"+seller,m);
             if(invitation==null || invitation.SourceMonth!=req.SourceMonth || !SameRepairCase(invitation,req.Values) ||
-                p.Silver>req.Values.N("max_unit_price",long.MaxValue))return null;
+                !SameProjectUse(invitation.Values,req.Values) || p.Silver>req.Values.N("max_unit_price",long.MaxValue))return null;
             var policy=options.Parameters["repair_procurement"];
             if(policy.S("mode","purchase")!=mode || offer.Values.N("unit_price")!=p.Silver ||
                 (funding?p.Origin!="treasury:"+pid:p.Origin!=seller) || offer.Source!="region:"+seller ||
@@ -180,7 +184,7 @@ namespace MingMo.Core
             // A treasury can act on its last delivered notice. The county checks its
             // live intake at the moment of using escrow, before any seller stock moves.
             if(!funding && (!draft.Domains["public"].Rows.TryGetValue("repair_request/"+rid,out var local) ||
-                local.S("case_id")!=p.Purpose || local.S("controller")!=pid || local.N("reviewed")!=m ||
+                local.S("case_id")!=p.Purpose || local.S("controller")!=pid || !SameProjectUse(local,req.Values) || local.N("reviewed")!=m ||
                 local.N("closed")!=0 || local.N("uncovered")!=1 || local.S("delivered_pool").Length!=0))return null;
             var past=CaseFlows(escrow,p.Purpose).ToList();
             if(past.Any(f=>RepairDelivery(f.Kind)))return null;
@@ -195,7 +199,7 @@ namespace MingMo.Core
                 if(paid==null || paid.Status!="settled" || paid.Origin!="treasury:"+pid || paid.Silver!=p.Silver ||
                     !state.SignalPools.TryGetValue(paid.Authorization,out var original) ||
                     original.Values.S("seller")!=seller || original.Values.N("valid_until")<m ||
-                    state.SignalPools[paid.Basis].Values.N("valid_until")<m ||
+                    state.SignalPools[paid.Basis].Values.N("valid_until")<m || !SameProjectUse(state.SignalPools[paid.Basis].Values,req.Values) ||
                     !state.Known.Values.Any(o=>o.Topic=="repair_funds_received" && o.Recipient==recipient &&
                         o.Status=="received" && o.ReceivedMonth<m && o.Values.Refs.Contains(paid.Id)))return null;
             }

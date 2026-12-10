@@ -91,7 +91,7 @@ namespace MingMo.Tests
         }
         public static int Main(string[] args)
         {
-            long multiplier=1,assetMultiplier=1,basePeople=10000;int months=6,extraRegions=0;bool assetsEnabled=false;string outFile=null;
+            long multiplier=1,assetMultiplier=1,basePeople=10000;int months=6,extraRegions=0,startYear=1627;bool assetsEnabled=false,preserve=false,feedback=false;string outFile=null,scenario="ordinary";
             for(int i=0;i<args.Length;i++)switch(args[i]) {
                 case "--population-multiplier":multiplier=long.Parse(args[++i]);break;
                 case "--asset-multiplier":assetMultiplier=long.Parse(args[++i]);break;
@@ -99,16 +99,21 @@ namespace MingMo.Tests
                 case "--months":months=int.Parse(args[++i]);break;
                 case "--extra-active-regions":extraRegions=int.Parse(args[++i]);break;
                 case "--building-assets":assetsEnabled=true;break;
+                case "--preserve-opening-quantities":preserve=true;break;
+                case "--feedback-candidates":feedback=true;break;
+                case "--scenario":scenario=args[++i];break;
+                case "--start-year":startYear=int.Parse(args[++i]);break;
                 case "--out":outFile=args[++i];break;
                 default:throw new ArgumentException("Unknown probe option "+args[i]);
             }
             if(multiplier<1||assetMultiplier<1||basePeople<1||months<1||outFile==null)throw new ArgumentException("Positive scale, horizon and output required");
-            var options=new WorldOptions{Seed=0,StartYear=1627,Shock=false,HistoryEnabled=false,Details=false};
+            var options=new WorldOptions{Seed=0,StartYear=startYear,Shock=scenario=="pressure",HistoryEnabled=scenario=="pressure",Details=false,Profile=scenario=="pressure"?"jianghuai_shallow_storage":"standard"};
             if(assetsEnabled){options.Parameters["building_assets"]=new Record();options.Parameters["building_assets"].Numbers["enabled"]=1;}
+            if(feedback){foreach(string domain in new[]{"cabinet_opportunity","repair_procurement","outcome_feedback"}){options.Parameters[domain]=new Record();options.Parameters[domain].Numbers["enabled"]=1;}options.Parameters["repair_procurement"].Text["mode"]="purchase";}
             var smoke=Geography.Create(options);var standard=Game.Open(options);var adapter=new World(smoke,options,FormalRules());
             if(standard.StateHash()!=adapter.StateHash())throw new InvalidOperationException("Public constructor did not reproduce the formal Game assembly at opening");
             var opening=Geography.Create(options);AddSyntheticActiveRegions(opening,extraRegions);long originalPeople=opening.Regions.Values.Sum(r=>r.People);
-            foreach(var r in opening.Regions.Values)r.People=checked(basePeople*multiplier);
+            if(!preserve)foreach(var r in opening.Regions.Values)r.People=checked(basePeople*multiplier);
             int declarations=0;
             if(assetsEnabled) {
                 if(typeof(WorldState).GetField("Assets")==null)throw new NotSupportedException("No public asset interface; building scale is unmeasured at this source");
@@ -118,21 +123,40 @@ namespace MingMo.Tests
                 }
                 if(declarations==0)throw new NotSupportedException("No explicit asset opening declarations; building scale is unmeasured");
             }
-            opening.Metadata.Text["qa_scale_scope"]="synthetic_public_opening_quantity_probe_not_historical_population";
+            if(!preserve||extraRegions>0||assetMultiplier!=1)opening.Metadata.Text["qa_scale_scope"]="synthetic_public_opening_quantity_probe_not_historical_population";
             byte[] openingBytes=JsonSerializer.SerializeToUtf8Bytes(opening,Json);
             var process=Process.GetCurrentProcess();long allocated0=GC.GetTotalAllocatedBytes(false);
             var init=Stopwatch.StartNew();var world=new World(opening,options,FormalRules());init.Stop();
             var before=world.State;var initialCounts=Counts(before);before=null;
-            var advance=Stopwatch.StartNew();world.AdvanceTo(checked(months*30));advance.Stop();
+            var monthly=new List<object>();var milliseconds=new List<double>();double advanceMilliseconds=0;string splitSave=null;int splitMonth=months/2;
+            for(int month=1;month<=months;month++){
+                var step=Stopwatch.StartNew();world.AdvanceTo(checked(month*30));step.Stop();advanceMilliseconds+=step.Elapsed.TotalMilliseconds;milliseconds.Add(step.Elapsed.TotalMilliseconds);
+                var read=Stopwatch.StartNew();var sample=world.State;read.Stop();
+                monthly.Add(new{month,advance_ms=step.Elapsed.TotalMilliseconds,snapshot_read_ms=read.Elapsed.TotalMilliseconds,
+                    due_unsettled_transport=sample.FlowPools.Values.Count(x=>x.Status=="in_transit"&&x.DueMonth<=month),
+                    normal_in_transit=sample.FlowPools.Values.Count(x=>x.Status=="in_transit"&&x.DueMonth>month),
+                    due_undelivered_statistics=sample.SignalPools.Values.Count(x=>x.Status=="pending"&&x.DueMonth<=month),
+                    normal_pending_statistics=sample.SignalPools.Values.Count(x=>x.Status=="pending"&&x.DueMonth>month),
+                    intentionally_withheld_statistics=sample.SignalPools.Values.Count(x=>x.Status=="withheld")});
+                if(month==splitMonth)splitSave=world.Save();
+            }
             process.Refresh();long advancePeak=process.PeakWorkingSet64;
             var state=world.State;var finalCounts=Counts(state);
             var saveWatch=Stopwatch.StartNew();string save=world.Save();saveWatch.Stop();
             byte[] full=JsonSerializer.SerializeToUtf8Bytes(state,Json);process.Refresh();
             var stockKinds=new SortedSet<string>(new[]{"grain","silver","fiber","bast_fiber","yarn","cloth","care_medicine"},StringComparer.Ordinal);
             foreach(var a in state.Accounts.Values)foreach(string key in a.SectorStock.Keys)stockKinds.Add(key);
+            bool splitEqual=false;double replayMilliseconds=0;
+            if(splitSave!=null){var replay=Stopwatch.StartNew();var restored=World.Load(splitSave,opening,options,FormalRules());restored.AdvanceTo(months*30);replay.Stop();replayMilliseconds=replay.Elapsed.TotalMilliseconds;splitEqual=restored.StateHash()==world.StateHash();if(!splitEqual)throw new InvalidOperationException("same-opening split save drift");}
+            var sorted=milliseconds.OrderBy(x=>x).ToArray();
+            double Percentile(double q)=>sorted[Math.Max(0,(int)Math.Ceiling(q*sorted.Length)-1)];
             var report=new {
                 schema="mingmo.headless-quantity-probe/1",rules=SourceIdentity.Sha256,
                 scope="Synthetic quantity-only public Opening/World; formal seven domain handlers; no model/player/UI",
+                monthly,latency=new{samples=months,p50_ms=Percentile(.50),p95_ms=Percentile(.95),p99_ms=Percentile(.99),max_ms=sorted.Last(),method="nearest-rank; no warmup; snapshot reads outside advance timer; GC effects remain"},
+                replay=new{split_month=splitMonth,equal_final_state=splitEqual,replay_ms=replayMilliseconds,requires_same_custom_opening=true},
+                workload=new{scenario,start_year=startYear,preserve_opening_quantities=preserve,feedback_candidates=feedback},
+                wakeup_backoff_scope="No wakeup, throttling or backoff implementation tested. Zero due pools in these samples does not prove no omitted obligations.",
                 population_multiplier=multiplier,asset_multiplier=assetMultiplier,base_people_per_region=basePeople,
                 original_game_opening_people=originalPeople,initial_people=opening.Regions.Values.Sum(r=>r.People),final_resident_people=state.Accounts.Values.Sum(a=>a.People),
                 active_regions=opening.Regions.Count,directional_routes=opening.Routes.Count,
@@ -142,7 +166,7 @@ namespace MingMo.Tests
                 extra_active_regions=extraRegions,map_expansion_status=extraRegions>0?"Explicit synthetic active topology accepted through public Opening/World; no dormant/contact-triggered activation tested":"No map expansion in this quantity series; see separate explicit topology probe",
                 months,day=state.Day,building_axis=assetsEnabled?"explicit existing asset opening quantities scaled":"unmeasured; asset option not enabled",
                 explicit_asset_declarations=declarations,opening_sha256=Sha(openingBytes),
-                init_wall_ms=init.Elapsed.TotalMilliseconds,advance_wall_ms=advance.Elapsed.TotalMilliseconds,save_wall_ms=saveWatch.Elapsed.TotalMilliseconds,
+                init_wall_ms=init.Elapsed.TotalMilliseconds,advance_wall_ms=advanceMilliseconds,save_wall_ms=saveWatch.Elapsed.TotalMilliseconds,
                 peak_working_set_through_advance_bytes=advancePeak,peak_working_set_including_export_bytes=process.PeakWorkingSet64,
                 managed_allocated_bytes=GC.GetTotalAllocatedBytes(false)-allocated0,managed_live_bytes=GC.GetTotalMemory(false),
                 standard_save_bytes=Encoding.UTF8.GetByteCount(save),standard_save_semantics="Replay header plus inputs/result identity, not a full materialized state snapshot",

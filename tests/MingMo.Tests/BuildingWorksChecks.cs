@@ -94,6 +94,222 @@ namespace MingMo.Tests
                 p.State.Rows["recovery/"+R].N("tools")==2,"same single worker completed care and construction");
         }
 
+        static void LocalHousingDecision()
+        {
+            MonthInput District(bool enabled, long money=2)
+            {
+                var i=Open("housing",sound:8);
+                i.Options.Parameters["building_assets"].Numbers["local_crowding_new_build"]=enabled?1:0;
+                i.Options.Parameters["repair_procurement"]=new Record();
+                i.Options.Parameters["repair_procurement"].Numbers["enabled"]=1;
+                if(money>0)Grant(i,money);
+                var n=Notice(i,"local-housing-report","regional_return","region:"+R,1);
+                n.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                n.Values.Numbers["housing_capacity"]=80;
+                n.Values.Numbers["people"]=81;
+                return i;
+            }
+            var baseline=District(false);
+            Check(Start(Step(baseline,3,stock:2))==null,"old opening used the optional housing report");
+            var candidate=District(true);
+            var start=Start(Step(candidate,3,stock:2));
+            Check(start!=null && start.S("family")=="housing" && start.S("operation")=="new_build" &&
+                start.N("units")==1 && start.Refs.Contains("local-housing-report"),"actual one-place gap lost or extrapolated to later residents");
+            var noKit=District(true);
+            var filed=Step(noKit,3);
+            var petition=filed.Signals.FirstOrDefault(o=>o.Topic=="public_material_request" && o.Recipient=="region:"+R);
+            Check(Start(filed)==null && petition!=null && petition.Values.S("family")=="housing" &&
+                petition.Values.Refs.Contains("local-housing-report"),"missing materials must lead to a funded request, not construction");
+            var clean=District(true);
+            clean.Options.Parameters["building_assets"].Numbers["reconfirm_expired_project"]=1;
+            var blind=District(true);
+            blind.Options.Parameters["building_assets"].Numbers["reconfirm_expired_project"]=1;
+            blind.Pools.Add(new FlowPool{Id="another-office-unreported-lot",Kind="repair_purchase",Origin="suzhou",
+                Destination="repair_escrow:"+R,Purpose="unrelated",Status="in_transit",People=0,StartMonth=2,DueMonth=4});
+            Signal Intent(DomainPlan p)=>p.Signals.SingleOrDefault(o=>o.Topic=="public_material_request" && o.Recipient=="region:"+R);
+            var clearIntent=Intent(Step(clean,3));var unseenIntent=Intent(Step(blind,3));
+            Check(clearIntent!=null && unseenIntent!=null && clearIntent.Values.S("case_id")==unseenIntent.Values.S("case_id") &&
+                clearIntent.Values.Refs.SequenceEqual(unseenIntent.Values.Refs),"foreign unpublished cargo blocked a district funding inquiry");
+            var oldBlind=District(true);oldBlind.Pools.AddRange(blind.Pools);
+            Check(Intent(Step(oldBlind,3))==null,"new knowledge boundary altered a disabled opening");
+            Check(Intent(Step(clean,4))==null,"the office sent its still-valid own inquiry twice");
+            var noFunds=District(true,0);
+            var noOrder=Step(noFunds,3);
+            Check(Start(noOrder)==null && !noOrder.Signals.Any(o=>o.Topic=="public_material_request"),
+                "a housing gap alone issued an unfunded public order");
+            var inherited=District(true);
+            string oldLot="delivered-before-control-change";
+            var record=inherited.State.Row("repair_delivery/"+R+"/"+oldLot);
+            record.Text["controller"]="later_jin";record.Text["family"]="housing";record.Text["operation"]="new_build";
+            var stores=inherited.State.Row("recovery/"+R);
+            foreach(string material in new[]{"tools","building_material"})
+            {
+                stores.Numbers[material]=1;
+                var bin=inherited.State.Row("public_store/"+R+"/"+material);bin.Refs.Add(oldLot);bin.Numbers[oldLot]=1;
+            }
+            Check(Start(Step(inherited,3))==null,"new authority spent its predecessor's earmarked housing kit");
+            var repair=District(true);
+            repair.Assets[R+"/housing"].Damaged=1;
+            Check(Start(Step(repair,3,stock:2)).S("operation")=="repair","new residential demand displaced existing repair priority");
+            var foreign=District(true);
+            foreign.Known["local-housing-report"].Values.Text["controller"]="later_jin";
+            Check(Start(Step(foreign,3,stock:2))==null,"old controller supplied a current housing mandate");
+            var early=District(true);
+            early.Known["local-housing-report"].ReceivedMonth=3;
+            Check(Start(Step(early,3,stock:2))==null,"same-period local report authorized construction");
+        }
+
+        static void ReconfirmationNeedsLocalKnowledge()
+        {
+            (string first,string next) Decide(string notice,long escrowSilver,bool warehouseFirst=false)
+            {
+                var i=Open("housing",sound:8);
+                i.Assets[R+"/granary"]=new AssetStock{Region=R,Family="granary",Basis="survey/granary",Unit="building",Sound=1,Opening=1,CapacityPerUnit=10};
+                i.Options.Parameters["building_assets"].Numbers["local_crowding_new_build"]=1;
+                i.Options.Parameters["building_assets"].Numbers["reconfirm_expired_project"]=1;
+                i.Options.Parameters["repair_procurement"]=new Record();
+                i.Options.Parameters["repair_procurement"].Numbers["enabled"]=1;
+                Grant(i,3);
+                void Market(int source,long grain)
+                {
+                    var m=Notice(i,"regional/"+source,"regional_return","region:"+R,source);
+                    m.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                    m.Values.Numbers["people"]=100;m.Values.Numbers["housing_capacity"]=80;m.Values.Numbers["grain"]=grain;
+                }
+                Market(1,warehouseFirst?100:0);
+                var first=Step(i,3).Signals.Single(x=>x.Topic=="public_material_request" && x.Recipient=="region:"+R);
+                string claim=first.Values.S("case_id");
+                Market(4,warehouseFirst?11:100);
+                i.Accounts["repair_escrow:"+R]=new Account{Silver=escrowSilver};
+                if(notice!="absent")
+                {
+                    var n=Notice(i,"funds","repair_funds_received","region:"+R,4);
+                    n.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                    n.Values.Text["case_id"]=notice=="other-case"?claim+"/other":claim;
+                    if(notice=="just-arrived")n.ReceivedMonth=6;
+                    n.Values.Numbers["amount"]=3;n.Values.Refs.AddRange(new[]{"flow/funds",first.Values.S("case_id"),"quote/current"});
+                }
+                Step(i,6);
+                return (first.Values.S("family"),i.State.Rows["repair_request/"+R].S("family"));
+            }
+            Check(Decide("absent",3)==("housing","granary"),"undisclosed escrow altered the office ranking");
+            Check(Decide("just-arrived",3)==("housing","granary"),"same-cutoff notice altered the earlier office decision");
+            Check(Decide("other-case",3)==("housing","granary"),"another case's cash protected this housing request");
+            Check(Decide("known",0)==("housing","granary"),"notice without remaining funds reserved a project");
+            Check(Decide("known",3)==("housing","housing"),"district ignored its valid, locally known funded work");
+            Check(Decide("known",3,true)==("granary","granary"),"a housing opportunity diverted an existing funded granary");
+        }
+
+        static void MarginalUses()
+        {
+            string Proposed(bool enabled=true,long consumed=2,long need=2,long shortage=0,
+                long serviceHosted=0,bool priced=false,bool known=true,bool landed=false,bool published=true)
+            {
+                var i=Open("housing",sound:8);
+                var policy=i.Options.Parameters["building_assets"];
+                policy.Numbers["local_crowding_new_build"]=1;policy.Numbers["marginal_local_use"]=enabled?1:0;
+                i.Assets[R+"/granary"]=new AssetStock{Region=R,Family="granary",Basis="survey/granary",
+                    Unit="grain",CapacityPerUnit=10,Opening=8,Sound=8};
+                i.Opening.Regions[R].SaleReserveMonths=2;
+                i.Options.Parameters["repair_procurement"]=new Record();
+                i.Options.Parameters["repair_procurement"].Numbers["enabled"]=1;
+                Grant(i,3);
+                var n=Notice(i,"regional-survey","regional_return","region:"+R,1);
+                n.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                foreach(var item in new (string,long)[]{("people",90),("housing_capacity",80),("grain",1000),
+                    ("granary_capacity",80),("need",need),("shortfall",shortage),("food_need",0),("consumed",consumed),
+                    ("kin_hosted",0),("service_hosted",serviceHosted),("food_kept_for_recovery",1)})
+                    n.Values.Numbers[item.Item1]=item.Item2;
+                if(!published)n.Values.Numbers.Remove("consumed");
+                if(priced||landed)
+                {
+                    var active=i.State.Row("repair_request/"+R);
+                    active.Text["case_id"]="earlier-granary";active.Text["controller"]=i.Jurisdictions[R].Controller;
+                    active.Text["family"]="granary";active.Text["operation"]="new_build";
+                    active.Numbers["issued"]=1;active.Numbers["valid_until"]=12;
+                    i.Accounts["repair_escrow:"+R]=new Account{Silver=3};
+                    if(priced && known)
+                    {
+                        var pay=Notice(i,"local-funds","repair_funds_received","region:"+R,1);
+                        pay.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                        pay.Values.Text["case_id"]=active.S("case_id");pay.Values.Numbers["amount"]=3;
+                        pay.Values.Refs.AddRange(new[]{"funding","application","quote"});
+                    }
+                    if(landed)
+                    {
+                        const string lot="earmarked-granary-kit";
+                        active.Text["delivered_pool"]=lot;
+                        var seal=i.State.Row("repair_delivery/"+R+"/"+lot);
+                        seal.Text["family"]="granary";seal.Text["operation"]="new_build";
+                        seal.Text["controller"]=i.Jurisdictions[R].Controller;
+                        foreach(string type in new[]{"tools","building_material"})
+                        {
+                            var store=i.State.Row("public_store/"+R+"/"+type);store.Refs.Add(lot);store.Numbers[lot]=1;
+                            i.State.Row("recovery/"+R).Numbers[type]=1;
+                        }
+                    }
+                }
+                var plan=Step(i,3);
+                var work=Start(plan);
+                return work?.S("family")??plan.State.Rows["repair_request/"+R].S("family");
+            }
+            Check(Proposed(false)=="granary" && Proposed()=="housing","seats lost against a large unrelated stock");
+            Check(Proposed(consumed:30,need:30)=="granary","a used grain buffer lost to housing");
+            Check(Proposed(shortage:1)=="granary" && Proposed(serviceHosted:10)=="granary",
+                "actual food shortage or already hosted people ignored");
+            Check(Proposed(published:false)=="granary","unreported throughput treated as zero");
+            Check(Proposed(priced:true)=="granary" && Proposed(landed:true)=="granary" &&
+                Proposed(priced:true,known:false)=="housing","earmarked funds or goods taken or hidden money changed the choice");
+        }
+
+        static void DeferredWarehouse()
+        {
+            (Fact wait,Fact start,Signal request) Decide(string arm)
+            {
+                var i=Open("housing",sound:10);var housing=i.Assets[R+"/housing"];
+                housing.Opening=9;housing.NewCompleted=arm=="unposted"?0:1;
+                i.Assets[R+"/granary"]=new AssetStock{Region=R,Family="granary",Basis="survey/granary",
+                    Unit="grain",CapacityPerUnit=10,Opening=8,Sound=8};
+                var settings=i.Options.Parameters["building_assets"];
+                settings.Numbers["local_crowding_new_build"]=settings.Numbers["marginal_local_use"]=1;
+                settings.Numbers["defer_uncommitted_granary"]=arm=="off"?0:1;
+                i.Options.Parameters["repair_procurement"]=new Record();i.Options.Parameters["repair_procurement"].Numbers["enabled"]=1;
+                if(arm!="no-money")Grant(i,3);
+                var last=i.State.Row("asset_office/"+R);
+                last.Text["status"]="completed";last.Text["family"]="housing";last.Text["operation"]="new_build";
+                last.Text["controller"]=arm=="other-controller"?"joseon":i.Jurisdictions[R].Controller;
+                last.Text["project"]="asset-work/7/"+R+"/housing/new_build";last.Text["survey"]="old-local-survey";
+                last.Numbers["observed_lead"]=arm=="no-paid-cycle"?0:5;
+                last.Numbers["completed_month"]=arm=="old"?3:9;last.Numbers["survey_month"]=3;
+                last.Numbers["survey_people"]=arm=="flat"?100:96;last.Numbers["survey_arrivals"]=0;
+                var n=Notice(i,"latest-local-survey","regional_return","region:"+R,8);
+                n.Values.Text["controller"]=i.Jurisdictions[R].Controller;
+                foreach(var x in new (string,long)[]{("people",100),("migration_in",arm=="arrivals-only"?4:0),
+                    ("need",2),("consumed",2),("shortfall",arm=="hungry"?1:0),("food_need",0),
+                    ("food_kept_for_recovery",1),("grain",1000),("granary_capacity",80),("housing_capacity",100),
+                    ("kin_hosted",0),("service_hosted",0)})n.Values.Numbers[x.Item1]=x.Item2;
+                if(arm=="same-cutoff")n.ReceivedMonth=10;
+                if(arm=="signed")
+                {
+                    var active=i.State.Row("repair_request/"+R);active.Text["case_id"]="existing-granary";
+                    active.Text["controller"]=i.Jurisdictions[R].Controller;active.Text["family"]="granary";
+                    active.Text["operation"]="new_build";active.Numbers["valid_until"]=12;
+                }
+                var plan=Step(i,10,stock:arm=="ready-kit"?1:0);
+                return (Event(plan,"local_project_deferred"),Start(plan),
+                    plan.Signals.SingleOrDefault(n=>n.Topic=="public_material_request" && n.Recipient=="region:"+R));
+            }
+            var yes=Decide("on");
+            Check(yes.wait!=null && yes.wait.N("expected_local_growth")==4 && yes.wait.N("remaining_places")==0 &&
+                yes.wait.Refs.SequenceEqual(new[]{"old-local-survey","latest-local-survey"}) &&
+                yes.start==null && yes.request==null,"forecast awarded a house, funded an inquiry or failed to wait");
+            foreach(string arm in new[]{"off","unposted","no-money","other-controller","no-paid-cycle","old","flat",
+                                        "arrivals-only","hungry","same-cutoff","signed","ready-kit"})
+                Check(Decide(arm).wait==null,"unsupported warehouse deferral: "+arm);
+            Check(Decide("hungry").request?.Values.S("family")=="granary" &&
+                Decide("ready-kit").start?.S("family")=="granary","food need or immediately workable materials did not retain warehouse option");
+        }
+
         static void ClassAndAuthority()
         {
             var i=Open("granary",destroyed:2);Grant(i,2);var p=Step(i,2,stock:2);
@@ -199,14 +415,16 @@ namespace MingMo.Tests
 
         // Select this entry point with -p:StartupObject=MingMo.Tests.BuildingWorksChecks.
         // The ordinary managed test runner calls Run() only.
-        public static int Main()
+        public static int Main(string[] args)
         {
+            if(args.Length==1 && args[0]=="local-use"){Run();return 0;}
             try {VerifyRebuildingOnTheSameSite();Console.WriteLine("PASS paid repair and on-site rebuilding");return 0;}
             catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
 
         public static void Run()
         {
+            LocalHousingDecision();ReconfirmationNeedsLocalKnowledge();MarginalUses();DeferredWarehouse();
             AggregatesAndSharedCrew();ClassAndAuthority();PaidKit();
             Console.WriteLine("BuildingWorksChecks: aggregate custody, competing crews, legal term and paid kit passed");
         }

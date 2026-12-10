@@ -325,6 +325,7 @@ namespace MingMo.Core
                report.Topic=="regional_office_return"&&!local&&!authority)
                 throw new InvalidOperationException("Invalid audience for regional administration");
             if(report.Topic!="regional_office_return")return;
+            CheckRegisterSigner(draft,batch,report);
             // Certification needs the actual survey and its later independent
             // confirmation. Last register totals are not the counted population.
             var receipts=data.Refs.Select(id=>Received(id,"regional_assessment_return",report.Sender,batch.Month))
@@ -339,6 +340,7 @@ namespace MingMo.Core
 
         private void ValidateSender(WorldState draft,Batch batch,string domain,Signal s)
         {
+            if(s.Topic=="worker_food_offer"){VerifyFoodPublication(batch,domain,s);return;}
             if(s.Topic=="public_material_request"||s.Topic=="public_material_offer"){ValidateRepairPublication(draft,batch,domain,s);return;}
             if(ValidateStrategicReport(draft,batch,domain,s))return;
             string owner;

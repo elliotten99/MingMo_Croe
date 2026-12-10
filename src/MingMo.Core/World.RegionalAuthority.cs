@@ -15,7 +15,8 @@ namespace MingMo.Core
                     f.Topic=="region_environment_settled"||f.Topic=="region_social_settled"||
                     f.Topic=="group_pressure").ToList());
             if(domain=="history"||domain=="environment"||domain=="economy")
-                input.PreviousFacts["public"]=WorldSave.Copy(prior["public"].Where(f=>f.Topic=="local_recovery_completed").ToList());
+                input.PreviousFacts["public"]=WorldSave.Copy(prior["public"].Where(f=>f.Topic=="local_recovery_completed" ||
+                    domain=="environment" && CompositionEnabled && f.Topic=="clerical_training_completed").ToList());
         }
 
         private void AddProvisionClaims(WorldState draft,Batch batch,SortedDictionary<string,DomainPlan> plans,List<Claim> claims,SortedDictionary<string,long> room)

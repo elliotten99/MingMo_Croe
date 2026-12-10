@@ -74,7 +74,8 @@ namespace MingMo.Core
                 Math.Max(0,clothGoal-balance.Cloth));
             output.YarnUsed=output.ClothProduced;
             workers-=output.ClothProduced;
-            long desiredYarn=Math.Min(frames,Math.Max(0,2*frames-balance.Yarn+output.YarnUsed));
+            long reservedFrames=balance.N("contracted_spinning_frames");
+            long desiredYarn=Math.Min(frames-reservedFrames,Math.Max(0,2*frames-balance.Yarn+output.YarnUsed-reservedFrames));
             output.FiberUsed=Math.Min(desiredYarn,Math.Min(workers,balance.Fiber));
             workers-=output.FiberUsed;
             long uncoveredYarn=desiredYarn-output.FiberUsed;

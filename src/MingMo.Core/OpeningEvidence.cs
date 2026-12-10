@@ -288,6 +288,7 @@ namespace MingMo.Core
                 RegionalBindings(opening, r, catalog);
             }
             HistoryCrisis.Configure(opening);
+            PopulationOpening.AddEvidence(opening,catalog);
             BuildingOpening.AddEvidence(opening,catalog);
             FreezeInputsAndResponsibilities(opening, catalog);
             CompleteSchema(catalog);
