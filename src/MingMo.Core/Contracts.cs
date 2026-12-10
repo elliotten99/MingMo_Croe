@@ -120,7 +120,7 @@ namespace MingMo.Core
         public string Id="", Location="", Polity="";
         public long People, Grain, Silver, Produced, Consumed, Births, Deaths, MigrationIn, MigrationOut;
         public long Need, LastYield, Shortfall, AbleWorkers, MigrationPressure, WaterPercent=100;
-        public long QualifiedWorkers, QualifiedServiceWorkers;
+        public long QualifiedWorkers, QualifiedServiceWorkers, ClericalServiceWorkers;
         public long ProvisionConsumed, IndustryFoodProduced, CareMedicine, MedicineConsumed, ServiceLaborDue, ServiceWorkers;
         public SortedDictionary<string,long> SectorStock=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public long NonfarmWorkers, JudicialHoursUsed, Fiber,BastFiber,Yarn,Cloth,TaxRemitted,WorkingCapital;
@@ -130,8 +130,10 @@ namespace MingMo.Core
 
     public sealed class RegionSettlement
     {
+        // Census after births and deaths, before this cutoff's physical transfers.
+        public SortedDictionary<string,long> ResidentGroups=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public long NonfarmWorkers, MedicineUsed, ServiceWorkers;
-        public long QualifiedWorkers, QualifiedServiceWorkers;
+        public long QualifiedWorkers, QualifiedServiceWorkers, ClericalServiceWorkers;
         public long Produced, Consumed, Births, Deaths, Need, AbleWorkers, MigrationPressure, WaterPercent=100;
     }
 
@@ -202,6 +204,8 @@ namespace MingMo.Core
 
     public sealed class FlowPool : FlowProposal
     {
+        // Exclusive subsets of People attached only by physical clearing.
+        public SortedDictionary<string,long> PeopleGroups=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public string Id="", BatchId="", Status="in_transit";
         public int StartMonth, DueMonth, SettledMonth;
         public long Load, UnderlyingGrain, UnderlyingFiber;
@@ -217,6 +221,7 @@ namespace MingMo.Core
     public sealed class DomainPlan
     {
         public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> ClericalHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,long> OfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,IndustrySettlement> Industry=new SortedDictionary<string,IndustrySettlement>(StringComparer.Ordinal);
         public DomainState State=new DomainState();
@@ -232,8 +237,31 @@ namespace MingMo.Core
         public List<Fact> Facts=new List<Fact>();
     }
 
+    // Physical counts for one declared regional family; capacity is a separate service unit.
+    public sealed class AssetStock
+    {
+        public string Region="", Family="", Unit="", CapacityUnit="", Segment="", Basis="";
+        public long Opening, Sound, Damaged, Destroyed, Repairing, Rebuilding, NewBuilding;
+        public long RepairsCompleted, RebuildsCompleted, NewCompleted, CapacityPerUnit, DamagedCapacityBp;
+        public long ExistingStructures => checked(Sound+Damaged+Repairing);
+        public long RecordedSites => checked(Opening+NewCompleted);
+        public long GrossNewCompletions => checked(NewCompleted+RebuildsCompleted);
+        public long UnderConstruction => checked(Repairing+Rebuilding+NewBuilding);
+        public long UsableCapacity => checked(Sound*CapacityPerUnit+
+            (long)((System.Numerics.BigInteger)Damaged*CapacityPerUnit*DamagedCapacityBp/10000));
+    }
+
+    public sealed class AssetProject
+    {
+        public string Id="", Region="", Family="", Operation="", Controller="";
+        public int StartMonth, ValidUntil;
+        public long Units;
+    }
+
     public sealed class MonthInput
     {
+        public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
         public int Day, Month, Year, MonthOfYear;
         public long Seed;
         public Opening Opening=new Opening();
@@ -270,7 +298,9 @@ namespace MingMo.Core
         public string Id="", InputHash="", PreviousBatch="";
         public SortedDictionary<string,Record> Land=new SortedDictionary<string,Record>(StringComparer.Ordinal);
         public SortedDictionary<string,IndustrySettlement> Industry=new SortedDictionary<string,IndustrySettlement>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> ClericalHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,long> OfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> EconomyClericalHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,long> EconomyOfficeHoursUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public int Month, Year, MonthOfYear, CutoffExclusive;
         public SortedDictionary<string,Account> OpeningBalances=new SortedDictionary<string,Account>(StringComparer.Ordinal);
@@ -282,14 +312,27 @@ namespace MingMo.Core
         public List<Policy> Policies=new List<Policy>();
     }
 
-    public sealed class Intervention
+    public class Intervention
     {
         public int Day;
         public string Key="", PoolId="";
     }
 
+    // Optional counterfactual input, recorded after restoring a real checkpoint.
+    // A housing reservation here is unavailable capacity, not an occupied home.
+    public sealed class AdmissionExperiment : Intervention
+    {
+        public string Kind="", Target="";
+        public int ThroughMonth;
+        public long Places;
+    }
+
     public sealed class WorldState
     {
+        public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
+        public SortedDictionary<string,AssetProject> AssetProjects=new SortedDictionary<string,AssetProject>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);
+        public SortedDictionary<string,long> AssetFundingUsed=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public int Day, Month;
         public List<Intervention> Interventions=new List<Intervention>();
         public SortedDictionary<string,ServiceAccount> ServiceAccounts=new SortedDictionary<string,ServiceAccount>(StringComparer.Ordinal);

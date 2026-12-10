@@ -24,11 +24,16 @@ namespace MingMo.Cli
                         control[f.Subject]=f.S("polity");
                 }
                 var closing=state.Batches.TryGetValue(batch.Month+1,out var following)?following.OpeningBalances:state.Accounts;
+                var privateBalances=opening.PrivateHolders.Keys.ToDictionary(id=>id,id=>closing[id].Silver);
+                foreach (var holder in closing.Where(p=>p.Key.StartsWith("wage:",StringComparison.Ordinal)))
+                    privateBalances[holder.Key]=holder.Value.Silver;
                 var jurisdictions=opening.Regions.Keys.ToDictionary(id=>id,id=>
                 {
                     var a=closing[id];var delta=batch.Regions[id];
                     return new {people=a.People,grain=a.Grain,silver=a.Silver,produced=a.Produced,consumed=a.Consumed,
                         supply=a.ProvisionConsumed,land_yield=delta.Produced,household_need=delta.Need,
+                        sector_output=batch.Industry.TryGetValue(id,out var industry)?industry.SectorProduced:null,
+                        sector_used=industry?.SectorUsed,sector_workers=industry?.SectorWorkers,
                         a.TaxRemitted,a.Births,a.Deaths,a.PublicWorks,a.PublicBacklog,a.Fiber,a.Yarn,a.Cloth,delta.WaterPercent,
                         household_consumed=delta.Consumed,migration_in=a.MigrationIn,migration_out=a.MigrationOut,
                         workers=delta.AbleWorkers,service_workers=delta.QualifiedServiceWorkers,
@@ -39,14 +44,14 @@ namespace MingMo.Cli
                         p.Grain,p.Silver,p.People,p.Fiber,p.Basis,p.StartMonth,p.DueMonth,p.SettledMonth,p.Load,p.Route}).ToArray();
                 var reports=batch.ReachedStatistics.Select(id=>state.SignalPools[id]).Where(o=>
                     o.Topic=="muster_ready" || o.Topic=="service_performed" || o.Topic=="service_suspended" ||
-                    o.Topic=="diplomatic_reply" || o.Topic=="regional_crisis_assessment" ||
+                    o.Topic=="craft_report" || o.Topic=="diplomatic_reply" || o.Topic=="regional_crisis_assessment" ||
                     o.Topic=="regional_recovery_assessment" || o.Topic=="local_recovery_return" ||
                     o.Topic=="migration_host_response" || o.Topic=="relief_arrived" || o.Topic=="tax_arrived")
                     .Select(o=>new {o.Id,o.Topic,o.Source,o.Recipient,o.SourceMonth,o.ReceivedMonth,o.Values}).ToArray();
                 periods.Add(new {period=batch.Month,year=batch.Year,season=batch.MonthOfYear,id=batch.Id,parent=batch.PreviousBatch,
                     input_hash=batch.InputHash,regions=jurisdictions,
                     treasury=opening.Polities.Keys.ToDictionary(id=>id,id=>closing["treasury:"+id].Silver),
-                    private_holders=opening.PrivateHolders.Keys.ToDictionary(id=>id,id=>closing[id].Silver),
+                    private_holders=privateBalances,
                     policies=batch.Policies,provisions=batch.Provisions,worked=batch.ServiceWorked,
                     actual_settlements=settlements,posted=batch.PostedFlows,received=reports,facts=batch.Facts});
             }
