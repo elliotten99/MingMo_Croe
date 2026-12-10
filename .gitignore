@@ -6,3 +6,21 @@ __pycache__/
 .env.*
 .omx/
 .worktrees/
+
+# .NET、Unity 和本机 IDE 生成物
+[Bb]in/
+[Oo]bj/
+TestResults/
+.vs/
+*.user
+**/[Ll]ibrary/
+**/[Tt]emp/
+**/[Ll]ogs/
+**/[Uu]ser[Ss]ettings/
+
+# README 示例生成物；不屏蔽版本化历史资料或测试夹具
+/world.mms
+/opening.sqlite
+/opening.sqlite-journal
+/opening.sqlite-wal
+/opening.sqlite-shm
