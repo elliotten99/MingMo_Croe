@@ -571,6 +571,11 @@ namespace MingMo.Core
                 if(previousRegion.LastMonth>0){priorFood=new Record();priorFood.Numbers["need"]=previousRegion.PreviousNeed;priorFood.Numbers["consumed"]=previousRegion.PreviousNeed-previousRegion.HungerShortfall;priorFood.Numbers["production"]=previousRegion.Production;}
                 if(state.Society.TryGetValue(id,out var previousSociety)&&previousSociety.Ledger.TryGetValue((month-1).ToString(CultureInfo.InvariantCulture),out var priorAudit))priorSocial=Scalars(priorAudit);
                 if(recovery!=null&&recovery.TryGetValue(id,out var actualRecovery)){completedRecovery=CloneRecord(actualRecovery);completedRecovery.Numbers["reconstruction_units"]=Math.Max(0,completedRecovery.N("reconstruction_units")-r.InfrastructureRepaired);}
+                // The receipt preserves all completed public work. Only the part
+                // reaching a remaining care case can improve resident health.
+                if (completedRecovery != null && completedRecovery.N("care_units") > 0)
+                    completedRecovery.Numbers["care_units"] = previousSociety == null ? 0 :
+                        Math.Min(completedRecovery.N("care_units"), SocietyRules.WaitingAfterMovement(previousSociety, a));
                 var actualResidents=new Account{People=a.People,Grain=a.Grain,Need=a.Need,Births=a.Births,Deaths=a.Deaths,MigrationIn=a.MigrationIn,MigrationOut=a.MigrationOut};
                 var pressure=PopulationPressure.Advance(id,month,state.Pressure[id],actualResidents,priorFood,priorSocial,completedRecovery);next.Pressure[id]=pressure.State;
                 long persistentLoss=Quotient((BigInteger)a.People*pressure.NutritionWorkLossBp+Bp-1,Bp,out rem);lost=Math.Max(lost,persistentLoss);

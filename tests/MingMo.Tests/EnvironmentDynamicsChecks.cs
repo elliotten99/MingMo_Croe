@@ -56,6 +56,7 @@ public static class EnvironmentDynamicsChecks
  }
  public static void Run()
  {
+  CareHealthChecks.Run();
   var a=new Account{People=100};var state=PopulationPressure.Initial(100);PopulationPressurePlan p=null;
   for(int m=1;m<=6;m++){p=PopulationPressure.Advance("r",m,state,a,m==1?null:Food(0),null,null);state=p.State;Check(p.Audit.N("infirm")+p.Audit.N("strained")+p.Audit.N("recovering")+p.Audit.N("stable_people")==100,"group partition");}
   Check(p.FrailtyBp>0&&p.MigrationPressure>0&&p.NutritionWorkLossBp>0,"actual persistent distress");long debt=state.N("nutrition_debt_bp");

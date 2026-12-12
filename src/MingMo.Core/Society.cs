@@ -224,6 +224,25 @@ namespace MingMo.Core
         }
         private static long OverlappingWithdrawal(long count,long exits,long population)
         { long rem;return population==0?0:Math.Min(count,EnvironmentRules.Quotient((BigInteger)count*exits,population,out rem)); }
+        // Match the existing census order. With composition enabled, migration
+        // precedes remaining life events; already closed deaths are not charged again.
+        internal static long WaitingAfterMovement(SocietyState previous, PopulationSnapshot account)
+        {
+            checked
+            {
+                long waiting = previous.CareWaiting, people = previous.ObservedPeople;
+                long outgoing = account.MigrationOut - previous.SeenMigrationOut;
+                long deaths = account.Deaths - previous.SeenDeaths;
+                if (previous.CompositionEnabled == 1)
+                {
+                    waiting -= OverlappingWithdrawal(waiting, outgoing, people);
+                    people -= outgoing;
+                    outgoing = 0;
+                }
+                people += (account.MigrationIn - previous.SeenMigrationIn) + (account.Births - previous.SeenBirths);
+                return waiting - OverlappingWithdrawal(waiting, deaths + outgoing, people);
+            }
+        }
         private static long Group(Dictionary<string,long> table,string name)
         {return table.TryGetValue(name,out var n)?n:0;}
         private static void ApplySkillMigration(SocietyState s,PopulationSnapshot a,int month,SocietyProfile p,long incoming,long outgoing,out long inClerical,out long outClerical,out long outQualified,out long outIdentity,out long outTraining)
@@ -245,7 +264,7 @@ namespace MingMo.Core
             foreach(var x in parts.OrderByDescending(x=>x.Remainder).ThenBy(x=>x.Key,StringComparer.Ordinal))if(left>0&&x.Loss<x.Count){x.Loss++;left--;}
             Require(left==0,"Unclassified departure exceeds its real resident subset");foreach(var x in parts)x.Apply(x.Loss);
             s.DependentCohorts=s.DependentCohorts.Where(c=>c.Count>0).ToList();s.Training=s.Training.Where(c=>c.Count>0).ToList();s.PendingQualifications=s.PendingQualifications.Where(c=>c.Count>0).ToList();s.Dependents=s.DependentCohorts.Sum(c=>c.Count);
-            s.CareWaiting-=OverlappingWithdrawal(s.CareWaiting,outgoing,before);s.PendingAdults-=OverlappingWithdrawal(s.PendingAdults,outgoing,before);s.HouseholdUnits-=OverlappingWithdrawal(s.HouseholdUnits,outgoing,before);
+            s.PendingAdults-=OverlappingWithdrawal(s.PendingAdults,outgoing,before);s.HouseholdUnits-=OverlappingWithdrawal(s.HouseholdUnits,outgoing,before);
             s.Qualified+=ic+iq;s.ClericalQualified+=ic;
             long deps=Ratio(io,p.DependentShareBp,Bp);
             if(deps>0)s.DependentCohorts.Add(new DependentCohort{Id="arrival/"+month.ToString(CultureInfo.InvariantCulture),Count=deps,OriginMonth=month,DueMonth=month+p.MaturityMonths,AgeBasis="unknown_arrival_conservative_wait"});
@@ -289,7 +308,7 @@ namespace MingMo.Core
             var exitParts=ApplyExits(s,preExitPeople,exits);
             long qualificationLoss=outgoingQualified+exitParts.Where(x=>x.Key=="qualified"||x.Key=="clerical"||x.Key=="other_qualified").Sum(x=>x.Loss), trainingLoss=outgoingTraining+exitParts.Where(x=>x.Key.StartsWith("training/",StringComparison.Ordinal)||x.Key.StartsWith("pending/",StringComparison.Ordinal)).Sum(x=>x.Loss);
             long identityWithdrawals=outgoingIdentity+exitParts.Where(x=>x.Key!="unclassified_adult").Sum(x=>x.Loss);
-            s.CareWaiting-=OverlappingWithdrawal(s.CareWaiting,exits,preExitPeople);
+            s.CareWaiting = WaitingAfterMovement(state, account);
             long matured=s.DependentCohorts.Where(c=>c.DueMonth<=month).Sum(c=>c.Count);
             s.DependentCohorts=s.DependentCohorts.Where(c=>c.Count>0&&c.DueMonth>month).OrderBy(c=>c.DueMonth).ThenBy(c=>c.Id,StringComparer.Ordinal).ToList();
             s.Dependents=s.DependentCohorts.Sum(c=>c.Count);
