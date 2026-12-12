@@ -50,7 +50,8 @@ namespace MingMo.Core
             long backlog=Math.Min(people/3,s.N("livelihood_backlog"));
             if(s.N("shortage_months")>=2)backlog=Math.Min(people/3,backlog+Math.Max(1,Ratio(people,ratio,100000)));
             if(outgoing>incoming)backlog=Math.Min(people/3,backlog+(outgoing-incoming+3)/4);
-            long publicCare=recovery==null?0:Math.Max(0,recovery.N("care_units"));
+            long publicCare=recovery==null || social==null ? 0 :
+                Math.Min(Math.Max(0,social.N("care_waiting")),Math.Max(0,recovery.N("care_units")));
             long localCare=social==null?0:Math.Max(0,social.N("care_completed"));
             long usedMedicine=social==null?0:Math.Max(0,social.N("medicine_used"));
             // Without named patients, do not add potentially overlapping visits.
