@@ -19,6 +19,7 @@ namespace MingMo.Core
         {
             if (!plan.Rows.TryGetValue(CraftSite + id, out var site)) return;
             var shop = input.Environment.Rows["production/" + id];
+            ProjectApprentice(input.Day, plan, id, shop);
             foreach (var key in new[] {"heard","sample","verified"})
             {
                 long day = site.N(key + "_day");
@@ -44,6 +45,7 @@ namespace MingMo.Core
 
         private void PlanCraftKnowledge(int day, DomainState plan, Record[] letters, Record[] reviews)
         {
+            PlanApprentice(day, plan);
             foreach (var letter in letters.Where(p => p.N("heard_day") == day - 1))
                 HearCraft(plan, letter.S("buyer"), letter, day - 1, "quote");
 
@@ -259,6 +261,7 @@ namespace MingMo.Core
                         throw new InvalidOperationException("Unmatched grade evidence at " + id);
                 }
                 CloseCraftSite(day,frame,id,local,batch);
+                CloseApprentice(day,frame,id,local,batch);
             }
         }
 

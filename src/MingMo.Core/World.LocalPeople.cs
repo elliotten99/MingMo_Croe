@@ -23,7 +23,7 @@ namespace MingMo.Core
                 var r=p.Value;
                 if(atlas==null || parts.Length!=3 || !opening.Regions.TryGetValue(parts[0],out var region) ||
                    !(parts[1]=="household" || parts[1]=="steward" || parts[1]=="clerk" || parts[1]=="cultivator" ||
-                     parts[1]=="keeper" || parts[1]=="factor") ||
+                     parts[1]=="keeper" || parts[1]=="factor" || parts[1]=="weaver") ||
                    !long.TryParse(parts[2],out long slot) || slot<1 || slot>region.People || Number(slot)!=parts[2] ||
                    r==null || r.Refs.Count!=0 || r.Text.Count!=1 || string.IsNullOrWhiteSpace(r.S("id")) ||
                    r.S("id").Length>64 || r.S("id").Contains("/") ||

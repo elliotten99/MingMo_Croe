@@ -75,12 +75,22 @@ namespace MingMo.Core.Continuity
                 throw new InvalidOperationException("Weaving exceeds the shared textile plan");
             long finishing = woven.LaborUsed - woven.Units;
             work.WorkersUsed = checked(work.WorkersUsed + finishing);
+            // A joint ballot is conditional on a second complete worker.
+            // If there is no room the independent finisher keeps the job.
+            bool guided = finishing == 1 && training?.N("craft_pair") == 1 &&
+                training.N("prod_ready/guide") == 1 && work.WorkersUsed < balance.NonfarmWorkers;
+            if (guided)
+            {
+                work.WorkersUsed++;
+                local.Numbers["v5/guidance_labor"] = 1;
+            }
             local.Numbers["v5/finishing_labor"] = finishing;
             local.Numbers["v5/weaving_experience"] = skilled || woven.Units > 0 ? 1 : 0;
             // A report alone permits an experiment. An untrained first
             // attempt without a sample spends the same yarn and finishing
             // shift but leaves only a usable ordinary piece.
-            bool failed = finishing > 0 && !qualified && !skilled && !sample;
+            bool failed = finishing > 0 && ((!qualified && !skilled && !sample) ||
+                (!guided && training?.N("craft_rusty") == 1));
             local.Numbers["v5/cotton_opening"] = cotton;
             local.Numbers["v5/cotton_used"] = woven.CottonUsed;
             if (finishing > 0)
@@ -120,7 +130,9 @@ namespace MingMo.Core.Continuity
             Describe(local, "v5/cloth/", use.ForSale.Add(output), remainingOld);
             if (checked(homeOld + publicOld + use.Household.Units + use.PublicPending.Units) != work.ClothUsed)
                 throw new InvalidOperationException("Inconsistent graded issue");
-            return nextCotton > 0 && (probe == true || local.N("v5/weaving_experience") == 1) ? 1 : 0;
+            if (nextCotton <= 0 || (probe != true && local.N("v5/weaving_experience") == 0)) return 0;
+            return training != null && training.Numbers.ContainsKey("craft_pair") && !guided &&
+                (output.Fine + output.Named > 0 || training.N("craft_pair") == 1) ? 2 : 1;
         }
 
         // Companion to a World account transfer. Never promote this period's

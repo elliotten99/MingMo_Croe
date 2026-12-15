@@ -50,7 +50,7 @@ SPECIAL = {"Feedback", "IntakeFinance", "PrivateEmployment", "PrivatePay",
 # Required project stems, resolved against the same tier plan as exact names.
 # Overlap is intentional. Only concrete steps reach the cache and receipts.
 CHECK_GROUPS = {
-    "autonomy": "Hearth DeskCalendar GrainBuyer Kitchen WageUnit LocalChoice CarrierChoice DistrictChoice DisplacedChoice FieldDecision LeaseDecision CreditResponse PersonalWork",
+    "autonomy": "Apprentice Hearth DeskCalendar GrainBuyer Kitchen WageUnit LocalChoice CarrierChoice DistrictChoice DisplacedChoice FieldDecision LeaseDecision CreditResponse PersonalWork",
     "relay": "Outstation PassageEcho Rescue Escort RelayTown Network RemoteClock Post",
     "grain": "GrainBuyer GrainMandate Granary MarketDay Freight Diet Ration Kitchen",
     "settlement": "HostNotice DisplacedChoice Settlement Labour PersonalWork Worksite WageUnit RelayTown",

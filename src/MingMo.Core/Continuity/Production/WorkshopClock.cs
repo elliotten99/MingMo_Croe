@@ -48,7 +48,7 @@ namespace MingMo.Core.Continuity
             long spin = Start("spin", Math.Min(order, a.Fiber));
             if (!cut.Options.Parameters.TryGetValue("nonfarm", out var p) || p.N("bast_spinning_enabled", 1) == 1)
                 Start("bast", Math.Min(order - spin, Math.Min(a.BastFiber, prior.N("bast_input_requested"))), BastCost);
-            if (weave > 0 && prior.N("v5/yarn/cotton") > 0) Start("finish", 1);
+            if (weave > 0 && prior.N("v5/yarn/cotton") > 0 && row.N("craft_declined") == 0) Start("finish", 1);
 
             // Trial candidates are alternatives in the existing period pool.
             // A proposed place is neither accepted work nor a second output.
@@ -84,6 +84,10 @@ namespace MingMo.Core.Continuity
                     }
                 }
             }
+            // Only a spare hand after all earlier commitments may guide.
+            // The trainee still needs the entire single finishing operation.
+            if (row.N("craft_pair") == 1 && tasks.ContainsKey("finish") && free > trial)
+                used += Start("guide", 1);
             row.Numbers["prod_candidate"] = trial;
             row.Text["prod_shop"] = prior.N("labor_requested") == 0 ? "no_request" :
                 offer == 0 ? "no_free_crew" : used == 0 ? "no_feasible_task" : "working";
@@ -188,7 +192,7 @@ namespace MingMo.Core.Continuity
             {
                 shop.Numbers.Add(pair.Key, pair.Value);
                 string kind = pair.Key.Substring(Ready.Length);
-                if (kind != "pick" && kind != "cut" && kind != "weave" && kind != "spin" && kind != "bast" && kind != "finish")
+                if (kind != "pick" && kind != "cut" && kind != "weave" && kind != "spin" && kind != "bast" && kind != "finish" && kind != "guide")
                     Add(shop, "prod_sector_slots", pair.Value);
             }
             foreach (string key in new[] { "prod_days", "prod_industry_days", "prod_work_days", "prod_held_days",
