@@ -1,5 +1,7 @@
 # MingMo agent entry
 
+V5 世界后端接班先看[交接与复跑](docs/V5_HANDOFF.md)和[未收口项与长期排期](docs/V5_ROADMAP.md)。排期从确认重启后起算。
+
 按任务查一份短技能，运行 `python -B tools/v5_skills.py "任务关键词"`。查看全部入口加 `--list`。
 
 「崇祯／明末」是开发代号。正式世界是 Unity 共用的纯 C#；Python 只用于旧版复跑、迁移和工具。仅 `World` 提交事实；AI 只能提出意图。

@@ -217,6 +217,14 @@ internal static class DutyChecks
     static void LateAndReturn()
     {
         var o=new WorldOptions();
+        const string edge="shuntian>jianghuai";
+        // Competing payments charter the ten places left by ordinary traffic
+        // at expiry. Each must actually leave before the crew requests passage.
+        const int payments=10;
+        for(int i=0;i<payments;i++)
+            o.Parameters["v5/debt/competitor"+i]=new Record {
+                Text={["claim"]="competitor"+i,["from"]="shuntian",["to"]="jianghuai",["route"]=edge},
+                Numbers={["due_day"]=180,["silver"]=1}};
         // Allow booking and one second of movement before a full 30-day closure.
         o.Parameters["v5/closure/blocked"]=new Record {Text={["corridor"]="jianghuai:shuntian"},
             Numbers={["from"]=90*Day+1,["until"]=120*Day+1}};
@@ -228,7 +236,6 @@ internal static class DutyChecks
         Check(Duty(w,id).N("held_days")==30 && Duty(w,id).N("worked_days")==0 && Remote(w).ThroughMonth==6,
               "Closure created employment or automatically extended an unapproved term.");
         int days=TravelDays(w);
-        const string edge="shuntian>jianghuai";
         int travel=checked((int)w.ReadWorldMap().Rows["edge/"+edge].N("service_days"));
         w.AdvanceTo(120+days);
         Check(Duty(w,id).N("arrived_day")==120+days && Duty(w,id).N("worked_days")==0,"Partial route triggered attendance.");
@@ -237,6 +244,8 @@ internal static class DutyChecks
         Check(s.Worked==1 && s.Unstaffed==2 && s.ScheduledWork==3 && s.Status=="renewal_declined" &&
               Duty(w,id).N("worked_days")==60-days && Duty(w,id).N("unfilled_days")==30+days,
               "Month close rewrote the final shortfall or invented a renewal.");
+        Check(w.ReadWorldDay().Rows.Count(p=>p.Key.StartsWith("due/competitor",StringComparison.Ordinal) &&
+              p.Value.N("sent_day")==180)==payments,"Competing payments failed to charter the relay.");
         // The origin relay can remain fully chartered after legal expiry.
         // Use its first available place as the independent departure clock.
         Check(w.ReadWorldMap().Rows["relay/shuntian"].N("free_at_close")==0,

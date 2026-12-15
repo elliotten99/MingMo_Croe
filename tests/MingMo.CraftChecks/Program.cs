@@ -220,11 +220,21 @@ internal static class Program
         var use = frame[Purchase];
         Check(use.N("sound_on_use") == 10 && use.N("attributed") == (hidden ? 0 : 1) &&
             frame[Site+Buyer].N("first_success") == 0 && frame[Site+Buyer].N("sample_day") == 150 &&
-            sample.Domains["nonfarm"].Rows[Buyer].N("v5/yarn/cotton") == 1, "same sample and local input");
-        var retried = run.At(180);
+            sample.Domains["nonfarm"].Rows[Buyer].N("v5/yarn/cotton") == 0 &&
+            frame["local/"+Buyer].N("prod_ready/spin") == 1 && sample.Batches[5].Industry[Buyer].YarnProduced == 0,
+            "the real sample cannot supply yarn or post a merely prepared spinning shift");
+        // No hired spinner completed the fifth batch. The next self-spun
+        // cotton is closing inventory and cannot be woven in that same batch.
+        var spun = run.At(180);
+        Check(spun.Domains["nonfarm"].Rows[Buyer].N("v5/yarn/cotton") == 1 &&
+            spun.Batches[6].Industry[Buyer].YarnProduced == 1 &&
+            spun.Batches[6].Industry[Buyer].ClothProduced == 0 &&
+            CraftRules.Known(spun.Domains[World.DayFrame].Rows["trade/buyer/"+Buyer],use) == (hidden ? 0 : 800),
+            "spinning is distinct from weaving and prior reports age independently");
+        var retried = run.At(210);
         var made = retried.Domains["nonfarm"].Rows[Buyer];
         var local = retried.Domains[World.DayFrame].Rows;
-        var own = local["trade/craft/lot/"+Buyer+"/180"];
+        var own = local["trade/craft/lot/"+Buyer+"/210"];
         Check(made.N("v5/woven/fine") == 1 && made.N("v5/woven/named") == 0 &&
             made.N("v5/cotton_used") == 1 && made.N("v5/finishing_labor") == 1 &&
             local[Site+Buyer].S("first_basis") == "sample" && own.S("craft_origin") == Buyer &&
@@ -232,18 +242,17 @@ internal static class Program
             "first successful local copy uses its own crew and cotton");
         var diary = local["trade/buyer/"+Buyer];
         Check(local.ContainsKey("trade/craft/speech/"+Buyer+"/"+CraftRules.Attribution(use)) != hidden &&
-            CraftRules.Known(diary,own) == 0 && CraftRules.Known(diary,use) == (hidden ? 0 : 800) &&
+            CraftRules.Known(diary,own) == 0 && CraftRules.Known(diary,use) == (hidden ? 0 : 640) &&
             local.ContainsKey(Review+Source) != hidden, "no inherited reputation or public attribution when blind");
-        Console.WriteLine("PASS real sample with recognition " + !hidden + ", D180 separate local batch");
+        Console.WriteLine("PASS real sample with recognition " + !hidden + ", D210 separate local batch");
     }
 
-    private static void Ordinary()
-    {
-        var run = new Run((o,v) => {
+    private static Run Domestic(long yarn) =>
+        new Run((o,v) => {
             Learners(o,v,true);
             v.Parameters.Remove("v5/textile/songjiang");
             var site = o.Regions[Source];
-            site.Yarn = 1;
+            site.Yarn = yarn;
             site.People = 158;
             site.Cloth = 3;
             // A local ordinary sale supplies a still usable price reference.
@@ -252,10 +261,24 @@ internal static class Program
             seller.MarketContacts.Add(Buyer);
             seller.Cloth = 16;
         });
+
+    private static void Ordinary()
+    {
+        // With one opening yarn the workshop spins two units early. Both
+        // pieces left at D120 are issued by D150, leaving nothing to quote.
+        var shortRun = Domestic(1);
+        var empty = shortRun.At(150);
+        Check(empty.Domains["nonfarm"].Rows[Source].N("v5/public/fine") == 1 &&
+            empty.Accounts[Source].Cloth == 0 && !shortRun.Frame(151).Rows.ContainsKey(Letter),
+            "publicly issued fine cloth must not be quoted");
+        // One additional ungraded yarn occupies the early weaving slot,
+        // leaving three cotton units to weave together in the fourth batch.
+        var run = Domestic(2);
         var made = run.At(120);
         var origin = made.Domains[World.DayFrame].Rows[Site+Source];
-        Check(origin.S("first_basis") == "prior_weave" && origin.N("qualified_total") == 2 &&
-            origin.N("continuity_evidence") == 0 && made.Domains["nonfarm"].Rows[Source].N("v5/woven/fine") == 1,
+        Check(made.Batches[4].Industry[Source].YarnUsed == 3 && origin.S("first_basis") == "prior_weave" &&
+            origin.N("qualified_total") == 2 && origin.N("continuity_evidence") == 0 &&
+            made.Domains["nonfarm"].Rows[Source].N("v5/woven/fine") == 1,
             "independent domestic trials without an inspection probe");
         Check(run.Frame(151).Rows[Letter].S("grade") == "fine", "unbranded quotation");
         var result = run.At(180);

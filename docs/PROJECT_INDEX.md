@@ -6,6 +6,7 @@
 | --- | --- |
 | 项目用途、首次启动 | [README](../README.md) |
 | 已合基线、历史验收证据 | [STATUS](STATUS.md) |
+| V5 后端交接与长期计划 | [复跑与故障定位](V5_HANDOFF.md) · [开放项和排期](V5_ROADMAP.md) |
 | 当前任务、候选及新回执 | [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) |
 | 隔离协作、验证与 CI | [CONTRIBUTING](CONTRIBUTING.md) |
 | 资料查询命令；史料适用范围 | [README 查询入口](../README.md#逐期盘面与史料查询)；[来源边界](REGIONAL_SOURCE_BOUNDS.md) |
