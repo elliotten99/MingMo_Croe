@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MingMo.Compound/Probe.cs" Link="Probe.cs" />
+    <ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" />
+  </ItemGroup>
+</Project>

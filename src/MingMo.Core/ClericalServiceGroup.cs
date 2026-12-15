@@ -48,6 +48,8 @@ namespace MingMo.Core
             long mentors=Math.Max(0,account.ClericalServiceWorkers-usedClerical);
             long learners=Math.Max(0,account.QualifiedServiceWorkers-account.ClericalServiceWorkers-(used-usedClerical));
             long trained=Math.Min(Math.Min(mentors,learners),Math.Min(board.N("credits")/2,Math.Max(0,population.N("qualified")-clerks)));
+            if (Game.ReadBaseline(input.Options) == Game.WorldBaseline)
+                trained = Math.Min(trained, input.Environment.Rows[Continuity.TeachingClock.Prefix + region].N("clerical_pairs"));
             if(trained<=0)return;
             long sessions=checked(trained*2);
             var delivered=new Fact{Topic="clerical_training_completed",Subject=region,Basis="clerical-training/"+region+"/"+input.Month.ToString(System.Globalization.CultureInfo.InvariantCulture)};

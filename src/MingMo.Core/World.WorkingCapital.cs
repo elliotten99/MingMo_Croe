@@ -17,14 +17,14 @@ namespace MingMo.Core
             }
         }
 
-        private static void UseWorkingCapital(WorldState draft,FlowPool shipment,long amount)
+        private void UseWorkingCapital(WorldState draft,FlowPool shipment,long amount,int day)
         {
             if(shipment.Kind!="fiber_trade" || amount>shipment.Silver)
                 throw new InvalidOperationException("Earmarked funds require an actual purchased fibre shipment");
             var buyer=draft.Accounts[shipment.Destination];
             if(amount>buyer.WorkingCapital)throw new InvalidOperationException("Working capital used twice");
             long remaining=amount;
-            foreach(var loan in draft.Credits.Values.Where(c=>c.Borrower==buyer.Id&&c.WorkingBalance>0)
+            foreach(var loan in draft.Credits.Values.Where(c=>c.Borrower==buyer.Id&&c.WorkingBalance>0&&!WorkingHeld(c,day))
                          .OrderBy(c=>c.DueMonth).ThenBy(c=>c.OpenedMonth).ThenBy(c=>c.Id,StringComparer.Ordinal))
             {
                 var applied=Math.Min(remaining,loan.WorkingBalance);

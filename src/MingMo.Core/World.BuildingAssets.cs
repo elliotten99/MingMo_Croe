@@ -358,6 +358,7 @@ namespace MingMo.Core
                     project.Units!=units || project.ValidUntil<b.Month ||
                     b.Facts["public"].Count(x=>x.Topic==f.Topic && x.Basis==f.Basis)!=1)
                     throw new InvalidOperationException("Completion lacks its own current regional cohort");
+                if(UsesWorldDay)throw new InvalidOperationException("Monthly rules cannot commission a daily site");
                 CheckWorkInputs(draft,b,f);
             }
         }
@@ -485,7 +486,7 @@ namespace MingMo.Core
                 a.Sound=checked(a.Sound+n);draft.AssetProjects.Remove(project.Id);
                 changes.Add(Posting(f,"asset_project_commissioned",month));
             }
-            foreach(var p in draft.AssetProjects.Values.Where(x=>x.ValidUntil<month).ToArray())
+            foreach(var p in draft.AssetProjects.Values.Where(x=>UsesWorldDay?x.ValidUntil<=month:x.ValidUntil<month).ToArray())
             {
                 var a=draft.Assets[p.Region+"/"+p.Family];
                 if(p.Operation=="repair"){a.Repairing-=p.Units;a.Damaged=checked(a.Damaged+p.Units);}
@@ -496,6 +497,7 @@ namespace MingMo.Core
                 entry.Text["family"]=p.Family;entry.Text["operation"]=p.Operation;
                 entry.Numbers["units"]=p.Units;entry.Numbers["applied_month"]=month;changes.Add(entry);
             }
+            if(!UsesWorldDay)
             foreach(var f in prior.Facts["public"].Where(x=>x.Topic=="asset_project_started"))
             {
                 var a=Asset(draft,f);string op=f.S("operation");long n=f.N("units");

@@ -1,0 +1,352 @@
+{
+  "schema": "w02-transcription/1",
+  "base": "e9e0468562e21599ca12da104fa9e34bebcb379a",
+  "scope": [
+    1627,
+    1644
+  ],
+  "accessed_utc": "2026-12-15",
+  "historical_calendar": "mingmo.calendar/1",
+  "blind": false,
+  "status": "public_transcription_only",
+  "prior_exposure": "All 19 aggregate regions inspected. No prior blind registration.",
+  "used": {
+    "chen_drought": [
+      "jianghuai_drought",
+      "chen2024.chongzhen_drought",
+      "jianghuai.drought.v1"
+    ],
+    "quake": [
+      "jieyang_1641_earthquake",
+      "jieyang.1641.infrastructure.v1"
+    ],
+    "farm": [
+      "crop_water",
+      "farm_water"
+    ],
+    "duzhi": [
+      "grain_carriage",
+      "tax_transit"
+    ],
+    "tenancy": [
+      "xiuning_tenancy_transcription"
+    ],
+    "credit": [
+      "chen_jiru_seasonal_credit"
+    ],
+    "cotton": [
+      "naifu_cotton_process",
+      "naifu_ramie_process",
+      "naifu_fujian_banana_fiber",
+      "textiles"
+    ],
+    "registers": [
+      "yellow_registers",
+      "ming_huidian_registers",
+      "songjiang_register",
+      "songjiang_customs"
+    ],
+    "law": [
+      "ming_law_normative",
+      "ming_law"
+    ],
+    "minshu": [
+      "minshu_fujian_bast_textiles"
+    ],
+    "palace": [
+      "beijing_transition",
+      "southern_court",
+      "northwest"
+    ],
+    "external": [
+      "met_interwoven_globe",
+      "khorchin_1626_toru"
+    ],
+    "ming_history": [
+      "明史卷43",
+      "明史卷82"
+    ]
+  },
+  "pages": {
+    "c1": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E5%B4%87%E7%A6%8E%E9%95%B7%E7%B7%A8/%E5%8D%B7001&oldid=1765618",
+      "html_sha256": "c20c6ccf269e53fe6fcdd01e49b416b12dab90b3465c7a79d23e01724e9ad8e8"
+    },
+    "qian": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E5%BE%90%E9%9C%9E%E5%AE%A2%E9%81%8A%E8%A8%98/%E9%BB%94%E9%81%8A%E6%97%A5%E8%A8%98%E4%B8%80&oldid=2539915",
+      "html_sha256": "86912970bdbbf7f5f772ba506910f53817ec3ef6bb3d802d31b1e0da90894988"
+    },
+    "tao3": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E9%99%B6%E5%BA%B5%E5%A4%A2%E6%86%B6/%E5%8D%B703&oldid=2703867",
+      "html_sha256": "c5a01b6b950afeb10ecee56497249f473c603420b960d739706c0717239fe07b"
+    },
+    "n05": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E6%98%8E%E5%AD%A3%E5%8C%97%E7%95%A5/%E5%8D%B705&oldid=1965195",
+      "html_sha256": "5fdc6db9a3050a067621d31ff54dcd62b7023f9b4ab5a8a7912d050636b5e57a"
+    },
+    "lie": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E7%83%88%E7%9A%87%E5%B0%8F%E8%AD%98&oldid=2630189",
+      "html_sha256": "6a8b6b2b13ef630480479f99fe9d6c2dbf0092fb8c3358a48685e465ac4fd0e0"
+    },
+    "ms": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E6%98%8E%E5%8F%B2_%28%E7%B6%AD%E5%9F%BA%E6%96%87%E5%BA%AB%E9%BB%9E%E6%A0%A1%E6%9C%AC%29/%E5%8D%B723&oldid=14172317",
+      "html_sha256": "8d1385a8b483d612ebd27b2b936673dadc2957f81f1b80324b65b5275d74c94d"
+    },
+    "north": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E6%98%8E%E5%AD%A3%E5%8C%97%E7%95%A5&oldid=2559797",
+      "html_sha256": "00bcf1e158a14fc63161f881da898fa82b7ab1485166b752758463fee6b88386"
+    },
+    "xu": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E5%BE%90%E9%9C%9E%E5%AE%A2%E9%81%8A%E8%A8%98&oldid=5300047",
+      "html_sha256": "090b5fe61816beae954c5bf0997f07b6a1d358f8c4bc869813a74713b55d67ff"
+    },
+    "tao": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E9%99%B6%E5%BA%B5%E5%A4%A2%E6%86%B6&oldid=2703798",
+      "html_sha256": "e3ed63086f9cabdb0b425fe1cd7b204ce6224cd61f069e156151ea7c386ebd45"
+    },
+    "sz": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E5%B4%87%E7%A6%8E%E9%95%B7%E7%B7%A8&oldid=2533546",
+      "html_sha256": "562a5f0abbc6e7f6109aa27e99757869a03294a2167aa529f0ac451f787fb874"
+    },
+    "jiang": {
+      "url": "https://zh.wikisource.org/w/index.php?title=%E5%BE%90%E9%9C%9E%E5%AE%A2%E9%81%8A%E8%A8%98/%E6%B1%9F%E5%8F%B3%E9%81%8A%E6%97%A5%E8%A8%98&oldid=2649571",
+      "html_sha256": "3f06abdca49d167adf00ee2e62e7c1da350db667189e4b6531557e9da01ff76f"
+    }
+  },
+  "records": [
+    {
+      "id": "guzhen",
+      "family": "chongzhen_changbian",
+      "document": "c1",
+      "source": "汪楫编《崇禎長編》卷一，陕西巡抚奏报转录",
+      "locator": "天启七年八月，丁巳即位诏后、辛酉前，胡廷宴疏",
+      "anchors": [
+        "天啟七年八月",
+        "陝西廵撫胡廷宴疏言"
+      ],
+      "quote": "固鎮京運，自萬曆四十七年至天啟六年，共欠銀十五萬九千餘兩。",
+      "quote_sha256": "c38ae63109d9cf7cbec7f8d4e9da08648bed07203f1723bbe816ac65febcb362",
+      "site": "陕西奏报所称固镇京运",
+      "region": "shaanxi_frontier",
+      "confidence": "low",
+      "lunar": [
+        1627,
+        8
+      ],
+      "window": [
+        "1627-09-09",
+        "1627-10-08"
+      ],
+      "metric": "reported_cumulative_arrears",
+      "unit": "reported_silver_liang",
+      "direction": "greater_than",
+      "role": "opening_lead",
+      "limit": "原文固鎮地名及传抄待核。窗口是奏报所系月。旧欠覆盖万历四十七年至天启六年，未核期初与随后清偿，严禁折作开局库存。",
+      "lower_exclusive": 159000,
+      "coverage": [
+        1619,
+        1626
+      ],
+      "precision": "餘，无上界"
+    },
+    {
+      "id": "frontier",
+      "family": "mingji_beilue",
+      "document": "n05",
+      "source": "计六奇《明季北略》卷五转录南居益奏言",
+      "locator": "崇祯二年三月二十八日，南居益請發軍餉，所称去岁",
+      "anchors": [
+        "南居益請發軍餉",
+        "三月二十八日，陜西戶部侍郎南居益奏曰"
+      ],
+      "quote": "去歲闔省荒旱，室若磬懸，野無青草，邊方斗米，貴至四錢。",
+      "quote_sha256": "6cf532f2dc480ffe97c81b6423c4b5a14f3acacc944906d052e5177cb55b799e",
+      "site": "陕西边方，确镇未记",
+      "region": "shaanxi_frontier",
+      "confidence": "low",
+      "lunar": [
+        1628
+      ],
+      "window": [
+        "1628-02-05",
+        "1629-01-23"
+      ],
+      "metric": "reported_high_rice_quote",
+      "unit": "text_qian_per_dou",
+      "direction": "high_quote",
+      "role": "pending",
+      "limit": "仅依去岁推定原历年，价时可能延及上奏当年。未明钱制、成色、米质与量器，未核原疏，非年均、非模型银粮比。",
+      "reported_value": 4,
+      "report_lunar": [
+        1629,
+        3,
+        28
+      ]
+    },
+    {
+      "id": "west_lake",
+      "family": "taoan_mengyi",
+      "document": "tao3",
+      "source": "张岱《陶庵夢憶》卷三，亲历回忆",
+      "locator": "湖心亭看雪，首段，崇祯五年十二月",
+      "anchors": [
+        "湖心亭看雪"
+      ],
+      "quote": "崇禎五年十二月，余住西湖。大雪三日，湖中人鳥聲俱絕。",
+      "quote_sha256": "382136229afb600a51341661d0a544263d3a78bda6e1a15e656e8ec4e14b98dc",
+      "site": "杭州西湖湖心亭附近",
+      "region": "southeast",
+      "confidence": "high",
+      "lunar": [
+        1632,
+        12
+      ],
+      "window": [
+        "1633-01-10",
+        "1633-02-07"
+      ],
+      "metric": "reported_local_snow_days",
+      "unit": "days_in_lunar_month",
+      "direction": "at_least",
+      "role": "candidate",
+      "limit": "文学回忆，三日为字面记述，未独核历书或气象记录。检验同地同月可报告雪日下界，不推雪量、连续性或全浙江福建。无分相降水、局地及记录模型则缺测。",
+      "criterion": {
+        "min": 3,
+        "max": 29,
+        "tolerance": 0,
+        "step": 1
+      },
+      "precision": "日数，具体起讫日未知"
+    },
+    {
+      "id": "shanxi",
+      "family": "ming_history",
+      "document": "ms",
+      "source": "清修《明史》卷二十三，庄烈帝本纪，维基文库点校本",
+      "locator": "崇祯七年三月条末",
+      "anchors": [
+        "崇禎七年",
+        "三月丁亥朔"
+      ],
+      "quote": "山西自去年不雨至於是月，民大饑。",
+      "quote_sha256": "6061778bc443a34608aceb15571d80efea4d6fc3f64a9e817b451c519a32f1ac",
+      "site": "山西，县域未列",
+      "region": "shanxi",
+      "confidence": "medium",
+      "lunar": [
+        1634,
+        3
+      ],
+      "window": [
+        "1634-03-29",
+        "1634-04-26"
+      ],
+      "metric": "recorded_famine",
+      "unit": "reported_presence",
+      "direction": "present",
+      "role": "excluded",
+      "limit": "所系月仅标报告窗口，起点未详。不雨不算逐日零降水。明史其他卷已作研究参照，与既有旱情研究可能共用底本。饥荒登记不等于一天未食。"
+    },
+    {
+      "id": "yongxin",
+      "family": "xu_travels",
+      "document": "jiang",
+      "source": "徐弘祖《徐霞客遊記·江右遊日記》",
+      "locator": "丙子十二月三十日，永新，除夕",
+      "anchors": [
+        "丙子十月十七日",
+        "十二月初一日",
+        "三十日"
+      ],
+      "quote": "永新令閔以遏糴閉浮橋，且以封印謾許開關，而竟不至。",
+      "quote_sha256": "e88f9734c98cdcdd1b8c291409a82c52d6eeef81f1c9fc59ee8cf4c677300e17",
+      "site": "江西永新城东浮桥",
+      "region": "middle_yangtze",
+      "confidence": "high",
+      "lunar": [
+        1636,
+        12,
+        30
+      ],
+      "window": [
+        "1637-01-25",
+        "1637-01-25"
+      ],
+      "metric": "local_grain_access_restriction",
+      "unit": "reported_presence",
+      "direction": "present",
+      "role": "same_family",
+      "limit": "地方封桥，不能推作整区断运。与黔游同一作者日记，不另算独立样本。若用于校准，黔游亦须退出。"
+    },
+    {
+      "id": "hengliang",
+      "family": "xu_travels",
+      "document": "qian",
+      "source": "徐弘祖《徐霞客遊記·黔遊日記一》，旅途目击",
+      "locator": "戊寅三月三十日，独山州北隘门出发，独山州与胡家司分界、横梁南崖",
+      "anchors": [
+        "戊寅（公元１６３８年）三月二十七日",
+        "三十日",
+        "獨山州與胡家司分界",
+        "是為橫梁"
+      ],
+      "quote": "崖下有賣粉為餉者，以鹽少許易而餐之。",
+      "quote_sha256": "d38da0aa6610b9df4cc211e49c18b8d5190f0f681f76ab087d5af8a922bc7e54",
+      "site": "贵州独山州与胡家司交界横梁南崖",
+      "region": "southwest",
+      "confidence": "medium",
+      "lunar": [
+        1638,
+        3,
+        30
+      ],
+      "window": [
+        "1638-05-13",
+        "1638-05-13"
+      ],
+      "metric": "traveller_salt_for_prepared_food",
+      "unit": "completed_exchange_indicator",
+      "direction": "present",
+      "role": "candidate",
+      "limit": "一次旅途中实际以盐换食。只比较同地同类旅客实际支付和取得食物。无人到访或无此类交易记录能力则缺测，不推定价格、粮种和普及率。",
+      "criterion": {
+        "min": 1,
+        "max": 1,
+        "tolerance": 0,
+        "step": 1
+      },
+      "precision": "单次支付是否完成"
+    },
+    {
+      "id": "wuxi",
+      "family": "liehuang_xiaoshi",
+      "document": "lie",
+      "source": "文秉《烈皇小識》卷七，晚明纪事",
+      "locator": "十四年辛巳段，江南大旱叙述后，以光禄寺岁派为例",
+      "anchors": [
+        "十四年辛巳",
+        "是歲，江南大旱"
+      ],
+      "quote": "如光祿寺歲派無錫縣上供白米一千三百三十石零，歲用七百餘石，則每年多存六百餘石。",
+      "quote_sha256": "283d19643b366121b9e78e0e330895311a111be8fe8cdba1d021d9f38884e578",
+      "site": "无锡县上供光禄寺",
+      "region": "nanjing",
+      "confidence": "medium",
+      "lunar": [
+        1641
+      ],
+      "window": [
+        "1641-02-10",
+        "1642-01-29"
+      ],
+      "metric": "annual_white_rice_levy_vs_use",
+      "unit": "reported_shi_per_year",
+      "direction": "assessment_above_use",
+      "role": "opening_lead",
+      "limit": "年份仅为行文所系，常额起讫待核。无锡属常州府，暂映南直隶其余南部，需复原边界。派额、支用和所称多存未核实收账，不作库存差。",
+      "levy_text": "一千三百三十石零",
+      "use_text": "七百餘石",
+      "reported_surplus_text": "六百餘石"
+    }
+  ]
+}

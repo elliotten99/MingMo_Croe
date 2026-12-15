@@ -173,7 +173,8 @@ namespace MingMo.Core
             if(!state.Rows.TryGetValue("recovery_grant/"+notice,out var grant) || grant.Refs.Count!=1 ||
                 grant.N("remaining")<=0 || onlyPool.Length>0 && grant.Refs[0]!=onlyPool)return null;
             long Free(string asset)=>state.Rows.TryGetValue("public_store/"+rid+"/"+asset,out var lots)
-                ?lots.Refs.Where(lot=>Eligible(state,rid,lot,family,op)).Sum(lot=>lots.N(lot)):0;
+                ?lots.Refs.Where(lot=>Game.ReadBaseline(i.Options)==Game.WorldBaseline
+                    ?World.GrantEligible(state,rid,lot,family,op):Eligible(state,rid,lot,family,op)).Sum(lot=>lots.N(lot)):0;
             long units=Math.Min(grant.N("remaining"),Math.Min(Free("tools"),Free("building_material")));
             return units<=0?null:new Funding{Pool=grant.Refs[0],Notice=notice,Units=units,Silver=1};
         }
@@ -199,6 +200,11 @@ namespace MingMo.Core
         internal static void Settle(MonthInput i,DomainPlan p,string rid,Record store,Fact social)
         {
             if(!Enabled(i) || !p.State.Rows.TryGetValue(Key(rid),out var job) || job.S("status")!="started")return;
+            if(Game.ReadBaseline(i.Options)==Game.WorldBaseline)
+            {
+                if(i.Month>=job.N("valid_until"))job.Text["status"]="expired";
+                return;
+            }
             if(i.Month>job.N("valid_until")){job.Text["status"]="expired";return;}
             if(job.S("controller")!=i.Jurisdictions[rid].Controller || job.N("work_month")!=i.Month-1 ||
                 !LocalInstitutions.Enabled(i,"service_enabled") || !LocalInstitutions.Enabled(i,"material_issue_enabled"))return;
@@ -245,6 +251,9 @@ namespace MingMo.Core
                 if(job.S("status")=="completed" && job.N("completed_month")>=i.Month)return 0;
                 if(job.S("status")=="started")
                 {
+                    if(Game.ReadBaseline(i.Options)==Game.WorldBaseline)
+                        return job.S("controller")==i.Jurisdictions[rid].Controller && i.Month<job.N("valid_until")
+                            ? Math.Min(spare,job.N("units")) : 0;
                     if(job.S("controller")!=i.Jurisdictions[rid].Controller || job.N("work_month")>=i.Month ||
                         i.Month+2>job.N("valid_until") || spare<job.N("units"))return 0;
                     var existing=Finance(i,p,rid,store,job.S("family"),job.S("operation"),job.S("funding_pool"));
@@ -262,7 +271,7 @@ namespace MingMo.Core
             var job=p.State.Row(Key(rid));
             if(job.S("status")=="started")
             {
-                if(units<job.N("units"))return 0;
+                if(units<job.N("units") && Game.ReadBaseline(i.Options)!=Game.WorldBaseline)return 0;
             }
             else
             {
@@ -272,12 +281,18 @@ namespace MingMo.Core
                 job.Text["status"]="started";job.Text["project"]=id;job.Text["family"]=selected.Stock.Family;
                 job.Text["operation"]=selected.Operation;job.Text["unit"]=selected.Stock.Unit;job.Text["segment"]=selected.Stock.Segment;
                 job.Text["controller"]=i.Jurisdictions[rid].Controller;job.Text["funding_pool"]=funds.Pool;
+                if(Game.ReadBaseline(i.Options)==Game.WorldBaseline)
+                {
+                    job.Text["funding_notice"]=funds.Notice;
+                    job.Text["paid_lot"]=funds.Lot;
+                }
                 job.Numbers["opening_completed"]=CountCompleted(selected.Stock,selected.Operation);
                 job.Numbers["valid_until"]=i.Month+5;job.Numbers["units"]=units;
                 job.Refs.Add(selected.Evidence);if(selected.Stock.Basis.Length>0)job.Refs.Add(selected.Stock.Basis);
                 ++p.OfficeHoursUsed[rid];var started=Entry("asset_project_started",rid,job,i.Month);
                 started.Numbers["office_hours"]=1;p.Facts.Add(started);
             }
+            if(Game.ReadBaseline(i.Options)==Game.WorldBaseline)job.Numbers["builder_call"]=units;
             job.Numbers["work_month"]=i.Month+1;job.Numbers["prior_calls"]=priorCalls;
             return units;
         }

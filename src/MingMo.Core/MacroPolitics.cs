@@ -22,14 +22,30 @@ namespace MingMo.Core
         internal static bool Resolve(MonthInput input,DomainPlan plan,string rid,Record district)
         {
             if(!Enabled(input)) return false;
+            // Both changes of administration and contested successions start a new term.
+            long since=Game.IsEmploymentBaseline(input.Options)
+                ? Math.Max(district.N("assumed_month"),district.N("contested_since")) : long.MinValue;
             var notices=Received(input,"region:"+rid,"muster_ready").Where(o=>
                 o.Values.S("target")==rid && o.Values.N("units")>0 && Freshness(input,o)<=5 &&
                 o.Source=="polity:"+o.Values.S("polity") &&
                 input.Opening.Regions[rid].Claimants.Contains(o.Values.S("polity")))
                 .OrderBy(o=>o.Id,StringComparer.Ordinal).ToList();
+            foreach(var expired in notices.Where(o=>o.SourceMonth<since))
+            {
+                string returned="returned_mandate/"+expired.Id;
+                if(district.Numbers.ContainsKey(returned))continue;
+                district.Numbers[returned]=input.Month;
+                var rejection=new Fact {Topic="mandate_returned",Subject=rid,Basis=expired.Id};
+                rejection.Text["reason"]="preceding_term";
+                rejection.Numbers["term_start"]=since;
+                rejection.Numbers["source_month"]=expired.SourceMonth;
+                rejection.Refs.AddRange(expired.Values.Refs);
+                plan.Facts.Add(rejection);
+            }
+            notices.RemoveAll(o=>o.SourceMonth<since);
             string incumbent=district.S("controller");
             var work=Received(input,"region:"+rid,"service_performed").Where(o=>
-                o.Values.S("target")==rid && o.Values.N("units")>0 && Freshness(input,o)<=5).ToList();
+                o.SourceMonth>=since && o.Values.S("target")==rid && o.Values.N("units")>0 && Freshness(input,o)<=5).ToList();
             long Effective(Observation notice)
             {
                 var id=notice.Values.Refs.FirstOrDefault();

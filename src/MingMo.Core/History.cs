@@ -223,7 +223,10 @@ namespace MingMo.Core
             if (input.Month == last) return plan;
             long opening = Serial((int)Required(meta, "opening_year", 1, int.MaxValue), (int)Required(meta, "opening_month", 1, 12));
             long now = Serial(input.Year, input.MonthOfYear);
-            if (now - opening + 1 != input.Month || opening != Serial(input.Opening.StartYear, input.Opening.StartMonth))
+            var date=Continuity.SeasonalWindow.Resolve(input.Opening.StartYear,input.Opening.StartMonth,
+                input.Month,Continuity.SeasonalWindow.Enabled(input));
+            if (date.Year!=input.Year || date.Season!=input.MonthOfYear ||
+                opening != Serial(input.Opening.StartYear, input.Opening.StartMonth))
                 throw new ArgumentException("History calendar differs from this save's opening.");
             foreach (var p in input.Opening.HistoryTemplates)
             {
@@ -272,8 +275,12 @@ namespace MingMo.Core
                 var remaining = group.Where(m => m > input.MonthOfYear && Serial(input.Year, m) >= Boundary(t, "start") && Serial(input.Year, m) <= Boundary(t, "end")).ToList();
                 if (remaining.Count == 0) continue;
                 var modifier = new Modifier { Key = key, Target = physicsTarget, Channel = t.S("channel"), Source = t.S("effect_group"),
-                    Value = t.N("value_bp"), StartMonth = checked((int)(Serial(input.Year, remaining.First()) - opening + 1)),
-                    EndMonth = checked((int)(Serial(input.Year, remaining.Last()) - opening + 1)) };
+                    Value = t.N("value_bp"), StartMonth = Continuity.SeasonalWindow.Enabled(input)
+                        ? Continuity.SeasonalWindow.First(input.Opening,input.Year,remaining.First())
+                        : checked((int)(Serial(input.Year, remaining.First()) - opening + 1)),
+                    EndMonth = Continuity.SeasonalWindow.Enabled(input)
+                        ? Continuity.SeasonalWindow.Last(input.Opening,input.Year,remaining.Last())
+                        : checked((int)(Serial(input.Year, remaining.Last()) - opening + 1)) };
                 plan.Modifiers.Add(modifier);
                 var row = Audit(plan, key, id, t, input, "applied", "finite_future_crop_exposure");
                 row.Text["magnitude_classification"] = "synthetic"; row.Numbers["value_bp"] = modifier.Value;
@@ -344,7 +351,9 @@ namespace MingMo.Core
             row.Text["actual_change_date_status"] = "unverified";
             row.Text["comparison_result"] = changed ? controller == t.S("historical_successor") ? "same_successor_observed" : "different_successor_observed" :
                 controller.Length == 0 ? "unknown_actual_controller" : now >= Boundary(t, "end") ? "diverged" : "pending_independent_transfer";
-            if (!changed) return;
+            // In V5 the dated comparison stays in the audit. Its window
+            // cannot trigger an actor report, even with historical inputs on.
+            if (!changed || Game.ReadBaseline(input.Options) == Game.WorldBaseline) return;
             // Never give an actor a future reference date, expected successor or
             // missing historical prerequisites. Those belong only to the audit.
             var values = new Record(); values.Text["actual_controller"] = controller;

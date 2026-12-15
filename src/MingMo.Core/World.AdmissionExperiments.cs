@@ -20,6 +20,7 @@ namespace MingMo.Core
 
         private void ApplyAdmissionExperiment(AdmissionExperiment input)
         {
+            RequireClosedDay();
             if(string.IsNullOrWhiteSpace(input.Key) || string.IsNullOrWhiteSpace(input.Target))
                 throw new ArgumentException("An admission experiment requires a stable key and physical target");
             var prior=state.Interventions.Find(x=>x.Key==input.Key);

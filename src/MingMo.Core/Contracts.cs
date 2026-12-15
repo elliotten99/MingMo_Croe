@@ -57,6 +57,8 @@ namespace MingMo.Core
         public string Id="", Origin="", Destination="", Corridor="";
         public long Capacity;
         public int TravelDays;
+        // A mapped path is physical geography. Its reference quota is provenance only.
+        internal bool Listed => N("route_metres")>0 || Capacity>0;
     }
 
     public sealed class PrivateHolder
@@ -117,6 +119,15 @@ namespace MingMo.Core
 
     public sealed class Account : Record
     {
+        internal Account ForDay()
+        {
+            var copy=(Account)MemberwiseClone();
+            copy.Numbers=new SortedDictionary<string,long>(Numbers,StringComparer.Ordinal);
+            copy.Text=new SortedDictionary<string,string>(Text,StringComparer.Ordinal);
+            copy.Refs=new List<string>(Refs);
+            copy.SectorStock=new SortedDictionary<string,long>(SectorStock,StringComparer.Ordinal);
+            return copy;
+        }
         public string Id="", Location="", Polity="";
         public long People, Grain, Silver, Produced, Consumed, Births, Deaths, MigrationIn, MigrationOut;
         public long Need, LastYield, Shortfall, AbleWorkers, MigrationPressure, WaterPercent=100;
@@ -260,8 +271,13 @@ namespace MingMo.Core
 
     public sealed class MonthInput
     {
+        internal Dictionary<string,Record> CivilAgenda;
         public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);
         public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
+        // Aggregate ration actually committed on the World day clock. Only
+        // populated for the environment when day-based household food is enabled.
+        public SortedDictionary<string,(long Need,long Consumed)> DailyHouseholdRations=
+            new SortedDictionary<string,(long Need,long Consumed)>(StringComparer.Ordinal);
         public int Day, Month, Year, MonthOfYear;
         public long Seed;
         public Opening Opening=new Opening();
@@ -286,6 +302,7 @@ namespace MingMo.Core
     public sealed class DomainRule
     {
         public string Id="", Version="", ImplementationId="";
+        public bool PublishesPopulationReceipts;
         public Func<Opening,DomainState> Initial;
         public Func<MonthInput,DomainPlan> Plan;
         public DomainRule() {}
@@ -329,6 +346,16 @@ namespace MingMo.Core
 
     public sealed class WorldState
     {
+        // A day may write accounts and replace domain rows. Prior batches,
+        // received documents, titles and in-flight claims stay immutable.
+        internal WorldState ForDay()
+        {
+            var copy=(WorldState)MemberwiseClone();
+            copy.Accounts=new SortedDictionary<string,Account>(StringComparer.Ordinal);
+            foreach(var pair in Accounts)copy.Accounts.Add(pair.Key,pair.Value.ForDay());
+            copy.Domains=new SortedDictionary<string,DomainState>(Domains,StringComparer.Ordinal);
+            return copy;
+        }
         public SortedDictionary<string,AssetStock> Assets=new SortedDictionary<string,AssetStock>(StringComparer.Ordinal);
         public SortedDictionary<string,AssetProject> AssetProjects=new SortedDictionary<string,AssetProject>(StringComparer.Ordinal);
         public SortedDictionary<string,long> AssetExposures=new SortedDictionary<string,long>(StringComparer.Ordinal);

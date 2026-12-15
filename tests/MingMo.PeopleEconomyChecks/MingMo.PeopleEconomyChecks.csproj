@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" />
+    <Compile Include="../MingMo.PeopleContactChecks/RegisterRoleChecks.cs" Link="RegisterRoleOpening.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(PMIntSources)' != ''">
+    <DefineConstants>$(DefineConstants);PM_ECO_LINK_INT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PMIntSources)' != ''">
+    <Compile Include="$(PMIntSources)/PersonDecision.cs;$(PMIntSources)/PersonDecisionContext.cs;$(PMIntSources)/PersonContinuity.cs" />
+  </ItemGroup>
+</Project>

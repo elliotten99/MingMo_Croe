@@ -51,7 +51,7 @@ namespace MingMo.Core
             w.AddTestSale(producer,counterparty,1,4);
             string first=Key("stat","1","region:"+counterparty,"region:"+producer,"fiber_paid","");
             Require(w.InspectBudget(producer,2).N("earned_wage_budget")==0,"Physical receipt disclosed before the producer heard");
-            MatureKnowledge(w.state,new Batch{Month=2});w.state.Month=2;
+            w.MatureKnowledge(w.state,new Batch{Month=2});w.state.Month=2;
             Require(w.InspectBudget(producer,3).N("earned_wage_receipt/"+first)==4,"The first known sale did not yield four");
             // Ordinary spending before a second return leaves exactly three of the
             // first payment. A later sale must not erase or restore any of those units.
@@ -63,7 +63,7 @@ namespace MingMo.Core
             var price=new Signal{Sender="region:"+counterparty,Recipient="region:"+producer,Topic="fiber_offer"};
             price.Values.Numbers["unit_price"]=4;price.Values.Numbers["units"]=1;
             w.AddSignal(w.state,new Batch{Id="offer-batch",Month=3},price,false);
-            var fourth=new Batch{Month=4};MatureKnowledge(w.state,fourth);
+            var fourth=new Batch{Month=4};w.MatureKnowledge(w.state,fourth);
             w.CottonProceeds(w.state,fourth,new Dictionary<string,long>());w.state.Month=4;
             Require(fourth.ReachedStatistics.Contains(next),"Second return did not reach its owner");
             Require(!w.View("region:"+producer).Any(r=>r.Id==first),"Fixture did not replace the market's latest reading");

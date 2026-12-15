@@ -1,0 +1,125 @@
+id,process,basis,source,clock,timing,actor,gap,downstream,check,probe
+R01.place,聚落拆并与迁治,05:7,Geography.cs#Create,gap,开局定点，任期按秒回看,治者任期可变,别名只进观察视图，未见拆并迁治,World.PlaceHistory.cs#ReadPlaceHistory,MingMo.PlaceHistoryChecks,改名后旧契能否定位
+R01.build,住区增长与衰退,05:9,World.ContinuityProjects.cs#PlanSite,mixed,项目按期登记，逐班施工验收,地方申请并调工料,新住区仍围绕既有地区资产,World.ContinuityProjects.cs#InspectSite,MingMo.ProjectDayChecks housing,月中完工查容量何时入账
+R01.access,渡口和道路开闭,05:17,World.MapCalendar.cs#TraverseRoute,event,路段按经过秒和阻断窗计程,承运方依订位通行,封闭窗来自配置，临场改道有限,World.TravelCalendar.cs#Position,MingMo.SegmentChecks,同段两班跨封路起点
+R01.space,住处与接纳上限,05:15,World.ContinuitySettlement.cs#PlanSettlementDay,mixed,逐班搬迁，日终核住处,地方按需派工,在途总人数可早于实到影响容量,World.ContinuitySettlement.cs#CloseSettlementDay,MingMo.SettlementChecks work,迟到与退宿撞日查空位
+R01.contact,外部首次接触,05:5|26:148,Geography.cs#Connect,gap,预设边界，订单分程传递,口岸买方与预置对手,未见实到激活未知辖区,World.ContinuityForeign.cs#PlanForeign,MingMo.ForeignChecks,仅来信是否新增实地
+R02.season,气候背景与季节换算,06:67|03:126,Continuity/Calendar/SeasonalWindow.cs#At,mixed,历法映射到经营期,水文按季取参,同期内逐日仍用同一季值,Continuity/Water/WaterClock.cs#Plan,MingMo.SeasonChecks,跨闰月核农季换挡
+R02.rain,跨流域降雨过程,06:69,Continuity/Water/WaterClock.cs#Rain,day,每十日合成两日峰，21时入账,自然过程无行动者,同步锋面和地差受预设分布限制,Continuity/Water/WaterClock.cs#Plan,MingMo.WaterChecks,等总量错峰比灌水
+R02.cold,寒热与风雨停工,06:67,World.ContinuityExposure.cs#PlanExposureDay,event,事件按秒扣重叠工时,户外班组续做,显式事件与常态雨锋分轨,World.OutdoorWork.cs#PlanCanalShift,MingMo.OutdoorChecks,雨停后核剩余工秒
+R02.shock,瞬时震损与连续暴露,06:71,History.cs#Pressure,mixed,历史压力指定未来经营期,自然压力由模板施加,期级冲击缺期内震时,Continuity/Water/WaterClock.cs#Capacity,MingMo.WorldChecks pressure,对照同日两刻查冲击生效
+R02.flood,洪涝成灾与损毁,06:81,Continuity/Exposure/FloodAccess.cs#Observe,mixed,每日溢水限制后续闸门,灾损规则按地分摊,分类资产损坏另按期结算,Continuity/Exposure/FloodAccess.cs#Limit,MingMo.SettlementChecks damage,分资产类型查损毁有无双扣
+R02.warning,察灾预警与避险,06:85,World.ContinuityWarning.cs#DispatchWarnings,mixed,21时观测，日终发信，收讫后次日读,受警地占用班次避险,通知阈值和期限预设,World.ContinuityWarning.cs#PlanWarningDay,MingMo.WarningChecks,迟一天到查还能否避险
+R03.basin,蓄水蒸发与出界,07:99,Continuity/Water/DailyWater.cs#Plan,day,每日进出守恒，21时换账,自然蒸发与蓄泄,日内库量未逐秒重算,World.ClockDomains.cs#ReadNaturalTime,MingMo.BasinChecks,观察前后一秒核库量
+R03.flow,上下游及入田输水,07:101,Continuity/Water/RiverReaches.cs#Pending,day,按段在途，整日到期收水,水流依既有河网,不足一日的传播未细分,Continuity/Water/WaterClock.cs#Plan,MingMo.ReachChecks,查同日新发水能否再分
+R03.soil,土壤冻融与根系取水,07:107,Continuity/Water/WaterClock.cs#RootLimit,day,每日按冻结量限根吸并留余数,作物按已定面积需水,未细分日内融冻与根层,Continuity/Water/WaterClock.cs#Plan,MingMo.WaterChecks,微量解冻跨日核余数
+R03.right,取水许可与轮灌,07:105,Continuity/Water/WaterClock.cs#Plan,gap,每日按需求生成已授权请求,地权影响面积,田渠请求硬置授权，缺轮灌争议,Continuity/Water/DailyWater.cs#Dispatch,MingMo.WaterChecks,上下游争水撤许可
+R03.silt,冲淤与改道,07:103,Continuity/Water/WaterClock.cs#Capacity,gap,每日按旧损和修复重估容量,渠工改变可用量,未见泥沙守恒或河道改线,Continuity/Water/WaterClock.cs#Plan,MingMo.ReachChecks,连年淤积查河道变化
+R03.fertility,地力恢复与退化,07:107,Continuity/Soil/SoilClock.cs#Advance,mixed,逐日土账，按收获核产,经营者配置地块,地力系数和地类聚合,Continuity/Soil/SoilClock.cs#ApplyYield,MingMo.SoilChecks,连种与休耕比收成
+R03.canal,修渠派工与施工,07:113,World.ContinuityCanal.cs#PlanCanals,event,7时发料，分班累工，19时核工,工人赴约并留照护替班,核工与复查时点固定,World.ContinuityCanal.cs#VerifyCanalShifts,MingMo.CanalChecks labour,停班后查工资是否重复
+R03.inspect,验渠通水与回访,07:115,World.ContinuityCanal.cs#DeliverCanals,mixed,日终记交接，按季追查产出,地方验工后跟踪,产量回访受经营期限制,World.ContinuityCanal.cs#ObserveCanal,MingMo.CanalChecks season,验收前后比闸门可用量
+R04.birth,出生入户,08:19,Continuity/Vital/VitalClock.cs#Propose,day,逐日累积出生，日终入册,居民群体暴露,个人妊娠过程未逐户表示,World.ContinuityVitals.cs#ApplyVitalDay,MingMo.VitalChecks,出生当日是否提前增口粮
+R04.death,死亡与停止行动,08:19,World.ContinuityVitals.cs#PlanVitalDay,day,日终从居民和资格账扣除,居民及具名绑定者,已完成当班不倒扣，日内死亡未细分,World.ContinuityVitals.cs#LimitResidentWork,MingMo.VitalChecks,次日查亡者资格和工额
+R04.age,成年与扶养退出,08:19,Continuity/Vital/VitalCensus.cs#AdvanceAge,day,按队列到龄日转类,年龄队列含迁入者,未知生期须另作临时处理,World.ContinuityVitals.cs#ApplyVitalDay,MingMo.AgeChecks,在途跨成年日查重复转类
+R04.form,婚配与另立门户,08:21,Continuity/Kin/KinClock.cs#Plan,day,请求答复后累配对班次,家庭受住房营养和工额限制,以群组立户，个人择偶关系有限,World.ContinuityKin.cs#ApplyKinDay,MingMo.KinChecks,缺席一方查立户进度
+R04.kin,分居托养与汇养,08:29,World.ContinuityKin.cs#PlanKinDay,day,逐日求托、应答、交接和返还,亲属可拒绝并占班,跨区汇养链未见同等接入,Continuity/Kin/KinClock.cs#Close,MingMo.KinChecks,答应未交接能否释放工时
+R04.identity,具名与群组升降档,08:37,World.PeopleCoverage.cs#ChangeResidentCoverage,event,覆盖变动登记后分配口粮,预先绑定居民,外部触发与配置制约升降档,World.PeopleCoverage.cs#PlanDetailedRations,MingMo.VitalChecks identity,降档再升档查口粮和身份
+R04.estate,身后财债冻结与代管,08:25,World.ContinuityEstate.cs#FreezeEstate,mixed,绑定死亡冻结，按期发布死讯,登记权利人与继承候选人,依赖预设遗产绑定，财债范围有限,World.ContinuityEstate.cs#PublishEstates,MingMo.EstateChecks,死讯未到查冻结与知情差
+R04.title,继承裁准与地权过户,08:25,LandTenure.cs#Warrant,mixed,收证后核令，日结落实产权,申请方与审理机关,仍依赖登记、文书与期级核验,World.ContinuityEstate.cs#ApplyEstateTitle,MingMo.BequestChecks,换任中过户查旧令有效性
+R05.ration,日常分食与断粮,09:57,World.DailyHouseholdFood.cs#PrepareHouseholdRations,event,日初预留，12时扣粮,家户与详细居民共用余粮,同区共用餐点，日内新粮难追补,World.DailyHouseholdFood.cs#ApplyHouseholdRations,MingMo.RationChecks,午餐前后一秒核扣粮
+R05.reserve,家庭存粮与应急复盘,09:61,World.Kitchen.cs#CloseHouseholdReviews,cadence,旬审后次日执行至下次复盘,管粮者比较正常与节食,需图网及季节供粮等条件,World.Kitchen.cs#HouseholdCeiling,MingMo.KitchenChecks,同库存改先前饥饿经历
+R05.wallet,工资与分户支取,09:55,World.PrivateEmployment.cs#SettlePrivateWork,mixed,经营期结薪，工资信可另行送达,工组及受益人,付款、知情和逐户提现范围不同,World.WagePaymentMail.cs#PublishDailyWagePayments,MingMo.PrivatePayChecks,发薪未收信查续工决策
+R05.restock,购粮与家庭补库,09:80,World.WageGroupDecision.cs#ChooseWorkerGroupFood,mixed,据既收工资和货讯择购，结算后补库,工组选择粮份,采购机会受经营期和受益组限制,World.WorkerFood.cs#SettleWorkerFood,MingMo.WorkerFoodChoiceChecks,迟到报价能否改变已购份额
+R05.durable,衣被磨耗和住所服务,09:59,World.ContinuityWear.cs#PlanWear,mixed,逐日耗用，期末补发,地区家户共享衣被,迁徙不自动携带个人所有权,World.ContinuityWear.cs#CloseWear,MingMo.WearChecks,迁出后核旧衣余寿归属
+R05.domestic,备餐取水与燃料,09:53,Continuity/Households/HouseholdClock.cs#Choose,gap,逐日分配照护和工作,家户留照护者,备餐、饮水与燃料未共用完整工账,World.ContinuityProduction.cs#PlanProductionDay,MingMo.HouseholdChecks,缺柴时可否照常进餐
+R06.health,缺食损伤与恢复,10:108,Continuity/Nutrition/NutritionCohorts.cs#Issue,day,逐日按群组分食累积营养负担,家庭按群体受损,唯一食源是显式假设,World.ContinuityVitals.cs#CloseNutrition,MingMo.NutritionChecks,断粮再补查恢复滞后
+R06.illness,患病病程与康复,10:108,Continuity/Health/HealthClock.cs#Open,day,日开病程，休息和就诊日结,居民病例随迁持有,非个体临床传播模型,Continuity/Health/HealthClock.cs#Close,MingMo.HealthChecks,旅途停诊查剩余病程
+R06.prevent,公共卫生与暴露,10:112,World.ContinuityHealth.cs#PlanHealthDay,day,逐日按居住和洪水暴露计负担,居民受环境约束,灌溉缺水不等于饮水污染，防疫措施有限,World.ContinuityHealth.cs#SyncHealthDay,MingMo.HealthChecks,同人不同拥挤度查新病
+R06.carer,非薪家庭照护占工,10:110,Continuity/Households/HouseholdClock.cs#Choose,day,逐日从可用工中留照护人,家庭在工作和照护间取舍,照护需求按组折算，非逐人排班,World.ContinuityKin.cs#PlanKinDay,MingMo.HouseholdChecks,同一照护者能否兼出勤
+R06.treat,求诊候诊与用药,10:110,World.ContinuityTreatment.cs#PlanTreatmentDay,mixed,日排队，开诊扣药，日终记结果,病人与可用照护者,诊期和队列规则固定,World.ContinuityTreatment.cs#ApplyTreatmentDay,MingMo.TreatmentChecks,缺药一班查候诊顺序
+R06.aid,公助照护与家庭释放,10:118,World.ContinuityTreatment.cs#TreatmentAid,mixed,经营期开头读公助能力，逐日排诊,地方分配公助名额,期中新援助未必即时释放家工,World.ContinuityTreatment.cs#PlanTreatmentDay,MingMo.TreatmentChecks,比公助到位前后家工释放
+R07.lease,续租与临时代耕,11:5,Continuity/Tenure/OperatingTerm.cs#ReviewTerm,mixed,到经营期重审承租与代耕,持有人据欠租和已收租权衡,候选和租期依配置,LandTenure.cs#Plan,MingMo.LeaseDecisionChecks,迟收一笔租款查续租变化
+R07.choice,播前改种与锁地,11:21,PlantMaterials.cs#Choose,mixed,作季选种锁地，逐日再分人手,经营方定面积，农户可留工,期中重选作物空间有限,Continuity/Sowing/FieldArea.cs#Demand,MingMo.FieldAreaChecks,播前换作物查重复占地
+R07.sow,整地备种与播栽,11:7,World.ContinuitySowing.cs#SowingThrough,event,午间留种，下午作业，收班退余,农户和工坊争夺劳力,播窗与班段固定,World.ContinuitySowing.cs#ScheduleSowing,MingMo.SowingChecks,暴雨停播查退还种量
+R07.grow,作物生长与损伤,11:7,World.ContinuityProduction.cs#PlanProductionDay,mixed,每日累工、受水和天气限制,启用图网自主时，耕作者据粮缺和布需选择,作物阶段按季，最终产量按期确定,World.ContinuityProduction.cs#ProjectProductionMonth,MingMo.FieldDecisionChecks,撤一班工查作物强度
+R07.harvest,采收晾晒与入仓,11:11,World.ContinuityProduction.cs#ProjectProductionMonth,mixed,日积有效工，主粮经营期末入账,农户择工，菜园另有日程,主粮未分批晾晒入仓,World.cs#Post,MingMo.GardenRegionChecks,对照菜园与主粮期中可食量
+R07.fiber,棉麻收取与沤制,11:21,PlantMaterials.cs#Calendar,mixed,按季算麻棉用水和备工，期末加工,田户与织户共享原料,采收和沤制仍受经营期截点约束,Nonfarm.cs#Process,MingMo.SowingChecks,麻水不足时查棉麻分流
+R07.stock,畜养繁育与出栏,11:9,Continuity/Resource/ResourceClock.cs#Feed,mixed,饲料按秒耗，日终判损，按期出栏,畜群依区域饲草,经营者逐头留种和出售选择有限,World.ContinuityResources.cs#DeliverResources,MingMo.ResourceChecks,缺草跨日查幼畜存量
+R07.forest,林木成材与采伐,11:23,Continuity/Resource/ResourceClock.cs#Grow,mixed,按湿度地力积龄，期末采伐,地区采伐受存量限制,未分山场和林龄层次,Continuity/Resource/ResourceClock.cs#Settle,MingMo.ResourceChecks,成材当日能否提前采
+R07.fish,渔获与保鲜,11:9,Continuity/Resource/ResourceClock.cs#Advance,mixed,按水域季节限捕，期末结获,渔获转地区食物批次,捕捞与保鲜不共用逐船时钟,Continuity/Diet/DietClock.cs#Expire,MingMo.DietChecks,禁捕期查旧货过期
+R08.chain,纺纱织布与在制品,12:47,Continuity/Production/WorkshopClock.cs#Advance,mixed,逐班积纺织工，余工跨期，期末成货,织户受人手和前序原料制约,成品仍随整期入账,Continuity/Production/WorkshopCarry.cs#CloseShop,MingMo.WorksiteChecks,半期停织查在制品
+R08.extract,采矿采药与制盐,12:43,World.ContinuityResources.cs#ResourcesThrough,mixed,采源按日更新，晒盐按实际秒，期末扣采,各行业占当地工额,矿藏有限，采出仍批结,World.ContinuityResources.cs#DeliverResources,MingMo.ResourceChecks,日中停晒查盐货可售时刻
+R08.tools,铁器制造与工料分配,12:61,RegionalProduction.cs#Plan,mixed,工坊积工，经营期末核铁器,工匠争用工料,铁器用料和完工缺逐件时间,World.SectorAccounts.cs#PostSectors,MingMo.WorksiteChecks,少一份矿料查可交铁器
+R08.procure,营建采购与专料移交,12:59,PublicMaterialMarket.cs#Purchase,mixed,按期议购，实运到库后交料,采购方与供方受款货约束,到货和拨用可能跨审批期,World.RepairProcurement.cs#HandOffRepairMaterials,MingMo.ProjectDayChecks purchase,采购迟到查能否挪用专料
+R08.site,新建修缮与重建工期,12:59,World.ContinuityProjects.cs#ScheduleProjects,event,8时发料，累有效施工，18时验收,施工队和检查方受料工约束,验收共用固定窗口,World.ContinuityProjects.cs#InspectSite,MingMo.ProjectDayChecks,验收前后一秒查可用量
+R08.wear,设施磨损与停用,12:59,AssetExposure.cs#Plan,mixed,日间暴露限用，资产按期更新,维护方可修复，耗损由规则计,分类设施期中损毁不全即时,World.BuildingAssets.cs#OpenAssetPeriod,MingMo.ExposureChecks,灾中停用与销账查双扣
+R08.invent,新货试制与检验,12:65,World.ContinuityCraft.cs#CloseCraftSite,mixed,期末核试织，流转后验品,作坊依先前样品和工料试做,限布品，单期试次受限,World.ContinuityCraft.cs#VerifyCraft,MingMo.CraftChecks trace,无人接受的试品是否算验证
+R09.literacy,识字与受业进度,13:106,World.ContinuityTeaching.cs#PlanTeachingDay,day,学员和教师逐日占班并累学分,可由地方教师席位选择留署或授课,资格认定另有期级复核,World.ContinuityTeaching.cs#ApplyTeachingDay,MingMo.LocalFacultyChecks,教师缺勤查学分
+R09.clerk,文书训练与资格转类,13:114,World.ContinuityTeaching.cs#ProfessionalPairs,mixed,逐日核师徒空班，按期转资格,在职文书与合资格人员配对,依赖详细人口和训练许可,World.ContinuityTeaching.cs#ProjectTeachingMonth,MingMo.FacultyChecks,争用同班时查资格能否提前获批
+R09.spread,工艺传闻与试做,13:104,World.ContinuityCraft.cs#PlanCraftKnowledge,mixed,昨日实收报价或口碑入闻，后续期试做,织户听闻并选样,尚限织品消息渠道,World.ContinuityCraft.cs#ProjectCraft,MingMo.CraftChecks blind,仅传闻能否直接获得新品
+R09.master,师徒传授与技能流失,13:108,World.ContinuityCraft.cs#CloseCraftSite,gap,连续缺产按期记中断,以作坊为主体,未见具名师徒传授及个人技能衰退,World.ContinuityCraft.cs#ProjectCraft,MingMo.CraftChecks withdrawal,师傅离场后查工艺延续
+R09.repeat,无名工艺复现与传承,13:124,World.ContinuityCraft.cs#RememberWord,mixed,按到信逐次记复述，生产连续性按期核,使用者和织户经反馈相识,名称复述不能证明异地工艺传承,World.ContinuityCraft.cs#CloseCraftSite,MingMo.CraftChecks receipt,同批复述查独立样本数
+R10.offer,招募邀约与答复,14:144,World.WageRecruitment.cs#AdvertiseShifts,day,招贴和答复分日递送,工组据可见邀约选班,受同经营期和班日限制,World.WageRecruitment.cs#ChooseShift,MingMo.PrivateEmploymentChecks,迟到邀约查接受资格
+R10.work,试工验工与发薪,14:152,World.EmploymentMarket.cs#StageTrialContact,mixed,日间往返信件，试工核薪在整期提交,迁入者提试工份额，雇主选工,试工履约与支付集中期末,World.PrivateEmployment.cs#SettlePrivateWork,MingMo.PrivatePayChecks,回函晚于工日查工资债
+R10.canal,修渠雇工赴返,14:160,World.ContinuityCanal.cs#ContinueCanalJourney,mixed,赴返按路程，逐班累工，回款有延迟,受雇者与替护人共同占班,在途、验工和支付跨不同结点,World.OutdoorWork.cs#PlanCanalShift,MingMo.CanalChecks journey,中途封路查现场人数
+R10.exam,应试与取得功名,14:154,Continuity/Appointment/AppointmentBook.cs#Select,mixed,期审发考召，送达后日排考,差役席位与考生共占办公时,资格对应职席，个人科举路径有限,World.ContinuityAppointments.cs#PlanAppointmentDay,MingMo.OfficeholderChecks,迟到考召查当日能否应试
+R10.seat,候任赴任与行权,14:166,World.ContinuityAppointments.cs#PlanAppointmentDay,mixed,收令后分程报到，按班核任职,候任席位受机关与任期约束,任命不等于具名个人持续履历,World.ContinuityAppointments.cs#LimitCivilAuthority,MingMo.OfficeholderChecks,交接前核旧任与新任权限
+R11.relation,亲族担保与互信,15:182,World.ContinuityMutual.cs#PlanMutualDay,mixed,实际托养或同班引介，履约回执改互信,乡里和工组各评对方,组际信誉未覆盖具体亲族担保,Continuity/Mutual/MutualClock.cs#Observe,MingMo.MutualChecks,拒绝后查下一次信任
+R11.union,行会结社议事与解散,15:184,Continuity/Mutual/MutualClock.cs#Plan,day,邀约、答复、投票分日占工,乡里和工组可退会,仅局部互助，非各类行会,World.ContinuityMutual.cs#ProjectMutualMonth,MingMo.MutualChecks,邀约后未投票查资格
+R11.willing,乡里自愿应募与拒绝,15:188,Continuity/Mutual/MutualClock.cs#Review,mixed,逐日议事，按期审核志愿,互助组可撤一名志愿者,撤回量和服务候选范围固定,LocalInstitutions.cs#Enlist,MingMo.MutualChecks,拒绝时核派工人数
+R11.substitute,出资替工与实际履约,15:196,LocalInstitutions.cs#Complete,mixed,据到班实绩按期认替工与报酬,出资方、替工与用工方分别受限,支付确认延迟到复核,Continuity/Mutual/MutualClock.cs#Review,MingMo.MutualChecks,替工缺席查是否仍付钱
+R11.public,集会礼俗与称呼传播,15:202,World.ContinuityCraft.cs#ReportCraft,gap,用后传播具体织品称呼,织户与使用人转述,未见集会礼俗和通用称呼传播,World.ContinuityCraft.cs#RememberWord,MingMo.CraftChecks,两地分别复述查出处
+R12.need,需求分层与支付约束,16:13,Continuity/Trade/ClothDemand.cs#Decide,day,首个经营期后逐日按既有需求和可付额出价,购布方按等级和预算取舍,支付能力以地区账折算,World.ContinuityTrade.cs#PlanTradeDay,MingMo.TradeChecks,更改预留款查投标额
+R12.search,访市与滞销退出,16:7,World.ContinuityTrade.cs#QuoteCloth,mixed,逐日访价，无货时可推至下期复审,商户从可达关系中选市场,初始联系和复查日期限制退出,World.ContinuityTrade.cs#RepriceCloth,MingMo.MarketDayChecks,滞销后查何日改价
+R12.quote,报价与锁货,16:33,World.ContinuityTrade.cs#QuoteCloth,event,9时锁货和保证金，发出报价,卖方挑品和有路可送的对手,截止按名义往返日设定,World.ContinuityTrade.cs#ApplyTradeDay,MingMo.TradeChecks,报价途中封路查锁货期
+R12.award,竞购仲裁与解款,16:35,World.ContinuityTrade.cs#AwardCloth,mixed,仅用前日已到押款竞价，分程交款,经手者比较可履约买单,仲裁按日，晚到应价可能落空,World.ContinuityTrade.cs#ReleaseEscrow,MingMo.TradeChecks,同价两单查保证金去向
+R12.price,用后口碑与再报价,16:37,World.ContinuityTrade.cs#ObserveClothUse,mixed,经营期末记使用，收到评价后再报价,买者反馈，卖者调价,市场记忆限已跟踪品级和渠道,World.ContinuityTrade.cs#RepriceCloth,MingMo.MarketDayChecks,迟到差评能否影响先前报价
+R12.other,粮货与原料市场,16:5,World.ContinuityGranary.cs#SeekGranaryDay,mixed,粮食日询与签单，部分原料仍按期,地方采买者据可读回函选货,开局询购有首期特例，原料路径分散,World.ContinuityGranary.cs#SignGranaryDay,MingMo.GranaryChecks,回函未到核是否预支粮货
+R13.currency,称银验色与兑换,17:89,World.ContinuityTender.cs#PlanTenderDay,event,牌价先送达，验色占班，后续付款,商贩持批到柜，柜方验色,依设置柜台和银批，期末付款受限,World.ContinuityTender.cs#InspectTender,MingMo.TenderChecks,低成色与过期牌价查兑付
+R13.loan,申请授信与放款,17:93,PrivateCredit.cs#QuotesAndAdvances,mixed,按期授信发放，按实际货程移交,借者依缺口请求，贷方受资本约束,新增授信仍属经营期提案,World.ContinuityContracts.cs#RecordContractAdvance,MingMo.CreditResponseChecks,放款未达查借方可用钱
+R13.repay,借款到期与判付并偿,17:99,World.ContinuityContracts.cs#PlanContractDay,event,到期后逐日仲裁，扣款后另行解送,债户按可读裁令和余钱清偿,主动偿还与判付优先次序预设,World.ContinuityContracts.cs#ScheduleContractDay,MingMo.ContractDayChecks award,同债两令核是否双扣
+R13.opening,既存债务途中付款,17:93,World.ContinuityCustody.cs#PrepareObligations,event,依到期日筹资，发付和收讫按秒分开,给付方受可用银与路额限制,开局既有债务依配置建账,World.ContinuityCustody.cs#AcknowledgeDelivery,MingMo.CreditTimeChecks,到站前后一秒查债权
+R13.firm,商号周转与破产,17:95,World.ContinuityCreditTime.cs#WorkingHeld,gap,营运资金额按日锁定和释放,借方受用途与期限限制,未见商号整体清算和破产次序,World.ContinuityContracts.cs#PlanContractDay,MingMo.CreditTimeChecks,多债挤兑查停业后债务
+R13.cross,口岸与跨境收支,17:97,World.ContinuityForeign.cs#PlanForeign,mixed,边贸按日选价，次日拆封，货款分程,买方择价，对手决定履约,依预设对手、限量和启用日,World.ContinuityForeign.cs#AdvanceForeign,MingMo.ForeignChecks,拒单后查退款再订时点
+R14.room,客货公务共用运能,18:147,World.ContinuityCustody.cs#PlanDailyCustody,mixed,日初同表争路额，段上按秒计程,承运者与各用途争班,行政汇报与商品容量仍有分账,World.MapBookings.cs#SectionRoom,MingMo.SharedRoadChecks,同段多用途核挤占顺序
+R14.pool,普通货流与转运,18:145,World.ContinuityFreight.cs#PlanFreightDay,mixed,途中按秒计停走，交接日终落账,承运人受接驳和装卸限制,到站秒与可用库存存在间隔,World.ContinuityFreight.cs#ApplyFreightDay,MingMo.FreightChecks,午后到货查日终前能否转卖
+R14.back,货权转移与回款,18:161,World.cs#Settle,mixed,实到才清算，回款另成在途池,收货方与卖方分时取得货款,部分收入归因仍须期末汇总,World.ContinuityFreight.cs#SaveFreightIncome,MingMo.FreightChecks,回款途中查卖方再投资
+R14.cloth,布匹交割与收款回程,18:147,World.ContinuityTrade.cs#TravelTradeLeg,mixed,逐段计程，签收与汇款分开推进,买方、卖方、运方分程履约,实际到站到日级确认仍有等待,World.ContinuityTrade.cs#AdvanceTradePost,MingMo.TradeChecks,截断回程查货已收款未到
+R14.post,驿传和普通公文,18:149,World.ContinuityPost.cs#PlanPostDay,mixed,逐段送递，日结收信，次日可读,发信方与收件地分离,汇总报告按期发，部分另设禁读期,World.ContinuityPost.cs#ApplyPostDay,MingMo.PostChecks interrupt,同日到信查收件方何时可用
+R14.special,盐铁专运与漕粮交仓,18:151,World.SectorAccounts.cs#PostSectors,gap,盐铁产出按期，普通货池可逐程结转,行业账户与承运人,未见专运制度及漕粮逐仓核销,World.ContinuityFreight.cs#DispatchFreight,MingMo.CargoMapChecks,查专运能否绕开一般路额
+R15.hours,衙署排班与共用工时,19:5,World.ContinuityAdministration.cs#PlanAdministrationDay,mixed,日排班并扣工时，期末留给期级事务,书吏与各事务争用同一席位,末日保留规则限制连续办事,Continuity/Appointment/OfficeShift.cs#Reserve,MingMo.AdministrationChecks,同班审案和借调查超额
+R15.seal,委任文书与印信查验,19:7,World.ContinuityAppointments.cs#AppointmentMail,mixed,按收令次日验资格，换任重核,任职者和授权机关,署印资格与实物印信保管分离,World.ContinuityAppointments.cs#PlanAppointmentDay,MingMo.OfficeholderChecks,旧令迟到查可否履新
+R15.court,立案审理与复议,19:9,World.ContinuityJustice.cs#PlanJusticeDay,mixed,按日分案，收班记受理听审复议,承办者须有权限和班次,期末有停办门控，案件类型受限,World.ContinuityJustice.cs#ScheduleJustice,MingMo.JusticeChecks,末日收状核首个可办时刻
+R15.enforce,欠薪执行与追偿,19:17,World.WageJustice.cs#ExecuteWageOrders,batch,经营期依据先前裁令追偿,工人申诉，雇主余额制约执行,核令和执行仍按批次,World.WageJustice.cs#PublishWageDisputes,MingMo.PrivatePayChecks,欠薪部分支付查旧令余款
+R15.inspect,渠务授权与验工监督,19:11,World.ContinuityCanal.cs#ReviewCanal,mixed,资格或资源变化重审，部分不足每十日复核,地方官审人手、预算与备料,十日重试与民历旬未必同步,Continuity/Office/CanalOrders.cs#Review,MingMo.CanalChecks retry,第九日补料查复核时刻
+R15.permit,地方许可与册误更正,19:23,MarketRegistration.cs#MarketAdministration,batch,按期核市场登记和成交回执,地方登记方据资格与旧账办理,日间更正与许可即时撤销有限,MarketRegistration.cs#DescribeMarket,MingMo.MarketDayChecks,过期许可能否在途续用
+R16.assess,税册核定与应征,20:43,Economy.cs#Assess,batch,经营期按人口及实收货款起征,属地机关读取已知销售,固定税率与批量核册,Economy.cs#Publish,MingMo.AdministrationChecks,账期前后各一笔回款查计征
+R16.collect,地方催缴与实扣,20:43,World.ContinuityAdministration.cs#EffectiveLevyOrders,mixed,日验单和送达，经营期实扣,属地征收者受文书和班次约束,首次可办日与扣款日分离,Economy.cs#Fiscal,MingMo.AdministrationChecks,日末才签发查本期能否扣
+R16.remit,税款解运与到库,20:53,Economy.cs#Fiscal,mixed,期末提解，税路实到日结,地方发解，库方收讫,在途税款与预算采用可能跨期,World.cs#Settle,MingMo.FreightChecks,断路时查已扣未入库
+R16.budget,预算与财政复盘,20:45,Polities.cs#PlanCabinet,cadence,按经营期核库额和既收报告,中枢在多项开支中取舍,民历议程与拨款不同步,Economy.cs#Fiscal,MingMo.WholeChecks,先后到达两地请求查挤占
+R16.aid,救济拨出与实际领受,20:55,World.ContinuityRelief.cs#ReceiveReliefGrain,mixed,拨银、采粮、收货和午餐分开,地方据可读款信购粮，居民领用,地区专库存量不等于逐户签收,World.ContinuityRelief.cs#PrepareReliefMeal,MingMo.ReliefChecks,钱已到粮未到查实际吃粮
+R16.work,公役排调和服务完成,20:47,Continuity/LocalServices/DistrictService.cs#Choose,mixed,每日排工，期末核公共服务,地方经办者据在任资格、积压和实绩择服务,完成认定仍依整期班次汇总,LocalInstitutions.cs#Complete,MingMo.DistrictChoiceChecks,缺勤一日查服务实际完成量
+R16.rebuild,灾后复建恢复能力,20:49,World.ContinuityProjects.cs#InspectSite,mixed,完工后验收，资产期账另行核对,施工与验收需合格工料,可用容量、入住和财政记账时点不同,World.BuildingAssets.cs#WriteAssetBalance,MingMo.ProjectDayChecks housing,验收当日查恢复容量是否重复
+R17.supply,役期粮银筹供,21:88,World.RegionalAuthority.cs#SettleProvision,mixed,按期付粮银，再按可供日数扣用,出资方与供给方受实存约束,经费折为固定供给日，非逐顿补给,World.ContinuityDuties.cs#BeginDuty,MingMo.DutyChecks stop,少一天供给查实际在岗
+R17.arrive,名册征调与到场,21:94,World.ServiceAccounts.cs#OpenService,mixed,役期按期建册，异地到达看实程,地方派员，受差者占原籍人手,名册和期限仍按整期,World.ContinuityDuties.cs#PlanDutyDay,MingMo.DutyChecks long,报到迟一天查缺勤
+R17.duty,实际在岗与地方缺工,21:86,World.ContinuityDuties.cs#PlanDutyDay,event,日排在岗，按班核工和占人,勤务与家庭工作共享有限劳力,期末折算可能掩盖短班,World.ServiceAccounts.cs#CloseDutyMonth,MingMo.DutyChecks shift,同一天能否兼两地出勤
+R17.renew,续役与供给复核,21:100,World.ServiceAccounts.cs#CanRenew,batch,到续期月重验既约和供给,出资机关据旧约续签,续约时点固定且依既有承诺,World.ServiceAccounts.cs#OpenService,MingMo.DutyChecks renewal,续签迟一日查供给空档
+R17.return,退役返乡与补偿,21:96,World.ContinuityDuties.cs#PlanDutyReturns,mixed,期满后逐程返乡，实际抵达才释放,在外人员返程占运力,个体补偿与追欠证据有限,World.ContinuityDuties.cs#DeliverDutyDay,MingMo.DutyChecks return,晚归查原籍何日恢复劳力
+R18.agenda,中枢议程与候选排序,22:116,World.Reviews.cs#ReviewCabinets,cadence,民历总审汇集先前已读报告，后续经营期使用,中枢按本方回执排议程,同刻新报告不进旧议程，候选受预设规则约束,World.Reviews.cs#ProjectCivilAgenda,MingMo.WorldChecks reviews,总审同日到报能否抢先使用
+R18.order,政令下达与地方生效,22:114,World.ContinuityAdministration.cs#IssueLevyOrders,mixed,期末发征令，实到后分班审核,地方核对收令、回报和征权,覆盖征令，其他政令时序需分查,World.ContinuityAdministration.cs#PlanAdministrationDay,MingMo.AdministrationChecks,命令迟到与换任重合
+R18.control,实际控制与征收权转换,22:126,Polities.cs#PlanDistrict,batch,据既收回报在经营期切换治权征权,地方和各主张方依先前证据竞争,期中实际易手未独立表示,World.RegionalAuthority.cs#ValidateJurisdictions,MingMo.PlaceHistoryChecks,易手前一秒查旧征令
+R18.succession,继任与旧约承接,22:122,Continuity/Handover/CaseCustody.cs#Forward,mixed,交接案卷按期发，收件后逐日核任,前后任与经办方交接,限案件和职席，非完整政权继承,World.ContinuityHandover.cs#PrepareHandover,MingMo.HandoverChecks,接任未得卷能否裁断
+R18.foreign,对外交涉与协定,22:130,MacroDiplomacy.cs#Consider,mixed,按期提出交涉，协定逐日候函并签署,双方按来文、任期及可用班次决断,联系间隔和对手候选有固定约束,World.ContinuityCompact.cs#PlanCompactDay,MingMo.CompactChecks,换任当日查旧提案
+R18.relay,跨控制区援助反馈,22:138,CabinetOpportunities.cs#AttachLocalReceipts,mixed,据实收援助与迁入出具回报，后期再议,地方与异地中枢经回报联系,反馈受汇报周期及回执种类限制,CabinetOpportunities.cs#Read,MingMo.WholeChecks,跨区援助未到查排序
+R19.choice,离乡与留居选择,23:164,BuildingLivelihood.cs#PlanBuildingMovements,mixed,家庭日记压力，经营期作实际迁移提案,居民组可比较去留和接纳条件,迁入地预留直接引用在途人数，须查知情边界,Continuity/Residence/DisplacedChoice.cs#ChooseShelter,MingMo.DisplacedChoiceChecks,改未告知的在途人数比收容决定
+R19.leave,分批出发和原籍留存,23:166,World.ResidentGroups.cs#RecordEmigrants,batch,经营期确认出发，按批抽取人口,原籍群组受路额和实际留存限制,分日自行出发未见共用入口,World.ContinuityTransitNutrition.cs#PackPassageFood,MingMo.TransitNutritionChecks,半期断粮查能否先行离乡
+R19.trip,迁户途中食宿与生死,23:166,World.ContinuityTransitNutrition.cs#PlanPassageFood,mixed,路段计秒，途中午餐扣粮，日结核营养,迁户共享所携口粮,唯一食源依显式设定，途中生死覆盖有限,World.ContinuityTransitNutrition.cs#ApplyPassageFood,MingMo.TransitNutritionChecks,延误断粮查在途与实到人数
+R19.receive,实际到达与临时安置,23:168,World.ContinuityFreight.cs#ApplyFreightDay,mixed,实到日结人口，住处另核空位,迁户和接纳地分别入账,实到在册不保证完成安置,World.ContinuitySettlement.cs#CloseSettlementDay,MingMo.SettlementChecks arrivals,无床时实到查临时住处
+R19.record,迁入验身和补件,23:174,World.ArrivalVerification.cs#StageDailyVerification,mixed,按日递验和补件，部分状态复核按期,迁户与经办人须实际接触,身份和详细人员覆盖依启用条件,World.ArrivalDailyCorrespondence.cs#PrepareDailyArrivalStatusMail,MingMo.PeopleCoreChecks --daily-arrival-verification,验身信迟到查资格起点
+R19.long,长期落户与社会分化,23:170,MigrationProgress.cs#Record,mixed,随实际流转带走队列，后续社会结算吸收,迁户保留年龄和训练进度,长期职业与阶层分化缺持续个人记录,MigrationProgress.cs#Receive,MingMo.AgeChecks,跨年迁徙查原训练进度
+R20.know,送达知情与时效,24:194,World.ContinuityPost.cs#ApplyPostDay,mixed,日结可查收件，次日才可用于决策,收件人只应据获知记录行动,查件与决策分开，专门直递还需分测,World.cs#View,MingMo.PostChecks receipt,到站和次日各停一次查可见性
+R20.memory,转述更正与地方记忆,24:196,World.ContinuityPost.cs#RememberPost,mixed,逐日归存回执，可按期追查旧件,接收者保留消息记录,存档不等于主动纠错和再传播,World.cs#Recall,MingMo.ArchiveChecks,更正信未达查旧闻是否保留
+R20.history,史实条件与分支延续,24:200,History.cs#Plan,batch,按期评估条件，压力只能进入未来期,历史模板读取已结状态,史料锚点与合成压力须分开核对,History.cs#Pressure,MingMo.WorldChecks pressure,改先前条件查后续分支
+R20.resume,日内暂停查询与续档,24:194|03:149,World.Clock.cs#MoveToSecond,event,任意整数秒停查，从日初重放已过前缀,观察者控制推进，人物不读取全知视图,同秒动作仍按固定顺序，部分账仅日结,World.Clock.cs#RestoreClockDay,MingMo.WorldChecks interruption,中断存读后比同秒状态和终态
+R20.review,旬末月末重合与可重放性,24:200|03:155,World.Reviews.cs#CloseReviews,cadence,旬审和总审按民历，经营期固定三十日,地方与中枢分别读旧截面,同日审议不追改已执行事务,World.Continuity.cs#CloseWorldDay,MingMo.WorldChecks reviews,交界直推和分段查决议是否同一
+R20.preview,远方预演与亲历锁定,24:194|03:159,World.Reviews.cs#ForecastReview,gap,旬初按已结库存预测，旬末与实况复核,地方预测不占货，观察者可查全景,未见通用远方分支预演和亲历锁定,World.Reviews.cs#CloseReviews,MingMo.RemoteClockChecks,预测落空后查旧事实是否被覆写

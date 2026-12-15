@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.People.Nature;
 
 namespace MingMo.Core
 {
@@ -10,6 +11,9 @@ namespace MingMo.Core
 
         private bool QualificationTransportEnabled => !CompositionEnabled &&
             options.Parameters.TryGetValue("qualification_transport",out var p) && p.N("enabled")==1;
+
+        private string[] ResidentCensusNames =>
+            CompositionEnabled?ResidentGroupSampling.GroupNames:ResidentGroupSampling.QualificationGroups;
 
         private void CheckCensus(Account a, RegionSettlement r)
         {
@@ -31,13 +35,27 @@ namespace MingMo.Core
             a.ClericalServiceWorkers=r.ClericalServiceWorkers;
         }
 
+        private static string LocalDepartureSamplingIdentity(WorldState world,FlowPool pool)
+        {
+            // The pool keeps its actual causal receipt. Normalize a raw batch
+            // reference only to the prior cutoff it names for local sampling.
+            string basis=pool.Basis;
+            if(basis.StartsWith("batch/",StringComparison.Ordinal))
+            {
+                var prior=world.Batches.Values.FirstOrDefault(b=>b.Id==basis);
+                if(prior!=null)basis=Key("source-month",Number(prior.Month));
+            }
+            return Key(pool.Origin,pool.Destination,pool.Purpose,Number(pool.StartMonth),Number(pool.DueMonth),
+                Key(pool.Route.ToArray()),basis,pool.Authorization);
+        }
+
         // Allocate the month's admitted migrants from the one regional census. The
         // regional totals are apportioned first so splitting a proposal into several
         // destinations cannot change the origin's total composition.
         private void RecordEmigrants(WorldState d,Batch b)
         {
             if(!CompositionEnabled && !QualificationTransportEnabled)return;
-            var groups=CompositionEnabled?ResidentGroupSampling.GroupNames:ResidentGroupSampling.QualificationGroups;
+            var groups=ResidentCensusNames;
             bool sample=QualificationTransportEnabled || options.Parameters["population_composition"].N("systematic_migration_sampling")==1;
             foreach(var g in b.PostedFlows.Select(id=>d.FlowPools[id]).Where(p=>p.Kind=="migration").GroupBy(p=>p.Origin))
             {
@@ -48,10 +66,15 @@ namespace MingMo.Core
                 var outbound=sample
                     ? ResidentGroupSampling.Draw(available,emigrants,options.Seed,g.Key,b.Month,"",groups)
                     : Economy.Apportion(available,emigrants,b.Month);
-                foreach(var pool in g.OrderBy(p=>p.Id,StringComparer.Ordinal))
+                var journeys=g.Select(pool=>(Pool:pool,LocalKey:LocalDepartureSamplingIdentity(d,pool)))
+                    .OrderBy(row=>row.LocalKey,StringComparer.Ordinal).ToArray();
+                if(journeys.Select(row=>row.LocalKey).Distinct(StringComparer.Ordinal).Count()!=journeys.Length)
+                    throw new InvalidOperationException("Distinct migration postings lack distinct local authority");
+                foreach(var journey in journeys)
                 {
+                    var pool=journey.Pool;
                     var units=sample
-                        ? ResidentGroupSampling.Draw(outbound,pool.People,options.Seed,g.Key,b.Month,pool.Id,groups)
+                        ? ResidentGroupSampling.Draw(outbound,pool.People,options.Seed,g.Key,b.Month,journey.LocalKey,groups)
                         : Economy.Apportion(outbound,pool.People,b.Month);
                     if(units.Values.Sum()!=pool.People || pool.PeopleGroups.Count!=0)
                         throw new InvalidOperationException("Invalid or repeated migration composition");
@@ -66,13 +89,19 @@ namespace MingMo.Core
             }
         }
 
-        private void RecordImmigrants(Account dest,FlowPool pool)
+        private void RecordImmigrants(Account destination,FlowPool transit)
         {
             if(!CompositionEnabled && !QualificationTransportEnabled)return;
-            var groups=CompositionEnabled?ResidentGroupSampling.GroupNames:ResidentGroupSampling.QualificationGroups;
-            if(pool.PeopleGroups.Values.Sum()!=pool.People || pool.PeopleGroups.Any(v=>v.Value<=0 || !groups.Contains(v.Key)))
+            var groups=ResidentCensusNames;
+            if(transit.Destination!=destination.Id || transit.PeopleGroups.Count==0 ||
+               transit.PeopleGroups.Any(v=>v.Value<=0 || !groups.Contains(v.Key)))
                 throw new InvalidOperationException("A migration arrived without its original resident composition");
-            foreach(var part in pool.PeopleGroups)Add(dest,"skill_in/"+part.Key,part.Value);
+
+            // The previously committed transit pool is our only source. Story,
+            // qualification labels and official appointments keep separate authority.
+            var arrival=PeopleNatureGroups.FromTransit(transit);
+            foreach(var group in arrival.Slices)
+                Add(destination,"skill_in/"+group.Labels["qualification"],group.People);
         }
 
         private void CheckClericalUse(string domain,Dictionary<string,long> allocated,DomainPlan plan)

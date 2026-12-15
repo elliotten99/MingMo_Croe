@@ -1,0 +1,29 @@
+{
+  "format": "mingmo-atlas/1",
+  "coordinates": "Reference points in WGS84, longitude then latitude in 1e-5 degrees. Positions identify a vicinity. They do not delineate title, legal jurisdiction, a late Ming city centre or the distribution of residents.",
+  "places": {
+    "author": "GeoNames",
+    "attribution": "Contains selected populated-place IDs and coordinates from GeoNames, https://www.geonames.org/, licensed CC BY 4.0. Project-specific labels, joins, roles and estimated paths have been added. No endorsement implied.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "schema": "https://download.geonames.org/export/dump/readme.txt",
+    "cn": {"url":"https://download.geonames.org/export/dump/CN.zip","local":"geon.get","sha256":"38d5ce6b91bfd3828408c6539f2aa9d7b9c8b06c34f82eefd05e913251c9065f"},
+    "cities": {"url":"https://download.geonames.org/export/dump/cities5000.zip","local":"places.get","sha256":"0d7dd2ae104f02142fd9ea631b00b71b5f894a41e1cbeeee8665a2e3ddbdf103"},
+    "scenario": "Analytical waypoints in open water, without settlement identity or resident accounts."
+  },
+  "gazetteer": {
+    "work":"明史·地理志 一至七",
+    "locator":"volumes.csv contains the pinned Chinese Wikisource revisions. The site field encodes chapter and search term. It attests to a textual mention, not the coordinate, continued occupation, itinerary or sovereign status at any particular cut. Missing references are left blank."
+  },
+  "terrain": {
+    "citation":"Hastings and Dunbar, NOAA National Geophysical Data Center, GLOBE v1.0 (1999), unrestricted tile H, https://doi.org/10.7289/V52R3PMS",
+    "url":"https://www.ngdc.noaa.gov/mgg/topo/DATATILES/elev/h10g.gz",
+    "raw_sha256":"1f2ea14b34f0b1bf9205afe4b1193d6597791b59890219e4a9179d58e912409f",
+    "file":"h10g.bin",
+    "basis":"30 arc seconds, north to south, 16-bit little endian. Minus 500 denotes ocean. Inland water counts as non-ocean. Modern reference only."
+  },
+  "transport":{
+    "origin":"The 33 opening corridors retain the same direction pairs, accounts and shared capacities. Additional site links carry no booking rights. All route chains, speeds, transshipment times and price consequences are explicitly synthetic.",
+    "reference":"PROJ geodesic inverse and equal-distance intermediate points on the WGS84 ellipsoid, via pyproj.Geod. Approximately 500 m between test positions. Stored length is the sum of the geodesic links, rounded per link to metres. Side, river and road polylines are hypotheses, not digitized original roads.",
+    "limitations":"No historical coastline, cadastral geometry or territorial polygons. No verification of continuous navigability, grade, seasonal accessibility, complete road inventory or de facto transit rights."
+  }
+}

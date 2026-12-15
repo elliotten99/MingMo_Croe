@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.People.Nature;
 
 namespace MingMo.Core
 {
@@ -90,42 +91,124 @@ namespace MingMo.Core
                 return room;
             }
 
-            // Cohorts carry a home region only after an addressed arrival statistic. A
-            // booked return debits the actual source cohort even before its arrival report.
+            private const int HostedExitCutoffs = 4;
+
+            private static string HostedExitKey(int month) =>
+                "hosted_exit/"+month.ToString(System.Globalization.CultureInfo.InvariantCulture)+"/";
+
+            private static long ReduceHostedBound(Dictionary<string,long> cohorts,string home,long possibleLoss)
+            {
+                if(!cohorts.TryGetValue(home,out long existing))return 0;
+                long absorbed=Math.Min(existing,possibleLoss);
+                cohorts[home]=existing-absorbed;
+                return absorbed;
+            }
+
+            // At the economy read, current natural deaths are posted. The
+            // previous clearing posted outward traffic before inward settlement.
+            // A late arrival report makes the settled group available as evidence,
+            // with any intervening unabsorbed exits charged to that source once.
             private void TrackHostedOrigins(string here, Record board, Record old)
             {
-                const string prefix = "from/";
-                var cohort = old.Numbers.Where(k => k.Key.StartsWith(prefix, StringComparison.Ordinal) && k.Value > 0)
-                    .ToDictionary(k => k.Key.Substring(prefix.Length), k => k.Value, IdOrder);
-                foreach (var seen in old.Numbers.Where(k => k.Key.StartsWith("arrivals_seen/", StringComparison.Ordinal)))
-                    board.Numbers[seen.Key] = seen.Value;
-                long otherExits = Math.Max(0, input.Accounts[here].Deaths - old.N("cumulative_deaths",input.Accounts[here].Deaths));
-                foreach (var departure in input.Pools.Where(p => p.Kind == "migration" && p.Origin == here &&
-                             p.Status == "in_transit" && p.StartMonth == input.Month-1))
+                const string prefix="from/";
+                var cohort=old.Numbers.Where(k=>k.Key.StartsWith(prefix,StringComparison.Ordinal)&&k.Value>0)
+                    .ToDictionary(k=>k.Key.Substring(prefix.Length),k=>k.Value,IdOrder);
+                foreach(var seen in old.Numbers.Where(k=>k.Key.StartsWith("arrivals_seen/",StringComparison.Ordinal)))
+                    board.Numbers[seen.Key]=seen.Value;
+
+                int firstCutoff=Math.Max(1,input.Month-HostedExitCutoffs+1);
+                for(int month=firstCutoff;month<input.Month;month++)
                 {
-                    if (departure.Purpose == "housing_return" && cohort.TryGetValue(departure.Destination, out var known))
-                        cohort[departure.Destination] = Math.Max(0,known-departure.People);
-                    else otherExits = checked(otherExits + departure.People);
+                    string key=HostedExitKey(month);
+                    foreach(var field in old.Numbers.Where(k=>k.Key.StartsWith(key,StringComparison.Ordinal)))
+                        board.Numbers[field.Key]=field.Value;
                 }
-                // Deaths and ordinary exits are unlabelled. Reduce the remembered group
-                // conservatively so an absent person cannot be authorized for return.
-                var survivors = Apportion(cohort, Math.Max(0,cohort.Values.Sum()-otherExits), rotation);
-                foreach (var o in Received(here, "migration_arrived").Values)
+
+                var account=input.Accounts[here];
+                long departures=Math.Max(0,account.MigrationOut-old.N("cumulative_migration_out",account.MigrationOut));
+                long deaths=Math.Max(0,account.Deaths-old.N("cumulative_deaths",account.Deaths));
+                var homeward=input.Pools.Where(p=>p.Kind=="migration" && p.Origin==here &&
+                    p.Status=="in_transit" && p.StartMonth==input.Month-1 && p.Purpose=="housing_return")
+                    .GroupBy(p=>p.Destination,IdOrder).ToDictionary(g=>g.Key,g=>g.Sum(p=>p.People),IdOrder);
+                long labelled=homeward.Values.Sum();
+                if(labelled>departures){homeward.Clear();labelled=0;}
+
+                void ApplyExits(int month,long anonymous,Dictionary<string,long> named)
                 {
-                    string home = o.Values.S("origin");
-                    if (o.Status != "received" || o.ReceivedMonth >= input.Month || o.Source != "region:"+home ||
-                        o.Values.S("destination") != here || o.Values.Refs.Count == 0 ||
-                        o.SourceMonth <= old.N("arrivals_seen/"+home)) continue;
-                    board.Numbers["arrivals_seen/"+home] = o.SourceMonth;
-                    long landed = o.Values.N("people_by_purpose/housing_displacement",
-                        o.Values.S("purpose") == "housing_displacement" ? o.Values.N("people") : 0);
-                    if (landed <= 0) continue;
-                    survivors.TryGetValue(home,out var held);
-                    survivors[home] = checked(held + landed);
+                    string key=HostedExitKey(month);
+                    board.Numbers[key+"anonymous"]=checked(board.N(key+"anonymous")+anonymous);
+                    if(named!=null)
+                        foreach(var exit in named)
+                            board.Numbers[key+"named/"+exit.Key]=exit.Value;
+                    foreach(string home in cohort.Keys.ToArray())
+                    {
+                        long direct=named!=null && named.TryGetValue(home,out var returned)?returned:0;
+                        string used=key+"absorbed/"+home;
+                        board.Numbers[used]=checked(board.N(used)+ReduceHostedBound(cohort,home,checked(direct+anonymous)));
+                    }
+                }
+
+                if(old.N("as_of")==input.Month-1 && input.Month>1)
+                {
+                    ApplyExits(input.Month-1,departures-labelled,homeward);
+                    ApplyExits(input.Month,deaths,null);
+                }
+                var received=input.Observations("region:"+here,"migration_arrived")
+                    .OrderBy(o=>o.SourceMonth).ThenBy(o=>o.ReceivedMonth).ThenBy(o=>o.Id,IdOrder);
+                foreach(var o in received)
+                {
+                    string home=o.Values.S("origin"), last="arrivals_seen/"+home;
+                    string seen=HostedExitKey(o.SourceMonth+1)+"arrival/"+home;
+                    long landed=o.Values.N("people_by_purpose/housing_displacement",
+                        o.Values.S("purpose")=="housing_displacement"?o.Values.N("people"):0);
+                    if(o.Status!="received" || o.SourceMonth<=0 || o.ReceivedMonth<=o.SourceMonth ||
+                        o.ReceivedMonth>=input.Month || o.Source!="region:"+home || here==home ||
+                        !input.Opening.Regions.ContainsKey(home) || o.Values.S("destination")!=here ||
+                        o.Values.N("as_of",-1)!=o.SourceMonth || o.Values.Refs.Count==0 ||
+                        board.N(seen)>0 || landed<=0 || landed>o.Values.N("people"))
+                        continue;
+                    if(o.SourceMonth+1<firstCutoff)
+                    {
+                        if(o.SourceMonth>board.N(last))
+                        {
+                            board.Refs.Add(o.Id);
+                            board.Numbers[last]=o.SourceMonth;
+                            board.Numbers["unanchored_displaced_arrival_people"]=checked(board.N("unanchored_displaced_arrival_people")+landed);
+                        }
+                        continue;
+                    }
                     board.Refs.Add(o.Id);
+                    board.Numbers[last]=Math.Max(board.N(last),o.SourceMonth);
+                    board.Numbers[seen]=landed;
+                    for(int month=o.SourceMonth+1;month<=input.Month;month++)
+                        if(!board.Numbers.ContainsKey(HostedExitKey(month)+"anonymous"))
+                        {
+                            board.Numbers["unanchored_displaced_arrival_people"]=checked(board.N("unanchored_displaced_arrival_people")+landed);
+                            landed=0;
+                            break;
+                        }
+
+                    // One unidentified exit can invalidate the guarantee of each
+                    // distinct source, but cannot be charged twice to one source.
+                    long surviving=landed;
+                    for(int month=o.SourceMonth+1;month<=input.Month && surviving>0;month++)
+                    {
+                        string key=HostedExitKey(month), used=key+"absorbed/"+home;
+                        long remaining=checked(board.N(key+"anonymous")+board.N(key+"named/"+home)-board.N(used));
+                        long loss=Math.Min(surviving,Math.Max(0,remaining));
+                        board.Numbers[used]=checked(board.N(used)+loss);
+                        surviving-=loss;
+                    }
+                    if(surviving>0)
+                        cohort[home]=checked((cohort.TryGetValue(home,out var held)?held:0)+surviving);
                 }
-                foreach (var pair in Apportion(survivors,input.Accounts[here].People,rotation))
-                    if (pair.Value > 0) board.Numbers[prefix+pair.Key] = pair.Value;
+
+                long excess=Math.Max(0,cohort.Values.Sum()-account.People);
+                foreach(var source in cohort)
+                {
+                    long bound=Math.Max(0,source.Value-excess);
+                    if(bound>0)board.Numbers[prefix+source.Key]=bound;
+                }
             }
 
             private void DescribeBuildingRoom(string id, Record report)
@@ -159,6 +242,10 @@ namespace MingMo.Core
             private void PlanBuildingMovements()
             {
                 var petitions = new SortedDictionary<string,List<MovementRequest>>(IdOrder);
+                bool migrationEnabled = Enabled("migration_enabled");
+                bool voluntary = migrationEnabled && VoluntaryHousing;
+                bool groupChoice = migrationEnabled && input.Options.Parameters.TryGetValue(ResidentMobilityRules.Policy,out var policy)
+                    && policy.N("enabled")==1;
                 foreach (string source in input.Opening.Regions.Keys)
                 {
                     if (!result.State.Rows.TryGetValue("shelter/"+source,out var board)) board = new Record();
@@ -166,11 +253,18 @@ namespace MingMo.Core
                     var a = input.Accounts[source];
                     long budget = Math.Min(a.People,Math.Max(1,a.People/10));
                     long exposed = board.N("unsheltered");
+                    // Physical limits constrain submitted petitions. The same residents
+                    // can still want to leave, find no offer or wait for promised food.
+                    long permits = Continuity.CompoundExperiment.Places(input, result, source, budget, exposed);
                     var offers = Offers(source).Where(o=>o.Status=="received" && o.ReceivedMonth<input.Month).ToList();
                     var refusals = Received(source,"migration_host_response",3);
+                    if (voluntary)
+                        refusals = refusals.Where(p => HousingReply(source, p.Value)).ToDictionary(p => p.Key, p => p.Value, IdOrder);
+                    var withdrawn = voluntary ? new List<Observation>() : null;
                     var choices = new Dictionary<string,Bid>(IdOrder);
                     foreach (var offer in offers)
                     {
+                        if (voluntary && !HousingMail(offer)) continue;
                         string host = offer.Values.S("region");
                         long headroom = Math.Min(offer.Values.N("host_places"),offer.Values.N("housing_room",offer.Values.N("host_places")));
                         if (headroom <= 0) continue;
@@ -179,26 +273,74 @@ namespace MingMo.Core
                         if (refusals.TryGetValue("region:"+host,out var refusal) && Enabled("migration_feedback_enabled") &&
                             refusal.Values.S("origin")==source && refusal.Values.S("destination")==host &&
                             refusal.Values.N("declined")>0 && offer.SourceMonth<=refusal.SourceMonth+1 &&
-                            headroom<=refusal.Values.N("requested")) continue;
-                        long routePlaces = path.Edges.Min(edge => input.RouteRoom[edge]);
+                            headroom<=refusal.Values.N("requested"))
+                        {
+                            withdrawn?.Add(refusal);
+                            continue;
+                        }
+                        long routePlaces = Roads.Available(input,path);
                         choices[host] = new Bid{Partner=host,Amount=Math.Min(headroom,routePlaces),Path=path,Offer=offer};
                     }
-                    if (!Enabled("migration_enabled")) choices.Clear();
+                    if (!migrationEnabled) choices.Clear();
                     var returns = choices.Where(p=>board.N("from/"+p.Key)>0 &&
                                   p.Value.Offer.Values.N("unsheltered",long.MaxValue) == 0 && p.Value.Offer.Values.N("housing_room") > 0)
                         .ToDictionary(p=>p.Key,p=>Math.Min(p.Value.Amount,board.N("from/"+p.Key)),IdOrder);
-                    long returning = Petition(source,"housing_return",budget,returns,choices,petitions);
+                    // Only the surviving lower bound from an actual landed cohort
+                    // can contemplate return. Do not infer that these are the same
+                    // people as today's unsheltered residents.
+                    var homeChoices = voluntary ? new Dictionary<string, Fact>(IdOrder) : null;
+                    if (voluntary)
+                        foreach (string home in returns.Keys.ToArray())
+                        {
+                            var decision = ChooseShelter(source, board, board.N("from/" + home), choices, refusals, withdrawn, home);
+                            if (decision.S("choice") == "wait") returns.Remove(home);
+                            else homeChoices.Add(home, decision);
+                        }
+                    long returning = Petition(source,"housing_return",permits,returns,choices,petitions,homeChoices);
                     budget -= returning;
+                    permits -= returning;
                     long ordinary = Math.Min(a.MigrationPressure, Math.Min(budget,a.People));
                     long pressure = Math.Min(budget, Math.Max(exposed,ordinary));
                     long fromHousing = Math.Min(exposed,pressure);
-                    long expectedFood = Math.Min(pressure-fromHousing,local.InboundGrain/local.Ration);
+                    long ordinaryPressure = pressure-fromHousing;
+                    var mobility = groupChoice && ordinaryPressure>0
+                        ? ResidentMobilityRules.ReadLocal(input,source,ordinaryPressure,local.InboundGrain,local.Ration)
+                        : null;
+                    long expectedFood = mobility?.WaitForFood ?? Math.Min(ordinaryPressure,local.InboundGrain/local.Ration);
                     WaitForPlacement(source,expectedFood,"expecting_purchased_food");
-                    pressure -= expectedFood;
-                    var slots = choices.ToDictionary(p=>p.Key,p=>p.Value.Amount,IdOrder);
-                    long pending = Petition(source,"housing_displacement",fromHousing,slots,choices,petitions);
+                    long seek = mobility?.Seek ?? ordinaryPressure-expectedFood;
+                    var displacement = voluntary && fromHousing > 0
+                        ? ChooseShelter(source, board, fromHousing, choices, refusals, withdrawn) : null;
+                    var slots = displacement == null ? choices.ToDictionary(p=>p.Key,p=>p.Value.Amount,IdOrder)
+                        : new Dictionary<string,long>(IdOrder);
+                    long preferred = fromHousing;
+                    if (displacement != null)
+                    {
+                        string target = displacement.S("target");
+                        if (displacement.S("choice") == "seek_host") slots[target] = choices[target].Amount;
+                        preferred = Math.Min(fromHousing, slots.Values.Sum());
+                    }
+                    long possible=0;
+                    if (permits<preferred+seek)
+                        foreach (var choice in choices.Values)
+                            possible+=Math.Min(preferred+seek-possible,Math.Max(0,choice.Amount));
+                    long pending = Petition(source,"housing_displacement",Math.Min(fromHousing,permits),slots,choices,petitions);
+                    if (displacement != null) displacement.Numbers["proposed"] = pending;
                     slots = choices.ToDictionary(p=>p.Key,p=>p.Value.Amount,IdOrder);
-                    long usual = Petition(source,"hosted_migration",pressure-fromHousing,slots,choices,petitions);
+                    long usual = Petition(source,"hosted_migration",Math.Min(seek,permits-pending),slots,choices,petitions);
+                    long blocked = Math.Max(0,possible-pending-usual);
+                    if (mobility!=null)
+                    {
+                        var evidence=mobility.Evidence;
+                        evidence.Numbers["reachable_host_offers"]=slots.Count(p=>p.Value>0);
+                        evidence.Numbers["proposed"]=usual;
+                        evidence.Text["choice"]=seek>0 ? (usual>0?"seek_host":
+                            permits==0 && possible>preferred?"wait_for_departure":"wait_for_credible_host")
+                            : mobility.Remain>0?"retain_local":"wait_for_food";
+                        foreach(var offer in slots.Where(p=>choices[p.Key].Amount<p.Value))
+                            evidence.Refs.Add(choices[offer.Key].Offer.Id);
+                        result.Facts.Add(evidence);
+                    }
                     board.Numbers["return_requested"] = returning;
                     board.Numbers["housing_requested"] = pending;
                     // At this cutoff everyone in the unsheltered count is physically still present.
@@ -208,7 +350,16 @@ namespace MingMo.Core
                     board.Numbers["last_received_refusals"] = refusals.Values.Where(r=>r.Status=="received" &&
                         r.ReceivedMonth==input.Month-1 && r.Values.S("origin")==source).Sum(r=>r.Values.N("declined"));
                     board.Numbers["housing_without_reachable_offer"] = choices.Count==0 ? exposed : 0;
-                    if (pressure>pending+usual) WaitForPlacement(source,pressure-pending-usual,
+                    // Attribute only requests with known capacity to the gate.
+                    // The remaining unmet needs already lacked an available host.
+                    if (blocked>0) WaitForPlacement(source,blocked,"departure_limit");
+                    long unplaced=fromHousing-pending+seek-usual-blocked;
+                    if (displacement?.S("choice") == "wait" && displacement.N("alternatives") > 0)
+                    {
+                        WaitForPlacement(source, fromHousing, "wait_for_safer_offer", displacement.S("intent"));
+                        unplaced -= fromHousing;
+                    }
+                    if (unplaced>0) WaitForPlacement(source,unplaced,
                         choices.Count==0?"no_reported_open_host":"offered_places_limited");
                 }
                 foreach (var host in petitions) AdmitAtHost(host.Key,host.Value);
@@ -217,7 +368,8 @@ namespace MingMo.Core
                     if (!result.State.Rows.TryGetValue("shelter/"+rid,out var board)) continue;
                     var fact = new Fact{Topic="regional_shelter_balance",Subject=rid,Basis="housing/"+rid+"/"+input.Month.ToString(System.Globalization.CultureInfo.InvariantCulture)};
                     foreach (var p in board.Numbers.Where(x=>!x.Key.StartsWith("from/",StringComparison.Ordinal) &&
-                                                            !x.Key.StartsWith("arrivals_seen/",StringComparison.Ordinal)))
+                                                            !x.Key.StartsWith("arrivals_seen/",StringComparison.Ordinal) &&
+                                                            !x.Key.StartsWith("hosted_exit/",StringComparison.Ordinal)))
                         fact.Numbers[p.Key]=p.Value;
                     if (board.Text.TryGetValue("service_receipt",out var receipt)) fact.Text["service_receipt"]=receipt;
                     fact.Refs.AddRange(board.Refs);
@@ -226,7 +378,8 @@ namespace MingMo.Core
             }
 
             private long Petition(string source,string purpose,long limit,Dictionary<string,long> capacity,
-                                  Dictionary<string,Bid> choices,SortedDictionary<string,List<MovementRequest>> petitions)
+                                  Dictionary<string,Bid> choices,SortedDictionary<string,List<MovementRequest>> petitions,
+                                  Dictionary<string, Fact> homeChoices = null)
             {
                 if (limit<=0) return 0;
                 long proposed=0;
@@ -236,6 +389,7 @@ namespace MingMo.Core
                     var bid=new Bid{Amount=part.Value,Partner=part.Key,Path=offer.Path,Offer=offer.Offer};
                     if (!petitions.TryGetValue(part.Key,out var list)) petitions[part.Key]=list=new List<MovementRequest>();
                     list.Add(new MovementRequest{Source=source,Purpose=purpose,Choice=bid});
+                    if (homeChoices != null) homeChoices[part.Key].Numbers["proposed"] = part.Value;
                     offer.Amount-=part.Value;
                     proposed+=part.Value;
                 }

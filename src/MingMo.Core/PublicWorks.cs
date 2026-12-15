@@ -29,8 +29,7 @@ namespace MingMo.Core
                 foreach (var t in pair.Value.Text) row.Text[t.Key]=t.Value;
                 row.Refs.AddRange(pair.Value.Refs);
             }
-            var roads=new Economy.Roads(input.Opening.Routes.Values.Where(e=>input.RouteRoom.TryGetValue(e.Id,out long room)&&room>0)
-                .Select(e=>(e.Id,e.Origin,e.Destination,e.TravelDays)));
+            var roads=Economy.Roads.ForHire(input,input.Opening.Routes.Values);
             foreach (var rid in input.Opening.Regions.Keys) Perform(input,output,rid);
             foreach (var p in input.Opening.Polities.Values) Fund(input,output,roads,p);
             return output;
@@ -45,8 +44,27 @@ namespace MingMo.Core
             if (office.S("controller")!=j.Controller) ++backlog;
             office.Text["collector"]=j.Collector;
             office.Text["controller"]=j.Controller;
-            if (input.Month%6==0 && works>0) --works;
-            if (input.Month%4==0 && slots>0) --slots;
+            // Bind real work to the locally observed service chosen when
+            // labor was called. A completed work does not move every month
+            // to whichever route currently has the highest demand.
+            bool dynamicRoads=input.Environment.Rows.TryGetValue("relay/"+rid,out var traffic);
+            var localRoads=input.Opening.Routes.Values.Where(e=>e.Origin==rid);
+            string preferred=dynamicRoads?localRoads.Where(e=>traffic.N(e.Id)>0)
+                .OrderByDescending(e=>traffic.N(e.Id)).ThenBy(e=>e.Id,StringComparer.Ordinal)
+                .Select(e=>e.Id).FirstOrDefault()??"":"";
+            if (input.Month%6==0 && works>0)
+            {
+                --works;
+                if(dynamicRoads)
+                {
+                    string expired=localRoads.Where(e=>office.N("maintained/"+e.Id)>0)
+                        .OrderBy(e=>traffic.N(e.Id)).ThenBy(e=>e.Id,StringComparer.Ordinal).Select(e=>e.Id).FirstOrDefault();
+                    if(expired!=null)office.Numbers["maintained/"+expired]--;
+                }
+            }
+            bool timed=Continuity.AppointmentBook.Timed(input);
+            if(timed)Continuity.AppointmentBook.Review(input,output,rid,ref backlog,ref slots);
+            else if (input.Month%4==0 && slots>0) --slots;
             long remaining=Math.Max(0,input.Accounts[rid].AbleWorkers/25), used=0;
             bool clothRequired=input.PreviousFacts.TryGetValue("nonfarm",out var industrial);
             long stock=office.N("cloth_stock"),clothUsed=0;
@@ -60,8 +78,44 @@ namespace MingMo.Core
                 foreach(var delivery in industrial.Where(f=>f.Topic=="cloth_provided" && f.Subject==rid))
                     LocalInstitutions.Store(output.State,rid,"cloth",delivery.N("amount"),delivery,input.Month-1);
             }
+            bool actual=Game.IsEmploymentBaseline(input.Options);
+            Record road=null;
+            if(actual)
+            {
+                // Like recovery shifts, a call in M is worked in M+1 and reported in M+2.
+                road=output.State.Row("road_shift/"+rid+"/"+(input.Month%2));
+                if(road.N("work_month")==input.Month-1 && road.N("requested")>0)
+                {
+                    Fact crew=input.PreviousFacts.TryGetValue("environment",out var prior)
+                        ? prior.SingleOrDefault(f=>f.Subject==rid && f.Topic=="region_social_settled" && f.N("month")==input.Month-1) : null;
+                    long done=Math.Min(8-works,Math.Min(road.N("requested"),World.RoutineWorkers(crew)));
+                    if(clothRequired)done=Math.Min(done,stock);
+                    var result=new Fact {Topic=done>0?"public_service_performed":"route_upkeep_unfilled",Subject=rid,Basis=road.S("basis")};
+                    result.Text["polity"]=road.S("polity");result.Text["purpose"]="route_upkeep";
+                    result.Numbers["funded"]=road.N("funded");result.Numbers["requested"]=road.N("requested");
+                    result.Numbers["units"]=result.Numbers["workers_used"]=done;
+                    result.Numbers["labor_month"]=input.Month-1;result.Numbers["effective_month"]=input.Month+1;
+                    if(crew!=null)result.Refs.Add(crew.Basis.Length>0?crew.Basis:"region_social_settled/"+rid+"/"+(input.Month-1));
+                    if(clothRequired && done>0)
+                    {
+                        stock-=done;clothUsed+=done;
+                        LocalInstitutions.Consume(output.State,rid,"cloth",done,result);
+                    }
+                    if(dynamicRoads)
+                    {
+                        string edge=road.S("edge");
+                        if(edge=="" || !localRoads.Any(e=>e.Id==edge))throw new InvalidOperationException("Unassigned upkeep");
+                        result.Text["edge"]=edge;
+                        string key="maintained/"+edge;
+                        office.Numbers[key]=checked(office.N(key)+done);
+                    }
+                    works+=done;output.Facts.Add(result);
+                }
+                road.Numbers["requested"]=road.Numbers["funded"]=0;
+            }
             var receipts=input.Observations("region:"+rid,"investment_settled")
                 .OrderBy(v=>v.SourceMonth).ThenBy(v=>v.Source,StringComparer.Ordinal).ThenBy(v=>v.Values.S("purpose"),StringComparer.Ordinal).ToList();
+            if(timed)Continuity.JusticeBook.Open(input,output.State,office,rid);
             foreach(var notice in receipts.Where(o=>o.Values.S("purpose")=="civil_justice"))
             {
                 var v=notice.Values;string key="justice_payment/"+notice.Source;
@@ -69,6 +123,7 @@ namespace MingMo.Core
                    notice.ReceivedMonth<=0 || notice.ReceivedMonth>input.Month || notice.SourceMonth>=input.Month) continue;
                 office.Numbers[key]=notice.SourceMonth;
                 if(v.S("polity")!=j.Controller || v.N("amount")<=0) continue;
+                if(timed && !Continuity.JusticeBook.Fund(input,output.State,rid,notice))continue;
                 office.Numbers["justice_credits"]=checked(office.N("justice_credits")+v.N("amount"));
                 office.Numbers["justice_financed"]=checked(office.N("justice_financed")+v.N("amount"));
             }
@@ -77,7 +132,7 @@ namespace MingMo.Core
             CivilJustice.Process(input,output,rid,office,reserved);
             RegionalOffice.Work(input,output,rid,reserved);
             bool localBoard=LocalInstitutions.QualifiedCandidates(input,office,rid)!=long.MaxValue;
-            if(localBoard)LocalInstitutions.OpenSelection(input,output,rid);
+            if(localBoard || timed)LocalInstitutions.OpenSelection(input,output,rid);
             foreach (var notice in receipts.Where(o=>o.Values.S("purpose")!="civil_justice"))
             {
                 var v=notice.Values;
@@ -88,7 +143,7 @@ namespace MingMo.Core
                 long funded=v.N("amount"), service=Math.Min(remaining,funded);
                 if (purpose=="commission_review")
                 {
-                    if(localBoard){LocalInstitutions.Commission(input,output,rid,notice);continue;}
+                    if(localBoard || timed){LocalInstitutions.Commission(input,output,rid,notice);continue;}
                     long left=Math.Max(0,input.Accounts[rid].QualifiedServiceWorkers-output.OfficeHoursUsed[rid]);
                     service=Math.Min(Math.Min(service,left),backlog);
                     output.OfficeHoursUsed[rid]=checked(output.OfficeHoursUsed[rid]+service);
@@ -98,8 +153,31 @@ namespace MingMo.Core
                 }
                 else if (purpose=="route_upkeep")
                 {
+                    if(dynamicRoads && preferred=="")continue;
                     service=Math.Min(service,8-works);
+                    if(actual)
+                    {
+                        service=Math.Min(service,8-works-used);
+                        if(clothRequired)service=Math.Min(service,Math.Max(0,stock-used));
+                        if(service<=0)continue;
+                        road.Numbers["work_month"]=input.Month+1;
+                        road.Numbers["requested"]+=service;
+                        road.Numbers["funded"]=checked(road.N("funded")+funded);
+                        road.Text["basis"]=notice.BatchId;road.Text["polity"]=pid;
+                        var call=new Fact {Topic="route_upkeep_requested",Subject=rid,Basis=notice.BatchId};
+                        call.Numbers["work_month"]=input.Month+1;call.Numbers["requested"]=service;
+                        if(dynamicRoads)road.Text["edge"]=call.Text["edge"]=preferred;
+                        call.Numbers["funded"]=funded;call.Refs.Add(notice.Id);
+                        output.Facts.Add(call);
+                        remaining-=service;used+=service;
+                        continue;
+                    }
                     if(clothRequired) {service=Math.Min(service,stock);stock-=service;clothUsed+=service;}
+                    if(dynamicRoads)
+                    {
+                        string assignedLane="maintained/"+preferred;
+                        office.Numbers[assignedLane]=checked(office.N(assignedLane)+service);
+                    }
                     works+=service;
                 }
                 else continue;
@@ -125,9 +203,20 @@ namespace MingMo.Core
             office.Numbers["slots"]=slots;
             office.Numbers["public_labor"]=checked(used+recoveryLabor);
             output.AdminBonus[rid]=slots;
-            if (works>0)
+            if(dynamicRoads)
             {
-                var lane=input.Opening.Routes.Values.Where(e=>e.Origin==rid)
+                long assigned=0;
+                foreach(var lane in localRoads)
+                {
+                    long slotsHere=office.N("maintained/"+lane.Id);
+                    if(slotsHere>0)output.CapacityBonus[lane.Id]=slotsHere;
+                    assigned+=slotsHere;
+                }
+                if(assigned!=works)throw new InvalidOperationException("Misdirected upkeep for "+rid);
+            }
+            else if (works>0)
+            {
+                var lane=localRoads
                     .OrderByDescending(e=>e.Capacity).ThenBy(e=>e.Id,StringComparer.Ordinal).FirstOrDefault();
                 if (lane!=null) output.CapacityBonus[lane.Id]=works;
             }
@@ -186,25 +275,38 @@ namespace MingMo.Core
             {
                 var application=RegionalOffice.Application(input,previous,p.Id,c.Place);
                 limit=Math.Min(2,application.Values.N("units"));
-                previous.Text["last_register_place"]=c.Place;
-                previous.Numbers["register_allocation/"+c.Place]=input.Month;
-                previous.Numbers.Remove("register_waiting_since/"+c.Place);
             }
             var claim=new FlowProposal { Kind="investment",Origin="treasury:"+p.Id,Destination=c.Place,
                 Route=c.Route.Edges.ToList(),Silver=Math.Min(limit,free),Priority=24,Purpose=c.Purpose,Basis=c.Basis };
             output.Flows.Add(claim);
-            previous.Numbers["month"]=input.Month;
-            previous.Text["region"]=c.Place;
-            previous.Text["purpose"]=c.Purpose;
             var fact=new Fact { Topic="public_appropriation_proposed",Subject=c.Place,Basis=c.Basis };
             if(extend)
             {
-                previous.Numbers["completed_commission_used"]=completed.SourceMonth;
+                if(Game.IsEmploymentBaseline(input.Options))fact.Numbers["completion_source_month"]=completed.SourceMonth;
+                else previous.Numbers["completed_commission_used"]=completed.SourceMonth;
                 fact.Text["reason"]="extend_completed_register";fact.Text["previous_office"]=completed.Values.S("region");
                 fact.Refs.Add(completed.Id);fact.Refs.AddRange(completed.Values.Refs);
             }
             fact.Text["polity"]=p.Id;fact.Text["purpose"]=c.Purpose;fact.Numbers["amount"]=claim.Silver;
             output.Facts.Add(fact);
+            if(!Game.IsEmploymentBaseline(input.Options))CommitAllocation(previous,fact,input.Month);
+        }
+
+        // Only dispatch spends a funding turn. Unfilled petitions retain their
+        // original place in the queue and their commission-extension evidence.
+        internal static void CommitAllocation(Record budget,Fact proposal,int month)
+        {
+            budget.Numbers["month"]=month;
+            budget.Text["region"]=proposal.Subject;
+            budget.Text["purpose"]=proposal.S("purpose");
+            if(proposal.S("purpose")==RegionalOffice.Purpose)
+            {
+                budget.Text["last_register_place"]=proposal.Subject;
+                budget.Numbers["register_allocation/"+proposal.Subject]=month;
+                budget.Numbers.Remove("register_waiting_since/"+proposal.Subject);
+            }
+            if(proposal.N("completion_source_month")>0)
+                budget.Numbers["completed_commission_used"]=proposal.N("completion_source_month");
         }
     }
 }

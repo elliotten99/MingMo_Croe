@@ -43,6 +43,7 @@ namespace MingMo.Core
 
         private static long DueCash(WorldState d,string id,int month)
         {
+            if(d.Domains.TryGetValue(DayFrame,out var frame))return KnownDueCash(d,frame,id);
             return checked(d.Credits.Values.Where(c=>c.Borrower==id&&c.DueMonth<=month)
                 .Sum(c=>Math.Max(0,c.Principal-c.Repaid-c.InRepayment))+
                 d.RentClaims.Values.Where(r=>r.Payer==id&&r.DueMonth<=month).Sum(r=>Math.Max(0,r.Assessed-r.Paid-r.InPayment)));
@@ -51,6 +52,27 @@ namespace MingMo.Core
         // Only actual acquisitions enter the inventory cost book. Pooled bought goods
         // leave at their proportional historical cost, rounded up until the final unit.
         // A mixed-purpose financed purchase stays ineligible for wages in its entirety.
+        private static void PrepareDailyGrainCost(Account source,long absorbed,SortedDictionary<string,long> posting)
+        {
+            if(absorbed==0)return;
+            var scratch=new Account { Id=source.Id };
+            foreach(string bucket in new[]{"restricted","unverified","business"})
+            {
+                string prefix=StockBook+"grain/"+bucket+"/";
+                foreach(string unit in new[]{"units","cost"})
+                    if(source.Numbers.TryGetValue(prefix+unit,out var amount))scratch.Numbers.Add(prefix+unit,amount);
+            }
+            TakeCommercialStock(scratch,"grain",absorbed);
+            // ChargeShare drops a zero. Persist a zero in the prepared write
+            // set so the same key can be dropped on commit, never left stale.
+            foreach(string bucket in new[]{"restricted","unverified","business"})
+            {
+                string prefix=StockBook+"grain/"+bucket+"/";
+                foreach(string unit in new[]{"units","cost"})
+                    if(source.Numbers.ContainsKey(prefix+unit))posting[prefix+unit]=scratch.N(prefix+unit);
+            }
+        }
+
         private static Fact TakeCommercialStock(Account a,string item,long units,bool commercialSale=false,bool recordProductionEvidence=false)
         {
             var row=new Fact{Topic="sale_inventory_basis",Subject=a.Id};
@@ -74,8 +96,27 @@ namespace MingMo.Core
             return row;
         }
 
+        // Separate a cash outlay from the carrying price of the acquired stock.
+        // The outlay only limits future attributable own-crop earnings. The
+        // dispatch already moved the money. It must never debit cash again.
+        private const string CottonOutlay=StockBook+"cotton_outlay/";
+
         private void RecordSale(WorldState d,Batch batch,FlowPool pool,long units,long silver,long restricted,long ownEarningsSpent)
         {
+            if(UsesEmployment && PrivateWorkEnabled && pool.Kind=="fiber_trade")
+            {
+                long ordinary=OwnCashSpent(silver,restricted);
+                long uncredited=OwnCashSpent(ordinary,ownEarningsSpent);
+                if(uncredited>0)
+                {
+                    var owner=d.Accounts[pool.Destination];
+                    string key=CottonOutlay+pool.Id;
+                    if(pool.StartMonth!=batch.Month||pool.BatchId!=batch.Id||
+                        checked(owner.N(key)+uncredited)>pool.Silver)
+                        throw new InvalidOperationException("Cotton outlay does not match its dispatch");
+                    Add(owner,key,uncredited);
+                }
+            }
             if(!EarnedLivelihood)return;
             if(!IsTrade(pool.Kind))
             {
@@ -99,6 +140,7 @@ namespace MingMo.Core
 
         private static Fact ShippedBasis(WorldState d,FlowPool goods)
         {
+            if(goods.StartMonth>d.Month && TryDailySaleBasis(d,goods,out var basis))return basis;
             if(!d.Batches.TryGetValue(goods.StartMonth,out var batch)||!batch.Facts.TryGetValue("settlement",out var rows))
                 throw new InvalidOperationException("Missing dispatched merchandise cost basis");
             return rows.Single(f=>f.Topic=="sale_inventory_basis"&&f.Basis==goods.Id);
@@ -147,14 +189,14 @@ namespace MingMo.Core
             // Initial and locally harvested cotton belongs to the original textile
             // profile. Purchased or restricted fibre never falls into this residual.
             long cotton=goods.Fiber>0?(long)((BigInteger)payment.Silver*basis.N("unpriced_units")/units):0;
-            materialCost.TryGetValue(rid,out var currentCost);
-            long cover=Math.Min(currentCost,cotton);materialCost[rid]=currentCost-cover;
+            long cover=CoverCottonOutlay(d,b,payment,cotton,materialCost);
             if(cotton>cover)Add(holder,CottonIncome+key,cotton-cover);
             var f=new Fact{Topic="commodity_margin_settled",Subject=rid,Basis=payment.Id};
             f.Refs.Add(goods.Id);f.Refs.Add(key);f.Text["commodity"]=basis.S("commodity");
             f.Numbers["actual_silver"]=payment.Silver;f.Numbers["verified_sales"]=business;
             f.Numbers["cost_basis"]=cost;f.Numbers["realized_loss"]=loss;f.Numbers["loss_recovered"]=recovered;
             f.Numbers["net_earnings"]=net;f.Numbers["original_cotton_proceeds"]=cotton-cover;
+            if(UsesEmployment)f.Numbers["cotton_outlay_covered"]=cover;
             f.Numbers["restricted_units"]=basis.N("restricted_units"); Journal(b,f);
         }
 
@@ -222,7 +264,7 @@ namespace MingMo.Core
             }
             var ordered=sources.OrderBy(x=>x.Note.SourceMonth).ThenBy(x=>x.Note.Id,StringComparer.Ordinal).ToList();
             var policy=opening.Regions[buyer.Location].S("port_merchant_policy","turnover");
-            long reserve=Math.Max(1,opening.PrivateHolders[buyer.Id].OpeningSilver/(policy=="keep_partners"?2:policy=="spread"?3:4));
+            long reserve=Economy.PortReserve(opening.PrivateHolders[buyer.Id],policy);
             if(ordered.Count==0||ordered[0].Note.Id!=p.Basis||sources.Sum(x=>x.Amount)>p.Silver||
                 p.Silver>Math.Max(0,buyer.Silver-buyer.WorkingCapital-DueCash(d,buyer.Id,batch.Month)-reserve))return false;
             c.Reinvestment=ordered.Select(x=>new KeyValuePair<string,long>(x.Note.Id,x.Amount)).ToList();

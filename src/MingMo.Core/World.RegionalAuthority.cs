@@ -1,15 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.People.Nature;
 
 namespace MingMo.Core
 {
     public sealed partial class World
     {
+        private bool HasPopulationPostings(Batch batch) =>
+            rules["environment"].PublishesPopulationReceipts ||
+            batch.Facts["environment"].Any(f=>f.Topic=="region_environment_settled" &&
+                (f.Numbers.ContainsKey("births") || f.Numbers.ContainsKey("deaths")));
+
         private void PreviousRegionalOutcomes(MonthInput input,string domain)
         {
             if(state.Month==0)return;
-            var prior=state.Batches[state.Month].Facts;
+            var previous=state.Batches[state.Month];
+            var prior=previous.Facts;
+            // A compatibility environment may never have published population
+            // receipts. Once a batch declares life postings, verify the full cut.
+            if(domain=="environment" && HasPopulationPostings(previous))
+                input.PreviousFacts[CommittedGroupLife.EnvironmentInput]=
+                    CommittedGroupLife.ForEnvironment(previous,state.FlowPools);
             if(domain=="public")
                 input.PreviousFacts["environment"]=WorldSave.Copy(prior["environment"].Where(f=>
                     f.Topic=="region_environment_settled"||f.Topic=="region_social_settled"||
@@ -17,6 +29,47 @@ namespace MingMo.Core
             if(domain=="history"||domain=="environment"||domain=="economy")
                 input.PreviousFacts["public"]=WorldSave.Copy(prior["public"].Where(f=>f.Topic=="local_recovery_completed" ||
                     domain=="environment" && CompositionEnabled && f.Topic=="clerical_training_completed").ToList());
+        }
+
+        // A rejected amount stays in the treasury. Only a posted pool changes custody.
+        private void RecordAppropriations(WorldState draft,Batch batch,DomainPlan plan,SortedDictionary<string,long> room)
+        {
+            var grants=plan.Flows.Where(f=>f.Kind=="investment").GroupBy(f=>
+                Key("flow",Number(batch.Month),f.Kind,f.Origin,f.Destination,f.Purpose,string.Join("|",f.Route),f.Basis,f.Authorization));
+            foreach(var group in grants)
+            {
+                var grant=group.First();
+                long requested=group.Sum(f=>f.Silver);
+                draft.FlowPools.TryGetValue(group.Key,out var pool);
+                long sent=pool?.Silver??0;
+                var fact=new Fact {Topic="appropriation_disposition",Subject=grant.Destination,Basis=grant.Basis};
+                fact.Text["origin"]=grant.Origin;
+                fact.Text["purpose"]=grant.Purpose;
+                fact.Numbers["proposed"]=requested;
+                fact.Numbers["dispatched"]=sent;
+                fact.Numbers["returned"]=requested-sent;
+                if(pool!=null)fact.Refs.Add(pool.Id);
+                if(sent>0)
+                {
+                    var proposal=plan.Facts.FirstOrDefault(f=>f.Topic=="public_appropriation_proposed" &&
+                        f.Subject==grant.Destination && f.Basis==grant.Basis && f.S("purpose")==grant.Purpose &&
+                        "treasury:"+f.S("polity")==grant.Origin);
+                    if(proposal!=null)
+                    {
+                        var budget=draft.Domains["public"].Row("budget/"+proposal.S("polity"));
+                        PublicWorks.CommitAllocation(budget,proposal,batch.Month);
+                    }
+                }
+                if(sent<requested)
+                {
+                    bool competent=draft.Jurisdictions.TryGetValue(grant.Destination,out var j) &&
+                        (grant.Origin=="treasury:"+j.Controller || grant.Origin=="treasury:"+j.Collector);
+                    fact.Text["reason"]=!competent?"authority_changed":
+                        HireLegs(grant.Route).Any(blocked.Contains)?"route_closed":
+                        HireLegs(grant.Route).Any(e=>!room.TryGetValue(e,out var slots) || slots==0)?"route_capacity":"unfunded_or_invalid";
+                }
+                batch.Facts["public"].Add(fact);
+            }
         }
 
         private void AddProvisionClaims(WorldState draft,Batch batch,SortedDictionary<string,DomainPlan> plans,List<Claim> claims,SortedDictionary<string,long> room)
@@ -51,7 +104,8 @@ namespace MingMo.Core
                 if(lots==0)continue;
                 // Each funded grain unit pays for one equivalent outbound service place.
                 // Ordinary goods, returning payments and migration use this same corridor.
-                var usable=opening.Routes.Where(e=>!blocked.Contains(e.Key)&&room[e.Key]>=grainUnit);
+                var usable=opening.Routes.Where(e=>atlas==null?!blocked.Contains(e.Key)&&room[e.Key]>=grainUnit:
+                    CanHireFrom(e.Value,p.Region,room,CloseAt(batch.Month*30L),grainUnit));
                 var path=new Economy.Roads(usable.Select(e=>(e.Key,e.Value.Origin,e.Value.Destination,e.Value.TravelDays)))
                     .Find(p.Region,p.Target);
                 if(path==null)continue;

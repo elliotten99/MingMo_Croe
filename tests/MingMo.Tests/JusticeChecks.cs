@@ -143,16 +143,29 @@ namespace MingMo.Tests
             v.Text["from"]="estate:xian:predecessor";v.Text["to"]="estate:xian:successor";v.Text["right_kind"]="title";
             v.Text["parcel_id"]="land/xian/leasehold";v.Numbers["area"]=8;v.Numbers["expected_version"]=1;
             v.Refs.Add("land-source/1");Grant(i,1,3);
+            Run(i,2);
+            Check(!i.State.Rows.ContainsKey("case/title/xian/1") && i.State.Rows[District].N("justice_spent")==0,
+                "an unbound regional petition consumed the court's authority");
+
+            i=Fixture();var policy=i.Options.Parameters["land"]=new Record();
+            policy.Numbers[LandTenure.SyntheticRegionalDeathInheritance]=1;
+            // Use the actual output of the opt-in land rule, including its existing holders and parcel.
+            i.Month=1;i.MonthOfYear=1;i.Year=1644;
+            i.Accounts[District].Deaths=i.Opening.Regions[District].N("succession_death_threshold");
+            var publicState=i.State;i.State=LandTenure.Initial(i.Opening);
+            var petition=LandTenure.Plan(i).Signals.Single(s=>s.Topic=="inheritance_petition" && s.Sender=="region:"+District);
+            i.State=publicState;n=Add(i,"inheritance_petition",1);n.Values=petition.Values;v=n.Values;
+            string caseId=v.S("case_id");Grant(i,1,3);
             Run(i,2);Run(i,3);Run(i,4);var result=Run(i,5);
             var warrant=result.Signals.Single(s=>s.Topic=="inheritance_warrant");
             var delivered=Add(i,warrant.Topic,5);delivered.Values=warrant.Values;
             var receipt=Add(i,"inheritance_execution_receipt",6);
-            receipt.Values.Text["case_id"]="title/xian/1";receipt.Values.Text["from"]=v.S("from");
+            receipt.Values.Text["case_id"]=caseId;receipt.Values.Text["from"]=v.S("from");
             receipt.Values.Text["to"]=v.S("to");receipt.Values.Text["parcel_id"]=v.S("parcel_id");
             receipt.Values.Text["result"]="refused";receipt.Values.Text["reason"]="stale_title_version";
             receipt.Values.Numbers["area"]=0;receipt.Values.Refs.Add(delivered.Id);
             Run(i,7);
-            Check(Case(i,"title/xian/1").S("stage")=="refused" && Case(i,"title/xian/1").N("executed")==0,
+            Check(Case(i,caseId).S("stage")=="refused" && Case(i,caseId).N("executed")==0,
                   "a rejected local title writ became a transfer");
         }
 

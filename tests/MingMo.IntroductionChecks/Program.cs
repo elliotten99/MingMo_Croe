@@ -1,0 +1,128 @@
+using MingMo.Core;
+using MingMo.Core.Continuity;
+using System.Reflection;
+
+static class IntroductionChecks
+{
+    const string Option="v5/market/introductions";
+    static readonly FieldInfo Data=typeof(World).GetField("state",BindingFlags.Instance|BindingFlags.NonPublic);
+    static void Check(bool ok,string why)
+    {
+        if(!ok)throw new InvalidDataException(why);
+    }
+    static World Open(bool enabled=true,bool atlas=true)
+    {
+        var options=new WorldOptions{StartYear=1627};
+        options.Parameters["v5/opening/carry"]=new Record{Numbers={["yield_bp"]=8500},
+            Text={["basis"]="synthetic_prior_cycle"}};
+        options.Parameters[Option]=new Record{Numbers={["enabled"]=enabled?1:0}};
+        if (!atlas) options.Parameters["v5/atlas"]=new Record{Numbers={["enabled"]=0}};
+        return Game.OpenWorld(options);
+    }
+
+    static void Main(string[] args)
+    {
+        // Keep the original day-cost acceptance, including the 210-day
+        // bound. Physical transit permits the full first agricultural year.
+        Exercise(210,false);
+        Exercise(args.Length>0?int.Parse(args[0]):365,true);
+    }
+
+    static void Exercise(int duration,bool geographic)
+    {
+        var w=Open(atlas:geographic);
+        var routes=w.ReadWorldMap().Rows;
+        int stale=0;
+        var initial=w.Conservation();
+        int prepared=0,sent=0,responses=0,ordered=0,loads=0,received=0,paid=0;
+        long shipped=0,delivered=0;
+        string proof=null;
+        int sentOn=0,firstReview=0;
+        for(int d=1; d<=duration; d++)
+        {
+            w.AdvanceTo(d);
+            var state=(WorldState)Data.GetValue(w);
+            var rows=state.Domains[World.DayFrame].Rows;
+            var balance=w.Conservation();
+            Check(initial.N("people")+balance.N("births")-balance.N("deaths")==balance.N("people") &&
+                initial.N("grain")+balance.N("produced")-balance.N("consumed")==balance.N("grain") &&
+                initial.N("silver")==balance.N("silver"),"regional custody D"+d);
+            foreach(var pair in rows.Where(x=>x.Key.StartsWith("introduction/",StringComparison.Ordinal)))
+            {
+                var r=pair.Value;
+                if(r.N("worked_day")!=d)continue;
+                string broker=r.S("via");
+                Check(r.N("cut")<d&&r.N("input_through")==d-1&&rows["administration/"+broker].N("introduction_today")==1,
+                    "additional work without staff");
+                Check(r.Refs.Count==2&&r.Refs[0]!=r.Refs[1],"two separate market reports required");
+                foreach(var id in r.Refs)
+                {
+                    var note=state.SignalPools[id];
+                    Check(note.Recipient=="region:"+broker&&note.Status=="received"&&note.Values.N("post_readable_day")<=d&&
+                      note.Values.N("post_sent_day")>=d-90,"unseen or stale report");
+                }
+                if(proof==null)
+                {
+                    proof=r.Refs[0];firstReview=d;sentOn=(int)state.SignalPools[proof].Values.N("post_sent_day");
+                    Console.WriteLine($"First review D{d} {r.S("seller")}>{broker}>{r.S("buyer")}");
+                }
+                prepared++;
+            }
+            foreach(var pair in rows.Where(x=>x.Key.StartsWith("granary/order/",StringComparison.Ordinal)&&
+                x.Value.S("purpose")=="market_introduction"))
+            {
+                var r=pair.Value;
+                if(r.N("inquiry_day")==d)sent++;
+                if(r.N("quoted_day")==d)
+                {
+                    responses++;
+                    long durationInDays=routes["edge/"+r.S("broker_leg")].N("service_days");
+                    Check(r.N("inquiry_received")>=r.N("inquiry_day")+durationInDays &&
+                        r.N("inquiry_received")<d,"seller responded before receiving a dated request");
+                    if (d-r.N("inquiry_day")>30)
+                    {
+                        stale++;
+                        Check(r.N("offered")==0,"offered grain against an expired request");
+                    }
+                }
+                if(r.N("ordered_day")==d)ordered++;
+                if(r.N("dispatched_day")==d)
+                {
+                    var flow=state.FlowPools[r.S("goods")];
+                    Check(flow.Route.Count==2&&flow.ReturnRoute.Count==2&&r.N("inquiry_day")>r.N("worked_day")&&
+                        r.N("inquiry_received")>r.N("inquiry_day")&&r.N("quoted_day")>r.N("inquiry_received")&&
+                        r.N("heard_day")>r.N("quoted_day")&&r.N("ordered_day")>r.N("heard_day")&&r.N("escrow")>=0&&
+                        d>r.N("broker_day")&&r.N("broker_day")>r.N("ordered_day")&&r.N("urgent_request")==0,
+                        "unauthorized or instantaneous delivery");
+                    loads++;shipped+=flow.Grain;
+                    if(loads<=3)Console.WriteLine($"D{d} {flow.Origin}>{r.S("via")}>{flow.Destination} {flow.Grain} grain");
+                }
+                if(r.N("delivered_day")==d){received++;delivered+=r.N("grain");}
+                if(r.N("paid_day")==d){paid++;Check(r.N("delivered_day")<d,"advance payment");}
+            }
+        }
+        Console.WriteLine($"geographic={geographic} late={stale} D{duration} reviewed {prepared} sent {sent} replies {responses} signed {ordered} dispatched {loads}/{shipped} delivered {received}/{delivered} remitted {paid}");
+        Check(prepared>0&&sent>0&&responses>0&&ordered>0&&shipped>0&&delivered>0&&paid>0,"missing civilian supply path");
+        Check(paid<=received&&received<=loads&&delivered<=shipped,"overdelivery");
+        if(!geographic)return;
+        Check(stale>0,"unexercised long inquiry");
+        var control=Open(false);
+        control.AdvanceTo(firstReview);
+        Check(control.ReadWorldDay().Rows.Keys.All(k=>!k.StartsWith("introduction/",StringComparison.Ordinal)),"disabled introductions");
+        var cut=Open();
+        cut.AdvanceTo(sentOn);
+        cut.WithholdStatistic(proof,"introduction-hold");
+        cut.AdvanceTo(firstReview);
+        Check(!cut.ReadWorldDay().Rows.Any(p=>p.Key.StartsWith("introduction/",StringComparison.Ordinal)&&p.Value.Refs.Contains(proof)),
+            "withheld evidence was reused");
+        var timed=Open();
+        timed.AdvanceToSecond((firstReview-1L)*86400+12*3600+9);
+        var mid=timed.ReadWorldTime().Rows.Where(p=>p.Key.StartsWith("introduction/",StringComparison.Ordinal))
+            .Select(p=>p.Value).First(n=>n.N("worked_day")==firstReview);
+        Check(mid.N("seconds")==4*3600 && mid.S("status")=="working","lunch break earned time");
+        var copy=Game.Restore(timed.Save());
+        timed.AdvanceTo(firstReview+1);
+        copy.AdvanceTo(firstReview+1);
+        Check(copy.StateHash()==timed.StateHash(),"interrupt changed review");
+    }
+}

@@ -31,22 +31,13 @@ namespace MingMo.Core
 
         private void ShowRepairReceipts(MonthInput input,string domain)
         {
-            if(!RepairsEnabled || domain!="public" || state.Month==0)return;
+            if(UsesWorldDay || !RepairsEnabled || domain!="public" || state.Month==0)return;
             var deliveries=new List<Fact>();
             foreach(string id in state.Batches[state.Month].SettledFlows)
             {
                 var p=state.FlowPools[id];
                 if(!RepairDelivery(p.Kind))continue;
-                var f=new Fact{Topic="repair_materials_delivered",Subject=state.Accounts[p.Destination].Location,Basis=p.Id};
-                f.Refs.AddRange(new[]{p.Id,p.Authorization,p.Basis});
-                f.Text["case_id"]=p.Purpose;f.Text["seller"]=p.Origin;f.Text["kind"]=p.Kind;
-                if(state.SignalPools.TryGetValue(p.Basis,out var order) && order.Topic=="public_material_request")
-                {
-                    f.Text["controller"]=order.Values.S("controller");
-                    f.Text["family"]=order.Values.S("family");f.Text["operation"]=order.Values.S("operation");
-                }
-                f.Numbers["settled_month"]=p.SettledMonth;f.Numbers["tools"]=1;f.Numbers["building_material"]=1;f.Numbers["as_of"]=p.SettledMonth;
-                deliveries.Add(f);
+                deliveries.Add(RepairReceipt(p));
             }
             input.PreviousFacts["settlement"]=deliveries;
         }
@@ -55,7 +46,7 @@ namespace MingMo.Core
 
         private void HandOffRepairMaterials(WorldState draft,DomainPlan office)
         {
-            if(!RepairsEnabled || state.Month==0)return;
+            if(UsesWorldDay || !RepairsEnabled || state.Month==0)return;
             foreach(string id in state.Batches[state.Month].SettledFlows)
             {
                 var p=state.FlowPools[id];

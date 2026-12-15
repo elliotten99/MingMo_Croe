@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from core_source_inventory import unity_source_entries
 
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
@@ -19,8 +20,10 @@ bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
 files={}
 for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
     files["cli/"+name]=(bin_dir/name).read_bytes()
-for path in [*core.glob("*.cs"),core/"MingMo.Core.asmdef",core/"link.xml"]:
-    files["unity/Runtime/"+path.name]=path.read_bytes()
+for destination,path in unity_source_entries(core):
+    if destination in files:
+        raise ValueError("Duplicate managed package destination: "+destination)
+    files[destination]=path.read_bytes()
 files["unity/package.json"]=json.dumps({"name":"org.mingmo.world","version":"0.4.0","displayName":"MingMo aggregate world","unity":"2023.2","description":"Headless aggregate world rules."},indent=2).encode()
 for name in ("MACRO_WORLD.md","MANAGED_WORLD.md","MANAGED_RESULT.md","DEPTH_WORLD.md","REGIONAL_WORLD.md","WORLD_GATE_ONE.md","GATE_ONE_EXECUTION.md","LOCAL_INSTITUTIONS_REVIEW.md"):
     files["docs/"+name]=(root/"docs"/name).read_bytes()

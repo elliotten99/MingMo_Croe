@@ -21,10 +21,15 @@ namespace MingMo.Cli
         static int Run(string[] args)
         {
             var options=new WorldOptions();
-            string load=null, save=null, actor=null;
+            string load=null, save=null, actor=null, phase=null, phaseBase=null, worldBaseline=Game.CurrentBaseline;
             int day=90;
+            bool daySet=false,clock=false,worldInput=false,whole=false,explicitBaseline=false,journal=false;
+            long? second=null;
+            long asOf=0;
+            string query=null, origin=null, destination=null;
+            int lonE5=0,latE5=0;
             bool sampleMigrantSkills=false, localCrowdingHousing=false, marginalLocalWorks=false, reviewUncommittedGranary=false, reconfirmExpiredProject=false, reviewMaterialWindow=false;
-            bool newOptions=false, provenance=false, audit=false, trajectory=false, contentPack=false;
+            bool newOptions=false, provenance=false, audit=false, trajectory=false, contentPack=false, dailyPhaseCheckpoints=false;
             string evidenceRegion=null, recallTopic="";
             int? recallMonth=null;
             if (args.Length==2 && args[0]=="--inspect-legacy")
@@ -45,10 +50,29 @@ namespace MingMo.Cli
                     case "--seed": options.Seed=long.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--start-year": options.StartYear=int.Parse(Next(),CultureInfo.InvariantCulture);newOptions=true;break;
                     case "--opening-profile": options.Profile=Next();newOptions=true;break;
+                    case "--world-baseline":
+                        if(explicitBaseline)throw new ArgumentException("Select one world baseline.");
+                        explicitBaseline=true;worldBaseline=Next();newOptions=true;break;
+                    case "--whole": whole=true;newOptions=true;break;
+                    case "--daily-household-food":
+                        options.Parameters[World.DailyHouseholdFoodOption]=new Record();
+                        options.Parameters[World.DailyHouseholdFoodOption].Numbers["enabled"]=1;
+                        newOptions=true;break;
+                    case "--daily-phase-checkpoints":
+                        options.Parameters[World.DailyPhaseCheckpointOption]=new Record();
+                        options.Parameters[World.DailyPhaseCheckpointOption].Numbers["enabled"]=1;
+                        dailyPhaseCheckpoints=true;newOptions=true;break;
                     case "--production-attribution":
                         if (!options.Parameters.TryGetValue("earned_livelihood", out var attribution))
                             options.Parameters.Add("earned_livelihood", attribution = new Record());
                         attribution.Numbers["production_attribution_enabled"] = 1;
+                        goto case "--earned-livelihood";
+                    case "--worker-group-delivery":
+                        if (!options.Parameters.TryGetValue("earned_livelihood", out var groupDelivery))
+                            options.Parameters.Add("earned_livelihood", groupDelivery = new Record());
+                        groupDelivery.Numbers["worker_group_delivery_enabled"] = 1;
+                        newOptions=true;
+                        // Reuse the existing earned-livelihood -> private-employment option chain.
                         goto case "--earned-livelihood";
                     case "--earned-livelihood":
                         if (!options.Parameters.TryGetValue("earned_livelihood", out var business))
@@ -186,7 +210,32 @@ namespace MingMo.Cli
                     case "--close-corridor":
                         string a=Next(), b=Next();
                         options.BlockedRoutes.Add(a+">"+b);options.BlockedRoutes.Add(b+">"+a);newOptions=true;break;
-                    case "--day": day=int.Parse(Next(),CultureInfo.InvariantCulture);break;
+                    case "--day": day=int.Parse(Next(),CultureInfo.InvariantCulture);daySet=true;break;
+                    case "--map":
+                    case "--place-history":
+                    case "--region-route":
+                    case "--site-route":
+                    case "--terrain-e5":
+                        if(query!=null)throw new ArgumentException("Select a single map query.");
+                        query=flag;clock=true;
+                        if(flag=="--place-history")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
+                        if(flag=="--terrain-e5")
+                        {
+                            lonE5=int.Parse(Next(),CultureInfo.InvariantCulture);
+                            latE5=int.Parse(Next(),CultureInfo.InvariantCulture);
+                        }
+                        if(flag=="--region-route" || flag=="--site-route"){origin=Next();destination=Next();}
+                        break;
+                    case "--clock": clock=true;break;
+                    case "--journal": clock=true;journal=true;break;
+                    case "--at":
+                    case "--at-second":
+                        if(second.HasValue)throw new ArgumentException("Specify one absolute time.");
+                        second=flag=="--at"?WorldTimeInput.Parse(Next(),Next()):long.Parse(Next(),CultureInfo.InvariantCulture);
+                        clock=true;break;
+                    case "--world-input": WorldTimeInput.Load(Next(),options);worldInput=true;newOptions=true;break;
+                    case "--phase": phase=Next();break;
+                    case "--phase-base": phaseBase=Next();break;
                     case "--load": load=Next();break;
                     case "--save": save=Next();break;
                     case "--actor": actor=Next();break;
@@ -196,11 +245,42 @@ namespace MingMo.Cli
                     case "--audit": audit=true;break;
                     case "--help":
                         Console.WriteLine("MingMo.Cli [--production-attribution --seed N --start-year Y --opening-profile standard|jianghuai_limited_water|jianghuai_shallow_storage --historical-pressure --without-history-input ID --no-fiber-harvest REGION --no-bast-spinning --no-local-recovery --no-mutual-refusal --no-market-register --no-diplomacy --no-strategic-provision --no-register-funding --no-register-certification --no-civil-execution --no-private-credit --without-clerical-collection --no-history --cabinet-opportunities --outcome-feedback --without-cabinet-receipt-order --without-local-shelter-feedback --without-housing-uptake --building-assets --local-crowding-housing --marginal-local-works --review-uncommitted-granary --reconfirm-expired-project --review-material-window --population-composition FILE --sample-migrant-skills --transport-known-qualifications --private-employment --earned-livelihood --without-wage-food --stop-new-paid-work REGION FIRST_MONTH --repair-mode purchase|gift|refuse --no-repair-funding --no-relief --close-corridor A B --close-corridor-window ID FIRST_MONTH LAST_MONTH] [--load FILE] [--day N] [--save FILE] [--actor ADDRESS [--recall-month MONTH --topic TOPIC] | --trajectory | --audit | --provenance | --content-pack | --evidence-region REGION]");
+                        Console.WriteLine("Food options: --daily-household-food settles household rations by day; --worker-group-delivery accounts for grain delivered to eligible worker groups and enables --earned-livelihood and --private-employment. Both options may be enabled together.");
+                        Console.WriteLine("Daily phase checkpoints: combine --daily-phase-checkpoints with --daily-household-food; --worker-group-delivery may also be enabled. Use --phase P1|P2 and optional --phase-base TOKEN; P2 resumes a P1 checkpoint.");
+                        Console.WriteLine("New games default to daily-livelihood-v1. Also available: daily-qualification-v2, daily-employment-v3, monthly-legacy, daily-world-v5.");
+                        Console.WriteLine("daily-world-v5: --clock [--day N | --at DAY HH:MM:SS | --at-second SECONDS] [--world-input FILE]. Day 1 begins at elapsed second 0. Day N closes at N*86400.");
+                        Console.WriteLine("--whole selects daily-world-v5 and links buildings, repair, income, mobility and government feedback.");
+                        Console.WriteLine("--map | --place-history ELAPSED_SECONDS | --region-route FROM TO | --site-route FROM TO | --terrain-e5 LON LAT. Backend data only. --whole uses geographic itinerary timing.");
+                        Console.WriteLine("--journal includes daily receipts for all newly closed days on the world clock.");
+                        Console.WriteLine("A clock read without a target leaves time unchanged. --save and --load also work inside a day.");
                         return 0;
                     default: throw new ArgumentException("Unknown option "+flag);
                 }
             }
             if (load!=null && newOptions) throw new ArgumentException("An existing save fixes its opening options.");
+            if(whole)
+            {
+                if(explicitBaseline && worldBaseline!=Game.WorldBaseline)
+                    throw new ArgumentException("--whole is only compatible with daily-world-v5.");
+                worldBaseline=Game.WorldBaseline;
+            }
+            if((clock||worldInput) && load==null && worldBaseline!=Game.WorldBaseline)
+                throw new ArgumentException("This command requires --world-baseline daily-world-v5.");
+            if(query!=null && journal)throw new ArgumentException("Map and journal are separate research scopes.");
+            if(clock && (phase!=null || phaseBase!=null || actor!=null || trajectory || audit || provenance || contentPack ||
+                evidenceRegion!=null || daySet && second.HasValue || second<0))
+                throw new ArgumentException("A clock read takes one time and is separate from phase and participant commands.");
+            if (load==null) options=whole ? MingMo.Core.Continuity.WholeWorld.Prepare(options)
+                : Game.PrepareNewOptions(options,worldBaseline);
+            if (phaseBase!=null && phase==null)
+                throw new ArgumentException("--phase-base requires --phase P1|P2.");
+            if (phase!=null && ((phase!="P1" && phase!="P2") || day<1 || trajectory || audit || provenance || actor!=null || contentPack || evidenceRegion!=null))
+                throw new ArgumentException("A phase command needs a positive day, P1 or P2, and no research or participant view.");
+            if (phase=="P2" && load==null)
+                throw new ArgumentException("P2 requires a native checkpoint from P1.");
+            if (phase!=null && load==null && worldBaseline!=Game.WorldBaseline && (!dailyPhaseCheckpoints ||
+                !options.Parameters.TryGetValue(World.DailyHouseholdFoodOption,out var phaseFood) || phaseFood.N("enabled")!=1))
+                throw new ArgumentException("Opening a phase checkpoint requires --daily-household-food and --daily-phase-checkpoints.");
             if((recallMonth.HasValue && actor==null) || (recallTopic.Length>0 && !recallMonth.HasValue))
                 throw new ArgumentException("Actor recall needs --actor ADDRESS and --recall-month MONTH.");
             if (options.Parameters.TryGetValue("earned_livelihood", out var livelihood) && livelihood.N("enabled") != 1)
@@ -261,19 +341,67 @@ namespace MingMo.Cli
             {
                 if(load!=null || actor!=null || save!=null || audit || provenance || evidenceRegion!=null)
                     throw new ArgumentException("Content research uses an opening, without a save or actor view.");
-                Print(new { rules_source=SourceIdentity.Sha256, opening=Geography.Create(options) });
+                Print(new { rules_source=SourceIdentity.Sha256, world_baseline=Game.ReadBaseline(options), options,
+                    opening=Geography.Create(options) });
                 return 0;
             }
             World world;
             if (load!=null)
             {
                 string text=File.ReadAllText(load);
-                options=WorldSave.ReadOptions(text);
-                world=Game.Restore(text);
+                world=Game.Restore(text,out options);
+                worldBaseline=Game.ReadBaseline(options);
             }
-            else world=Game.Open(options);
+            else world=Game.OpenNew(options,worldBaseline);
+            if(phase!=null)
+            {
+                if(load==null) world.AdvanceTo(day-1);
+                var receipt=world.CommitDayPhase(day,phase,phaseBase??world.DayPhaseToken());
+                if(save!=null) SaveFile(save,world,worldBaseline);
+                var committed=world.State;
+                var accountTotals=committed.Accounts.Where(p=>committed.Jurisdictions.ContainsKey(p.Key))
+                    .ToDictionary(p=>p.Key,p=>new {grain=p.Value.Grain,silver=p.Value.Silver,people=p.Value.People,consumed=p.Value.Consumed});
+                Print(new {world_baseline=Game.ReadBaseline(options),options,receipt,completed_day=world.Day,open_day=world.OpenDayPhase,
+                    next_phase_token=world.DayPhaseToken(),state_sha256=world.StateHash(),accounts=accountTotals,
+                    conservation=world.Conservation().Numbers,save_format=worldBaseline==Game.WorldBaseline?"MINGMODAY3":"MINGMODAY2"});
+                return 0;
+            }
+            if(clock)
+            {
+                if(worldBaseline!=Game.WorldBaseline)throw new ArgumentException("The save has no continuous clock.");
+                IReadOnlyList<Record> entries=null;
+                if(journal)entries=world.AdvanceWithReceipts(second??(daySet ? (long)day*World.SecondsPerDay : world.ElapsedSeconds));
+                else if(second.HasValue)world.AdvanceToSecond(second.Value);
+                else if(daySet)world.AdvanceTo(day);
+                if(query!=null)
+                {
+                    object data=query switch
+                    {
+                        "--map"=>world.ReadWorldMap().Rows,
+                        "--place-history"=>world.ReadPlaceHistory(asOf).Rows,
+                        "--region-route"=>world.ReadMapRoute(origin,destination),
+                        "--site-route"=>world.ReadSiteRoute(origin,destination),
+                        "--terrain-e5"=>MingMo.Core.Spatial.TerrainGrid.Read(lonE5,latE5),
+                        _=>throw new ArgumentException("Unknown map query")
+                    };
+                    if(save!=null)SaveFile(save,world,worldBaseline);
+                    Print(new {world_baseline=worldBaseline,source=SourceIdentity.Sha256,scope=query.Substring(2),
+                        now=world.ElapsedSeconds,closed_day=world.Day,state_sha256=world.StateHash(),data});
+                    return 0;
+                }
+                var view=world.ReadWorldTime();
+                if(save!=null)SaveFile(save,world,worldBaseline);
+                if(journal)
+                    Print(new {world_baseline=worldBaseline,source=SourceIdentity.Sha256,
+                        now=world.ElapsedSeconds,closed_day=world.Day,open_day=world.OpenDayPhase,
+                        state_sha256=world.StateHash(),totals=world.Conservation().Numbers,timeline=view.Rows,journal=entries});
+                else Print(new {world_baseline=worldBaseline,source=SourceIdentity.Sha256,
+                    now=world.ElapsedSeconds,closed_day=world.Day,open_day=world.OpenDayPhase,
+                    state_sha256=world.StateHash(),totals=world.Conservation().Numbers,timeline=view.Rows});
+                return 0;
+            }
             world.AdvanceTo(day);
-            if (save!=null) SaveFile(save,world.Save());
+            if (save!=null) SaveFile(save,world,worldBaseline);
             if(recallMonth.HasValue) Print(new {view="actor_recall",actor,as_of=recallMonth,records=world.Recall(actor,recallMonth.Value,recallTopic)});
             else if (actor!=null) Print(world.View(actor));
             else if (trajectory) Print(WorldTrajectory.Read(world,options));
@@ -285,7 +413,8 @@ namespace MingMo.Cli
             else if (provenance)
             {
                 var o=Geography.Create(options);
-                Print(new {o.Version,o.StartYear,o.StartMonth,o.Profile,o.Metadata,o.HistoryTemplates,o.Evidence});
+                Print(new {world_baseline=Game.ReadBaseline(options),options,
+                    o.Version,o.StartYear,o.StartMonth,o.Profile,o.Metadata,o.HistoryTemplates,o.Evidence});
             }
             else
             {
@@ -307,7 +436,7 @@ namespace MingMo.Cli
                 object evidence=null;
                 if (audit)
                     evidence=new {s.Batches,s.Domains,s.FlowPools,s.SignalPools,s.Known,s.AdminBonus,s.CapacityBonus,s.Credits,s.RentClaims,s.AwardDebits,s.Assets,s.AssetProjects,s.AssetExposures,s.AssetFundingUsed};
-                Print(new {day=s.Day,month=s.Month,seed=options.Seed,start_year=options.StartYear,details=options.Details,
+                Print(new {world_baseline=Game.ReadBaseline(options),options,day=s.Day,month=s.Month,seed=options.Seed,start_year=options.StartYear,details=options.Details,
                     regions=areas,treasuries,private_holders=privateHolders,state_sha256=world.StateHash(),conservation=totals.Numbers,
                     settled=s.FlowPools.Values.Where(p=>p.Status=="settled").GroupBy(p=>p.Kind)
                         .ToDictionary(g=>g.Key,g=>new {cohorts=g.Count(),grain=g.Sum(p=>p.Grain),silver=g.Sum(p=>p.Silver),fiber=g.Sum(p=>p.Fiber),people=g.Sum(p=>p.People)}),
@@ -318,8 +447,10 @@ namespace MingMo.Cli
 
         static void Print(object value) => Console.WriteLine(JsonSerializer.Serialize(value,
             new JsonSerializerOptions { IncludeFields=true }));
-        static void SaveFile(string name,string content)
+        static void SaveFile(string name,World world,string profile)
         {
+            if(profile==Game.WorldBaseline){WorldSave.SaveAtomic(world,name);return;}
+            string content=world.Save();
             string destination=Path.GetFullPath(name);
             string temp=Path.Combine(Path.GetDirectoryName(destination),".mingmo-"+Guid.NewGuid().ToString("N")+".tmp");
             try

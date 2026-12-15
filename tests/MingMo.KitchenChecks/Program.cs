@@ -1,0 +1,79 @@
+using MingMo.Core;
+
+const string Region="shuntian", Kitchen="kitchen/"+Region, Local="local/"+Region;
+const long Day=World.SecondsPerDay;
+void Need(bool condition,string why)
+{
+    if(!condition)throw new InvalidDataException(why);
+}
+
+World Start(bool whole=false,int? care=null,bool off=false,bool manual=false)
+{
+    var o=new WorldOptions {StartYear=1627};
+    if(care.HasValue)o.Parameters["v5/member/"+Region+"/keeper/1"]=new Record {
+        Text={["id"]="village-keeper"},Numbers={["care"]=care.Value}
+    };
+    if(off)o.Parameters["v5/autonomy"]=new Record {Numbers={["enabled"]=0}};
+    if(manual)o.Parameters[World.RationPacing]=new Record {Numbers={["max_defer_bp"]=0}};
+    return whole ? Game.OpenWorld(o) : Game.OpenNew(o,Game.WorldBaseline);
+}
+
+foreach(bool whole in new[]{false,true})
+{
+    var natural=Start(whole);
+    var stock=natural.Conservation();
+    int saw=0;
+    for(int d=1;d<=30;d++)
+    {
+        natural.AdvanceTo(d);
+        var rows=natural.ReadWorldDay().Rows;
+        if(!rows.TryGetValue(Kitchen,out var plan))continue;
+        Need(rows[Local].N("review_day")==d && plan.N("known_day")==d &&
+            plan.N("starts")==d+1 && plan.N("through")>d &&
+            plan.N("gap")>0 && plan.N("available")>0 && plan.S("choice")=="stretch" &&
+            plan.N("limit_bp")>0 && rows[Local].N("paced_grain")==0,
+            "first decision lacked a closed local review, positive ceiling or future boundary");
+        saw=d;
+        break;
+    }
+    Need(saw>0,"no local response to a crop shortfall");
+    var off=Start(whole,off:true);
+    var directed=Start(whole,manual:true);
+    var now=Start(whole,care:100);
+    var later=Start(whole,care:0);
+    foreach(var w in new[]{off,directed,now,later})w.AdvanceTo(saw);
+    Need(!off.ReadWorldDay().Rows.ContainsKey(Kitchen) && !directed.ReadWorldDay().Rows.ContainsKey(Kitchen),
+         "manual terms were preempted");
+    var a=now.ReadWorldDay().Rows[Kitchen];
+    var b=later.ReadWorldDay().Rows[Kitchen];
+    Need(a.S("choice")=="eat" && b.S("choice")=="stretch" && a.S("actor")==b.S("actor") &&
+         a.N("available")==b.N("available") && a.N("gap")==b.N("gap") &&
+         a.N("limit_bp")==0 && b.N("limit_bp")>0,"personal responsibility did not change the common pantry decision");
+    int held=0;
+    for(int d=saw+1;d<=b.N("through");d++)
+    {
+        later.AdvanceToSecond((d-1)*Day+43199);
+        var posting=later.ReadOpenDayRation(Region);
+        if(posting.N("paced_grain")==0){later.AdvanceTo(d);continue;}
+        long opening=later.State.Accounts[Region].Grain;
+        Need(later.ReadDailyHouseholdRation(Region).N("day")==d-1 && posting.N("consumed_on_completion")>0,
+             "forecast spent food, or an empty meal was imposed");
+        var copy=Game.Restore(later.Save());
+        later.AdvanceToSecond((d-1)*Day+43200);
+        Need(later.ReadDailyHouseholdRation(Region).N("paced_grain")==posting.N("paced_grain") &&
+             later.State.Accounts[Region].Grain==opening-posting.N("consumed_on_completion"),"meal not debited once at noon");
+        copy.AdvanceTo(d); later.AdvanceTo(d); now.AdvanceTo(d);
+        Need(copy.StateHash()==later.StateHash() && now.ReadWorldDay().Rows[Local].N("paced_grain")==0 &&
+             now.State.Accounts[Region].Grain<later.State.Accounts[Region].Grain,"no physical consequence or reload diverged");
+        held=d;
+        break;
+    }
+    Need(held>saw,"no actual decision-backed deferral");
+    natural.AdvanceTo(90);
+    var final=natural.Conservation();
+    var who=natural.ReadWorldDay().Rows["member/"+Region+"/keeper/1"];
+    Need(who.N("deferred_units")>0 && who.N("reviews")>=2 && who.N("observed_meals")>0 &&
+        final.N("consumed")+final.N("grain")-final.N("produced")==stock.N("grain") &&
+        final.N("silver")==stock.N("silver"),"unbacked pantry, missing experience or invented resources");
+    Console.WriteLine($"PASS whole={whole} review D{saw}, first meal held D{held}, keeper learned from {who.N("observed_meals")} meals");
+}

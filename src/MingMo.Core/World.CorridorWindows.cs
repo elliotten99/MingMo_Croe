@@ -45,7 +45,7 @@ namespace MingMo.Core
         private void ProjectCorridorAccess(WorldOptions local)
         {
             if (corridorWindows.Count == 0) return;
-            local.BlockedRoutes = blocked.OrderBy(id => id,StringComparer.Ordinal).ToList();
+            if(atlas==null)local.BlockedRoutes = blocked.OrderBy(id => id,StringComparer.Ordinal).ToList();
             foreach (var window in corridorWindows) local.Parameters.Remove(window.Key);
         }
     }

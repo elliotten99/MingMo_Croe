@@ -31,7 +31,7 @@ namespace MingMo.Core
                     :kv.Value.Topic=="rent_settled"||kv.Value.Topic=="inheritance_warrant"||
                      kv.Value.Topic=="inheritance_petition"&&kv.Value.Source==kv.Value.Recipient)
                     .ToDictionary(kv=>kv.Key,kv=>WorldSave.Copy(kv.Value),StringComparer.Ordinal));
-                input.RouteRoom=Table(room);input.Pools=WorldSave.Copy(active);
+                input.RouteRoom=ServiceRoom(room);input.Pools=WorldSave.Copy(active);
             }
             if(domain=="land")input.RentClaims=WorldSave.Copy(state.RentClaims);
             if(domain=="economy")
@@ -173,6 +173,7 @@ namespace MingMo.Core
         private bool AllowPrivateClaim(WorldState draft,Claim c,Dictionary<string,long> limits)
         {
             var p=c.Order;int month=state.Month+1;
+            if(UsesWorldDay && IsContractPayment(p.Kind))return false;
             if(p.Kind=="rent")
             {
                 if(!draft.RentClaims.TryGetValue(p.Basis,out var rent)||p.Purpose!="land_rent"||p.Origin!=rent.Payer||
@@ -181,6 +182,7 @@ namespace MingMo.Core
                 return true;
             }
             bool regionalPair=opening.Regions.ContainsKey(p.Origin)&&opening.Regions.ContainsKey(p.Destination);
+            if(p.Kind=="trade" && Game.IsEmploymentBaseline(options))return AllowQuotedTrade(draft,c,limits);
             if(!regionalPair&&p.Kind=="trade")return AllowMerchantTrade(draft,c,limits);
             if(!regionalPair)
             {
@@ -225,7 +227,8 @@ namespace MingMo.Core
             if(p.Kind=="repayment")return true;
             var award=Received(p.Authorization,"justice_award","region:"+p.Origin,month);
             if(award==null||award.Source!=award.Recipient||award.Values.S("claim")!=credit.Id||
-                award.Values.S("jurisdiction")!=draft.Jurisdictions[p.Origin].Controller||month<credit.DueMonth)return false;
+                award.Values.S("jurisdiction")!=draft.Jurisdictions[p.Origin].Controller||month<credit.DueMonth||
+                Game.IsEmploymentBaseline(options)&&award.SourceMonth<draft.Jurisdictions[p.Origin].ControllerSince)return false;
             Limit(c,limits,Key("award",award.Id),award.Values.N("limit")-(draft.AwardDebits.TryGetValue(award.Id,out var spent)?spent:0));
             return true;
         }
@@ -340,8 +343,13 @@ namespace MingMo.Core
 
         private void ValidateSender(WorldState draft,Batch batch,string domain,Signal s)
         {
+            if(IsArrivalMail(s.Topic))throw new InvalidOperationException("Only the arrival handover can publish these records");
+            if(s.Topic==MingMo.Core.People.LocalContact.ControlledTitleAppearance.Topic)
+                throw new InvalidOperationException("Only a verified hearing appearance may publish this record");
             if(s.Topic=="worker_food_offer"){VerifyFoodPublication(batch,domain,s);return;}
             if(s.Topic=="public_material_request"||s.Topic=="public_material_offer"){ValidateRepairPublication(draft,batch,domain,s);return;}
+            if(s.Topic==Continuity.CaseCustody.Mail){CheckDossier(draft,batch,domain,s);return;}
+            if(UsesWorldDay && s.Topic==Continuity.JusticeBook.Notice){CheckMediation(draft,batch,domain,s);return;}
             if(ValidateStrategicReport(draft,batch,domain,s))return;
             string owner;
             switch(s.Topic)
@@ -384,12 +392,14 @@ namespace MingMo.Core
                 throw new InvalidOperationException("Warrant is missing a prior locally received petition");
             if(debt)
             {
+                if(UsesWorldDay)CheckAdjudication(draft,batch,s,original);
                 if(!draft.Credits.TryGetValue(v.S("claim"),out var c)||v.S("debtor")!=rid||
                     c.Borrower!=rid||v.S("creditor")!=c.Lender||v.S("asset")!="silver"||
                     original.Source!="region:"+draft.Accounts[c.Lender].Location||batch.Month<c.DueMonth||v.N("limit")>c.Principal)
                     throw new InvalidOperationException("Court source or award does not match the actual obligation");
             }
-            var duplicate=state.SignalPools.Values.Any(x=>x.Topic==s.Topic&&x.Source==s.Sender&&x.Values.Refs.Contains(original.Id));
+            var duplicate=state.SignalPools.Values.Any(x=>x.Topic==s.Topic&&x.Source==s.Sender&&x.Values.Refs.Contains(original.Id)&&
+                (!Game.IsEmploymentBaseline(options)||x.SourceMonth>=j.ControllerSince));
             if(duplicate)throw new InvalidOperationException("A single petition cannot generate a second executable warrant");
         }
     }
