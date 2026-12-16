@@ -190,13 +190,19 @@ internal static partial class GardenChecks
             $"missing dry failure {row.S("state")} {row.N("water_used")}/{row.N("water_need")}");
         Console.WriteLine("PASS frozen water cannot be drawn for a crop");
 
-        foreach(int stock in new[]{114,0})
+        // At 87 the D61 meal leaves only the protected ration, with labour
+        // still available. At zero the household has no working capacity.
+        foreach(int stock in new[]{87,0})
         {
             var hungry=Detached(o=>o.Regions[Site].Grain=stock);
             var start=hungry.Conservation();
             hungry.AdvanceTo(61);
             CheckDay(hungry,start);
             var no=Garden(hungry);
+            long capacity=Local(hungry).N("house_work_cap");
+            Check(stock==0 ? capacity==0 : capacity>0 && no.N("seed_free")==0 &&
+                  no.N("seed_after_meal")==no.N("seed_protected") && no.N("seed_protected")>0,
+                  $"unexpected sowing inputs stock={stock} capacity={capacity} free={no.N("seed_free")}");
             Check(no.S("state")==(stock==0?"no_crew":"no_seed") && no.N("seed_total")==0 && no.N("workers")==0 &&
                 no.N("harvest_total")==0,$"immaterial start {stock} {no.S("state")} free={no.N("seed_free")}");
             Console.WriteLine($"PASS stock={stock} result={no.S("state")}");
