@@ -9,12 +9,12 @@ from tools import v5_skills as skills
 class DiscoveryTests(unittest.TestCase):
     def test_checkout_has_small_loadable_skills(self):
         catalog = skills.catalog()
-        inventory = json.loads((skills.ROOT / "policy/agent_documents.json").read_text())
+        inventory = json.loads((skills.ROOT / "policy/agent_documents.json").read_text(encoding="utf-8"))
         self.assertTrue(catalog)
         for name, entry in catalog.items():
             self.assertEqual("workflow", inventory[entry["path"]][0])
-            self.assertLessEqual(len((skills.ROOT / entry["path"]).read_text()), 680)
-        self.assertIn("tools/v5_skills.py", (skills.ROOT / "AGENTS.md").read_text())
+            self.assertLessEqual(len((skills.ROOT / entry["path"]).read_text(encoding="utf-8")), 680)
+        self.assertIn("tools/v5_skills.py", (skills.ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_choose_only_the_relevant_recipe(self):
         for task, match in [
@@ -37,10 +37,10 @@ class DiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "mingmo-local" / "SKILL.md"
             file.parent.mkdir()
-            file.write_text("---\nname: other\ndescription: Use when testing\n---\n")
+            file.write_text("---\nname: other\ndescription: Use when testing\n---\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 skills.read(file)
-            file.write_text("---\nname: mingmo-local\ndescription: Run tools\n---\ntext")
+            file.write_text("---\nname: mingmo-local\ndescription: Run tools\n---\ntext", encoding="utf-8")
             with self.assertRaises(ValueError):
                 skills.read(file)
         with self.assertRaisesRegex(ValueError, "unknown"):

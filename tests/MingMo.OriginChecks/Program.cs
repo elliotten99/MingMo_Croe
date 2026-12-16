@@ -125,6 +125,12 @@ internal static class Program
         // Same displayed label, two inspected domestic production sites.
         // Other shops have an ordinary weave, no inspection declaration.
         var run = new Run((o,v) => {
+            // Both reports otherwise depart together. Hold only the Suzhou
+            // service for one booking day to exercise independent dispatch.
+            v.Parameters["v5/closure/review"]=new Record {
+                Text={["corridor"]="songjiang:suzhou"},
+                Numbers={["from"]=152L*World.SecondsPerDay,["until"]=153L*World.SecondsPerDay}
+            };
             v.Parameters["v5/trade/jianghuai"]=new Record { Numbers={["recognizes"]=0} };
             foreach(string id in new[]{"suzhou","nanjing","jianghuai","xian","middle_yangtze"})
             {
@@ -180,41 +186,73 @@ internal static class Program
             purchase.N("paid_day")==0 && delivered[Site+"suzhou"].N("verified_day")==0 &&
             !delivered.ContainsKey(Review+"suzhou"),"receipt cannot precede remittance or stand in for use");
 
-        var used=run.Frame(150).Rows;
+        var next=run.At(150);
+        var used=next.Domains[World.DayFrame].Rows;
+        // The first production close after the D120 home issue can sign
+        // the new batch. A later finishing trial may yield ordinary cloth.
+        var local=used[Lot+"middle_yangtze/150"];
+        Check(local.S("craft_grade")=="named" && local.S("craft_source_lot")==trial.S("craft_lot") &&
+            local.N("craft_verified_day")==120 && CraftRules.Attribution(local)!="" &&
+            local.S("craft_batch")==next.Batches[5].Id,"new signed batch from prior local practice");
         var use=used[Purchase];
         Check(use.N("paid_day")==132 && use.N("used_day")==150 && use.N("sound_on_use")==10 &&
             used[Site+"suzhou"].N("verified_day")==132 && used[Site+"suzhou"].S("verified_via")=="receipt" &&
             used[Site+"songjiang"].S("sample_lot")==source.S("craft_lot"),"home use and matched sample");
-        var queued=run.Frame(159).Rows;
+        // The two reports compete for transport after the same use. Observe
+        // dispatch independently of the route clock and the buyer's decision.
+        int day=150;
+        var queued=used;
+        while(day<179 && queued[Review+"suzhou"].N("sent_day")==0 &&
+            queued[Review+"jianghuai"].N("sent_day")==0)
+            queued=run.Frame(++day).Rows;
+        var first=queued[Review+"jianghuai"];
         Check(queued[Review+"suzhou"].N("sent_day")==0 && queued[Review+"suzhou"].N("received_day")==0 &&
-            queued[Review+"jianghuai"].N("sent_day")==159,"distinct departures from the same use");
-        var mail=run.Frame(161).Rows[Review+"suzhou"];
-        Check(mail.N("sent_day")==160 && mail.N("remaining")==1 && mail.N("received_day")==0,"in transit");
+            first.N("sent_day")==day && first.N("used_day")==use.N("used_day") && day>150,
+            $"distinct departures from the same use D{day}, Suzhou {queued[Review+"suzhou"].N("sent_day")}, Jianghuai {first.N("sent_day")}");
+        var mail=queued[Review+"suzhou"];
+        while(day<177 && mail.N("sent_day")==0)
+            mail=run.Frame(++day).Rows[Review+"suzhou"];
+        Check(day>153 && mail.N("sent_day")==day && mail.N("used_day")==use.N("used_day") &&
+            mail.N("leg_days")==2 && mail.N("remaining")==2 && mail.N("received_day")==0,
+            $"second departure D{day}, sent {mail.N("sent_day")}");
+        int sent=day;
+        mail=run.Frame(++day).Rows[Review+"suzhou"];
+        Check(mail.N("remaining")==1 && mail.N("received_day")==0,"in transit");
         var copy=World.Load(run.World.Save(),run.Opening,run.Options,Rules());
-        var arrived=run.Frame(162).Rows;
-        Check(arrived[Review+"suzhou"].N("received_day")==162 &&
+        var arrived=run.Frame(++day).Rows;
+        while(day<179 && arrived[Review+"suzhou"].N("received_day")==0)
+            arrived=run.Frame(++day).Rows;
+        var report=arrived[Review+"suzhou"];
+        Check(Delivered(report,sent,2) && report.N("received_day")==day &&
             (!arrived.TryGetValue("trade/buyer/suzhou",out var early) || CraftRules.Known(early,quote)==0),
             "a report cannot influence earlier decisions on arrival day");
-        var diary=run.Frame(163).Rows["trade/buyer/suzhou"];
+        int decision=day+1;
+        var diary=run.Frame(decision).Rows["trade/buyer/suzhou"];
         Check(CraftRules.Known(diary,quote)==1000 && CraftRules.Known(diary,other)==0,
             "only the reported producer is recognized");
-        copy.AdvanceTo(163);
+        copy.AdvanceTo(decision);
         Check(copy.StateHash()==run.World.StateHash(),"restore in transit");
         var closed=run.At(180);
         rows=closed.Domains[World.DayFrame].Rows;
-        var local=rows[Lot+"middle_yangtze/180"];
-        Check(local.S("craft_grade")=="named" && local.S("craft_source_lot")==trial.S("craft_lot") &&
-            local.N("craft_verified_day")==120 && CraftRules.Attribution(local)!="" &&
-            local.S("craft_batch")==closed.Batches[6].Id,"new signed batch from prior local practice");
         var remote=rows[Review+"jianghuai"];
-        Check(remote.N("received_day")==168 && remote.N("leg_days")==9 &&
-            remote.N("leg_arrived_at")==168L*World.SecondsPerDay+remote.N("leg_stopped_seconds") &&
+        Console.WriteLine($"Jianghuai D{first.N("sent_day")} to D{remote.N("received_day")}, {remote.N("leg_days")} days, stopped {remote.N("leg_stopped_seconds")}s");
+        Check(Delivered(remote,first.N("sent_day"),9) && remote.N("received_day")<180 &&
             CraftRules.Known(rows["trade/buyer/jianghuai"],quote)==0 &&
             rows[Site+"songjiang"].N("qualified_total")==0,"recognition disabled and sample without frames");
         Contrast(diary,quote,use,other);
-        CompetingOffers(diary,quote,other);
-        Console.WriteLine($"PASS {checks} checks. D90 two origins, D132 receipt, D150 use, D162 arrival, " +
-            "D163 recognition after restore, D180 local signing without probe.");
+        CompetingOffers(decision,diary,quote,other);
+        Console.WriteLine($"PASS {checks} checks. D90 two origins, D132 receipt, D150 use and local signing without probe, D{sent} dispatch, D{day} arrival, " +
+            $"D{decision} recognition after restore, D180 recognition control.");
+    }
+
+    private static bool Delivered(Record report,long sent,int days)
+    {
+        long stopped=report.N("leg_stopped_seconds");
+        long arrival=(sent+days)*World.SecondsPerDay+stopped;
+        return report.N("sent_day")==sent && report.N("leg_start_day")==sent &&
+            report.N("leg_days")==days && stopped>=0 && report.N("remaining")==0 &&
+            report.N("leg_arrived_at")==arrival &&
+            report.N("received_day")==1+(arrival-1)/World.SecondsPerDay;
     }
 
     private static Record Copy(Record source) => new Record
@@ -225,7 +263,7 @@ internal static class Program
 
     // Replay the buyer cut alone with equivalent offers from two independent
     // shops, equal freight and one purse. Only recognition changes.
-    private static void CompetingOffers(Record diary, Record quote, Record other)
+    private static void CompetingOffers(int decision, Record diary, Record quote, Record other)
     {
         var demand=typeof(Game).Assembly.GetType("MingMo.Core.Continuity.ClothDemand",true);
         var decide=demand.GetMethod("Decide",BindingFlags.NonPublic|BindingFlags.Static)
@@ -242,7 +280,7 @@ internal static class Program
             foreach (string term in new[]{"ask","fee","total","days","heard_day"}) b.Numbers[term]=a.N(term);
             var wallet=new Record { Numbers={["available_cash"]=40} };
             var policy=new Record { Numbers={["recognizes"]=recognizes} };
-            decide(163,new Account { Id="listener", People=160 },wallet,policy,Copy(diary),new[]{b,a},
+            decide(decision,new Account { Id="listener", People=160 },wallet,policy,Copy(diary),new[]{b,a},
                 new[]{ordinary},0,false);
             Check((recognizes==1 ? a : b).N("escrow")==a.N("total") &&
                 a.N("escrow")+b.N("escrow")==40-wallet.N("available_cash") &&

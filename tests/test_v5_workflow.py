@@ -127,16 +127,22 @@ class WorkflowTests(unittest.TestCase):
                  "from pathlib import Path\nimport os, sys, json\n"
                  "folder = Path(sys.argv[sys.argv.index('--out')+1]);folder.mkdir()\n"
                  "cache = os.getenv('MINGMO_V5_PANEL_CACHE')\n"
-                 "print(cache)\n"
+                 "print(json.dumps(cache))\n"
                  "(folder/'panel-210.json').write_text(json.dumps({'runs':[{'collection_reused':False}]}))\n")
+        # Temporary directories can have a different canonical spelling
+        # (e.g. short names on Windows). Exercise an alias on every host.
+        self.out = self.root / ".." / "private"
         args = ["extended", "--days", "210", "--out", str(self.out), "--only", "panel"]
         with patch.dict("os.environ", MINGMO_V5_PANEL_CACHE="inherited"):
             for flags in ([], ["--no-cache"]):
                 self.assertEqual(workflow.main(args+flags), 0)
-                report = json.loads(next(self.out.glob("subset*")).read_text())
-                trace = (self.out / report["steps"][-1]["log"]).read_text()
-                self.assertNotIn("inherited", trace)
-                self.assertEqual(str(self.out / "collections") in trace, not flags)
+                report = json.loads(next(self.out.glob("subset*")).read_bytes())
+                trace = (self.out / report["steps"][-1]["log"]).read_bytes()
+                cache = json.loads(trace.splitlines()[-1])
+                if flags:
+                    self.assertIsNone(cache)
+                else:
+                    self.assertEqual(Path(cache).parent, self.out.resolve() / "collections")
                 self.assertEqual(1, report["collections"]["sampled"])
                 self.assertEqual(0, report["collections"]["rechecked"])
                 self.assertEqual(0, report["collections"]["cached_reports"])

@@ -22,6 +22,7 @@ from core_source_inventory import core_source_digest, core_source_files, unity_s
 
 
 def _msbuild_sources(project: Path, core_root: Path, dotnet: str) -> set[str]:
+    project = project.resolve(strict=True)
     result = subprocess.run(
         [dotnet, "msbuild", str(project), "-getItem:Compile", "-p:Configuration=Release"],
         cwd=project.parent, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

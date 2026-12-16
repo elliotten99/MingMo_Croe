@@ -5,7 +5,9 @@ import hashlib
 import sys
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from core_source_inventory import (core_source_digest, core_source_digest_from_sources,
                                    core_source_files, unity_source_entries)  # noqa: E402
-from verify_managed_source_package import verify  # noqa: E402
+from verify_managed_source_package import _msbuild_sources, verify  # noqa: E402
 
 
 class CoreSourceInventoryTests(unittest.TestCase):
@@ -87,6 +89,15 @@ class CoreSourceInventoryTests(unittest.TestCase):
             self.skipTest("symlinks unavailable in this runner")
         with self.assertRaisesRegex(ValueError, "outside MingMo.Core"):
             core_source_files(self.core)
+
+    def test_relative_project_is_resolved_before_msbuild_changes_directory(self) -> None:
+        self.write("MingMo.Core.csproj", "<Project />")
+        project = Path("MingMo.Core/MingMo.Core.csproj")
+        with chdir(self.temp.name), patch("verify_managed_source_package.subprocess.run") as run:
+            run.return_value.stdout = '{"Items":{"Compile":[]}}'
+            _msbuild_sources(project, self.core, "dotnet")
+            invoked = Path(run.call_args.kwargs["cwd"]) / run.call_args.args[0][2]
+            self.assertEqual(invoked.resolve(), project.resolve())
 
     def test_release_zip_readback_detects_missing_nested_source(self) -> None:
         self.write("People/Nature/Resident.cs", "resident")

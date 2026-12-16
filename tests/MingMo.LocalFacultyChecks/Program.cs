@@ -118,7 +118,25 @@ internal static class Program
     {
         var w = Fixture(disabled:disabled);
         var start = w.Conservation();
+        // A busy desk cannot lend every advertised shift. At the fifth
+        // close the class is still short of its ninety actual teaching days.
         w.AdvanceTo(150);
+        var earlier = w.ReadWorldDay().Rows;
+        long taught = w.State.Batches.Values.SelectMany(b=>b.Facts["environment"])
+            .Where(f=>f.Topic=="region_social_settled" && f.Subject==Region)
+            .Sum(f=>f.N("teaching_office_days"));
+        Check((disabled ? taught==0 : taught>0 && taught<90) &&
+            earlier[Key].N("active")==4 && earlier[Key].N("credit_days")==4*taught &&
+            earlier[Key].N("completed")==0 && earlier[Key].N("pending")==0 &&
+            earlier[Desk].N("faculty_today")==0, "Partial teaching was posted as a complete course");
+
+        // Attendance may finish between reviews. It earns credit, not an
+        // early qualification or a second loan from the office.
+        w.AdvanceTo(179);
+        var waiting = w.ReadWorldDay().Rows[Key];
+        Check(waiting.N("credit_days")== (disabled?0:360) && waiting.N("ready")== (disabled?0:4) &&
+            waiting.N("pending")==0 && waiting.N("completed")==0, "Credit and review were conflated");
+        w.AdvanceTo(180);
         var rows = w.ReadWorldDay().Rows;
         Check(rows[Key].N("completed")== (disabled?0:4) && rows[Key].N("pending")== (disabled?0:4) &&
             rows[Desk].N("faculty_today")==0, "Unexpected course completion or month-end shift");
@@ -131,7 +149,7 @@ internal static class Program
         Check(end.N("people")+end.N("deaths")-end.N("births")==start.N("people") &&
             end.N("grain")+end.N("consumed")-end.N("produced")==start.N("grain") &&
             end.N("silver")==start.N("silver"), "Local release broke world conservation");
-        Console.WriteLine($"PASS controlled D150 disabled={disabled}, local completion {rows[Key].N("completed")}, " +
+        Console.WriteLine($"PASS controlled D150 office days {taught}, D180 disabled={disabled}, local completion {rows[Key].N("completed")}, " +
             $"global office days {reports.Sum(f=>f.N("teaching_office_days"))}, student days {reports.Sum(f=>f.N("teaching_student_days"))}, " +
             $"household work days {reports.Sum(f=>f.N("house_work_days"))}, grain produced {end.N("produced")}, people {end.N("people")}");
     }

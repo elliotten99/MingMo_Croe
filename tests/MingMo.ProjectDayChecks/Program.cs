@@ -42,8 +42,10 @@ static class ProjectChecks
         DomainPlan Grant(MonthInput input)
         {
             var p=Polities.Plan(input);
+            // Allow one care credit alongside two grant-backed kits. Purchased
+            // kits still depend on the original seller payment.
             if(input.Month==1)p.Policies.Add(new Policy {Kind="relief", Purpose="recovery_service", Region=id,
-                Polity="ming", Limit=2, Basis="test/appropriation",StartMonth=1,EndMonth=1});
+                Polity="ming", Limit=3, Basis="test/appropriation",StartMonth=1,EndMonth=1});
             return p;
         }
         DomainState Store(Opening opening)

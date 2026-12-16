@@ -107,8 +107,9 @@ static class OutdoorChecks
         DomainPlan Grant(MonthInput input)
         {
             var p=Polities.Plan(input);
+            // One credit for the concurrent care call leaves two for the building crew.
             if(input.Month==1)p.Policies.Add(new Policy {Kind="relief", Purpose="recovery_service", Region=id,
-                Polity="ming", Limit=2, Basis="test/appropriation",StartMonth=1,EndMonth=1});
+                Polity="ming", Limit=3, Basis="test/appropriation",StartMonth=1,EndMonth=1});
             return p;
         }
         DomainState Store(Opening opening)

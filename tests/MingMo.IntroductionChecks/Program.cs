@@ -10,10 +10,10 @@ static class IntroductionChecks
     {
         if(!ok)throw new InvalidDataException(why);
     }
-    static World Open(bool enabled=true,bool atlas=true)
+    static World Open(bool enabled=true,bool atlas=true,int yieldBp=8500)
     {
         var options=new WorldOptions{StartYear=1627};
-        options.Parameters["v5/opening/carry"]=new Record{Numbers={["yield_bp"]=8500},
+        options.Parameters["v5/opening/carry"]=new Record{Numbers={["yield_bp"]=yieldBp},
             Text={["basis"]="synthetic_prior_cycle"}};
         options.Parameters[Option]=new Record{Numbers={["enabled"]=enabled?1:0}};
         if (!atlas) options.Parameters["v5/atlas"]=new Record{Numbers={["enabled"]=0}};
@@ -25,14 +25,18 @@ static class IntroductionChecks
         // Keep the original day-cost acceptance, including the 210-day
         // bound. Physical transit permits the full first agricultural year.
         Exercise(210,false);
-        Exercise(args.Length>0?int.Parse(args[0]):365,true);
+        int days=args.Length>0?int.Parse(args[0]):365;
+        Exercise(days,true);
+        // A poorer prior harvest changes which buyers seek grain. Keep
+        // the same roads, market rules and first-year deadline.
+        Exercise(days,true,yieldBp:7000);
     }
 
-    static void Exercise(int duration,bool geographic)
+    static void Exercise(int duration,bool geographic,int yieldBp=8500)
     {
-        var w=Open(atlas:geographic);
+        var w=Open(atlas:geographic,yieldBp:yieldBp);
         var routes=w.ReadWorldMap().Rows;
-        int stale=0;
+        int stale=0,expiredUnsent=0;
         var initial=w.Conservation();
         int prepared=0,sent=0,responses=0,ordered=0,loads=0,received=0,paid=0;
         long shipped=0,delivered=0;
@@ -86,6 +90,14 @@ static class IntroductionChecks
                     }
                 }
                 if(r.N("ordered_day")==d)ordered++;
+                if(r.N("unsent_expired_day")==d)
+                {
+                    Check(d==r.N("last_send_day")+1 && r.N("ordered_day")>0 && r.N("order_sent_day")==0 &&
+                        r.N("broker_day")==0 && r.N("dispatched_day")==0 && r.N("refunded_day")==d &&
+                        r.N("refund")>0 && r.N("refund")==r.N("requested")*r.N("unit_price") &&
+                        r.N("held_silver")==0 && r.N("escrow")==0,"unsent order was not fully refunded");
+                    expiredUnsent++;
+                }
                 if(r.N("dispatched_day")==d)
                 {
                     var flow=state.FlowPools[r.S("goods")];
@@ -98,14 +110,33 @@ static class IntroductionChecks
                     if(loads<=3)Console.WriteLine($"D{d} {flow.Origin}>{r.S("via")}>{flow.Destination} {flow.Grain} grain");
                 }
                 if(r.N("delivered_day")==d){received++;delivered+=r.N("grain");}
-                if(r.N("paid_day")==d){paid++;Check(r.N("delivered_day")<d,"advance payment");}
+                if(r.N("paid_day")==d)
+                {
+                    var payment=state.FlowPools[r.S("payment")];
+                    Check(r.N("delivered_day")>r.N("dispatched_day") && r.N("delivered_day")<d &&
+                        payment.Status=="settled" && payment.Basis==r.S("goods") &&
+                        payment.Silver==r.N("grain")*r.N("unit_price") && r.N("held_silver")==0,
+                        "unmatched or premature remittance");
+                    paid++;
+                }
+            }
+            // Longer runs still audit later orders, without requiring the
+            // first year's shortage of outbound carriers to persist.
+            if(d==Math.Min(duration,365))
+            {
+                Check(prepared>0&&sent>0&&responses>0&&ordered>0,"missing signed civilian order");
+                if(geographic && yieldBp==8500)
+                    Check(expiredUnsent>0 && (d<365 || expiredUnsent==ordered && loads==0 && received==0 && paid==0),
+                        "missing unsent order control");
+                else
+                    Check(shipped>0&&delivered>0&&paid>0,"missing civilian supply path");
             }
         }
-        Console.WriteLine($"geographic={geographic} late={stale} D{duration} reviewed {prepared} sent {sent} replies {responses} signed {ordered} dispatched {loads}/{shipped} delivered {received}/{delivered} remitted {paid}");
-        Check(prepared>0&&sent>0&&responses>0&&ordered>0&&shipped>0&&delivered>0&&paid>0,"missing civilian supply path");
+        Console.WriteLine($"geographic={geographic} yield_bp={yieldBp} unsent_refunds={expiredUnsent} late={stale} D{duration} reviewed {prepared} sent {sent} replies {responses} signed {ordered} dispatched {loads}/{shipped} delivered {received}/{delivered} remitted {paid}");
         Check(paid<=received&&received<=loads&&delivered<=shipped,"overdelivery");
         if(!geographic)return;
         Check(stale>0,"unexercised long inquiry");
+        if(yieldBp!=8500)return;
         var control=Open(false);
         control.AdvanceTo(firstReview);
         Check(control.ReadWorldDay().Rows.Keys.All(k=>!k.StartsWith("introduction/",StringComparison.Ordinal)),"disabled introductions");

@@ -88,7 +88,7 @@ class PanelTests(unittest.TestCase):
         raw=panel.lookup(out,panel.identity('normal',0,whole=True,reaches=rule),35)
         self.assertIsNotNone(raw)
         self.assertIsNone(panel.lookup(out,panel.identity('normal',0,whole=True),35))
-        with gzip.open(raw,'rt') as stream:
+        with gzip.open(raw,'rt', encoding='utf-8') as stream:
             rows=list(map(json.loads,stream))
         self.check_atlas(rows[0])
         # Same run verifies clothing issued at the accounting close and worn
@@ -185,10 +185,10 @@ class PanelTests(unittest.TestCase):
         import v5_panel as panel
         cache = self.out / 'shared'
         subprocess.run(self.cmd + ['--cache-dir', str(cache)], check=True)
-        self.assertIs(json.loads((self.out/'panel-60.json').read_text())['runs'][0]['collection_reused'], False)
+        self.assertIs(json.loads((self.out/'panel-60.json').read_text(encoding="utf-8"))['runs'][0]['collection_reused'], False)
         self.check_shared_prefix(cache)
         raw, = self.out.glob('*.jsonl.gz')
-        with gzip.open(raw, 'rt') as stream:
+        with gzip.open(raw, 'rt', encoding='utf-8') as stream:
             days = [json.loads(line) for line in stream]
         self.assertEqual(list(range(61)), [x['day'] for x in days])
         self.assertEqual(19, sum(k.startswith('local/') for k in days[45]['frame']))
@@ -320,12 +320,12 @@ class PanelTests(unittest.TestCase):
         subprocess.run(self.cmd[:-1]+['45', '--cached-only'], check=True)
         self.assertEqual(stamp, raw.stat().st_mtime_ns)
         manifest = next(self.out.glob('*.manifest.json'))
-        data = json.loads(manifest.read_text())
+        data = json.loads(manifest.read_text(encoding="utf-8"))
         for key in ['runner_sha256', 'core_sha256', 'seed', 'case']:
             with self.subTest(key=key):
-                manifest.write_text(json.dumps({**data, key:'tampered'}))
+                manifest.write_text(json.dumps({**data, key:'tampered'}), encoding="utf-8")
                 self.assertIsNone(panel.lookup(self.out, panel.identity('normal', 0), 60))
-        manifest.write_text(json.dumps(data))
+        manifest.write_text(json.dumps(data), encoding="utf-8")
         self.assertIsNone(panel.lookup(self.out, panel.identity('normal', 0), 61))
         raw.write_bytes(raw.read_bytes()[:-32])
         self.assertIsNone(panel.lookup(self.out, panel.identity('normal', 0), 60))
@@ -338,7 +338,7 @@ class PanelTests(unittest.TestCase):
         cmd = self.cmd[:4] + [str(local), '--cases', 'normal', '--days', '45', '--cached-only']
         env = dict(os.environ, MINGMO_V5_PANEL_CACHE=str(cache))
         subprocess.run(cmd, env=env, check=True)
-        report = json.loads((local/'panel-45.json').read_text())['runs'][0]
+        report = json.loads((local/'panel-45.json').read_text(encoding="utf-8"))['runs'][0]
         self.assertIs(report['collection_reused'], True)
         self.assertEqual(45, report['samples'][-1]['day'])
         copied = panel.lookup(local, key, 60)
@@ -349,15 +349,15 @@ class PanelTests(unittest.TestCase):
             miss = subprocess.run(cmd + [flag], env=env, capture_output=True)
             self.assertIn(b'no intact matching run', miss.stderr)
         manifest, = cache.glob('*.manifest.json')
-        original = manifest.read_text()
+        original = manifest.read_text(encoding="utf-8")
         for patch in [dict(unknown=True), dict(whole=0), dict(days=61)]:
-            manifest.write_text(json.dumps({**json.loads(original), **patch}))
+            manifest.write_text(json.dumps({**json.loads(original), **patch}), encoding="utf-8")
             self.assertIsNone(panel.lookup(cache, key, 45))
         manifest.unlink()
         manifest.symlink_to(local / manifest.name)
         self.assertIsNone(panel.lookup(cache, key, 45))
         manifest.unlink()
-        manifest.write_text(original)
+        manifest.write_text(original, encoding="utf-8")
         shared.unlink()
         shared.symlink_to(copied)
         self.assertIsNone(panel.lookup(cache, key, 45))
@@ -699,12 +699,12 @@ class PanelTests(unittest.TestCase):
         import v5_panel as p
         out = self.out/'whole'
         subprocess.run(self.cmd[:4]+[str(out),'--cases','normal','--days','2','--whole','--fixed-reserve'], check=True)
-        report = json.loads((out/'panel-2-whole-fixed-reserve.json').read_text())['runs'][0]
+        report = json.loads((out/'panel-2-whole-fixed-reserve.json').read_text(encoding="utf-8"))['runs'][0]
         self.assertTrue(report['fixed_reserve'] and report['whole'])
         self.assertEqual(76, len(report['samples'][0]['asset_capacity']))
         self.assertFalse(any(x['warning'] for x in report['daily']))
         self.assertIsNone(p.lookup(out, p.identity('normal',0,whole=True), 2))
-        with gzip.open(out/report['raw'], 'rt') as f:
+        with gzip.open(out/report['raw'], 'rt', encoding='utf-8') as f:
             days = list(map(json.loads, f))
         asset = days[1]['assets']['jianghuai/granary']
         asset['Sound'] += 1
