@@ -115,19 +115,42 @@ static void ControlledWorld()
     var before=world.Conservation();
     world.AdvanceTo(209);
     var resumed=World.Load(world.Save(),opening,o,StandardRules());
-    foreach(int day in new[]{210,270})
+    // Delivery establishes eligibility. Regular spinning can still use all
+    // the cotton and frames. Compare both cutoffs through the first actual
+    // award, then reload the beneficiary and settle the following month.
+    var constrained=new HashSet<string>();
+    int awardDay=0;
+    for(int day=210;day<=420 && awardDay==0;day+=30)
     {
         world.AdvanceTo(day);
         resumed.AdvanceToSecond(day*(long)World.SecondsPerDay-1);
         resumed.AdvanceTo(day);
         Check(world.StateHash()==resumed.StateHash(),"Interrupted month-end D"+day);
+        var entries=world.State.Batches[day/30].Facts["settlement"];
+        foreach(var choice in entries.Where(f=>f.Topic=="production_choice" && f.N("arrival_candidates")>0))
+        {
+            var site=choice.Subject;
+            if(choice.N("additional_capacity")==0)
+            {
+                Check(choice.N("hire_units")==0 && choice.S("winner")!="arrival" &&
+                    !entries.Any(f=>f.Topic=="employment_earned" && f.Subject==site),
+                    "A delivered application created work without spare capacity");
+                constrained.Add(site);
+            }
+            if(choice.S("winner")!="arrival")continue;
+            var wage=entries.Single(f=>f.Topic=="employment_earned" && f.Subject==site);
+            Check(choice.N("hire_units")>0 && choice.N("additional_units")==choice.N("hire_units") &&
+                wage.N("worked_hours")==choice.N("hire_units") && wage.N("paid_silver")==2*wage.N("worked_hours"),
+                "Arrival award lacked incremental production or actual pay");
+            if(!constrained.Contains(site))continue;
+            awardDay=day;
+            Console.WriteLine($"PASS {site} D{day} arrival award after constrained applications");
+        }
     }
-    var paid=world.State.Batches[9];
-    Check(paid.Facts["settlement"].Any(f=>f.Topic=="production_choice" && f.N("arrival_candidates")>0 &&
-        f.S("winner")=="arrival"),"A delivered ticket must reach the same award at both cutoffs");
+    Check(awardDay>0,"No delivered ticket won at a previously constrained site by D420");
     var reloaded=World.Load(resumed.Save(),opening,o,StandardRules());
-    world.AdvanceTo(300);
-    reloaded.AdvanceTo(300);
+    world.AdvanceTo(awardDay+30);
+    reloaded.AdvanceTo(awardDay+30);
     Check(world.StateHash()==reloaded.StateHash(),"Beneficiary custody on reload");
     Conserved(before,world.Conservation());
     Settlements(world.State);
