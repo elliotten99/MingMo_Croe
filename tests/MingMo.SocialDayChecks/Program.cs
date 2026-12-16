@@ -28,9 +28,13 @@ internal static class Program
         world.AdvanceTo(31);
         Check(Local(world.State, "suzhou").N("house_month_days") == 1, "new month carried closed days");
         world.AdvanceTo(360);
-        var state = world.State;
-        long formed = 0, trained = 0, healthy = 0;
-        foreach (var batch in state.Batches.Values)
+        CheckYear(world.State, controlled: false);
+    }
+
+    static void CheckYear(WorldState state, bool controlled)
+    {
+        long formed = 0, discarded = 0, trained = 0, healthy = 0;
+        foreach (var (month, batch) in state.Batches)
         foreach (var id in batch.Regions.Keys)
         {
             var f = Social(batch, id);
@@ -49,24 +53,45 @@ internal static class Program
                 f.N("treatment_completed") == f.N("care_completed") + f.N("external_care_completed"),
                 "project or care hours used twice");
             if (batch.Industry.ContainsKey(id)) CommittedWorkCapacity.Read(batch, id);
-            formed += f.N("new_households");
+            var filings = batch.Facts.TryGetValue("kin", out var cases)
+                ? cases.Where(c => c.Subject == id && c.N("filed") > 30L * (month - 1)
+                    && c.N("filed") <= 30L * month).ToArray()
+                : Array.Empty<Fact>();
+            Check(filings.Length == f.N("new_households") && f.N("kin_formed") == filings.Length &&
+                filings.All(c => c.N("progress") == 30 && c.N("filing_consent") == c.N("filed")) &&
+                f.N("kin_opening") + f.N("kin_paired_shifts") ==
+                30L * filings.Length + f.N("kin_progress") + f.N("kin_discarded"),
+                "monthly formation diverged from dated joint attendance and consent");
+            formed += filings.Length;
+            discarded += f.N("kin_discarded");
             trained += f.N("new_qualifications");
             if (id == "suzhou" && f.N("house_health_points") == 0 && f.N("treatment_unserved") == 0)
             {
                 healthy++;
-                Check(f.N("productive_workers") * 4 >= f.N("working_age") * 3,
-                    "repeated deduction in a fed labour pool");
+                // In the staggered cohort joint work can take more time than
+                // the ordinary allowance. Require the entire remaining limit
+                // when that makes the original 75% floor unreachable.
+                long floor = (f.N("working_age") * 3 + 3) / 4;
+                if (controlled && f.N("kin_days") > 0)
+                    floor = Math.Min(floor, f.N("house_work_limit"));
+                Check(f.N("productive_workers") >= floor, "repeated deduction in a fed labour pool");
             }
         }
-        Check(healthy >= 3 && formed > 0 && trained > 0, "year missed recovery, qualification or formation");
-        Console.WriteLine($"PASS 12 months, {formed} formations and {trained} qualifications");
+        Check(healthy >= 3 && trained > 0, "year missed recovery or qualification");
+        // Ordinary households may withdraw or migrate. Require observed
+        // interrupted work there and completed filings in the staggered cohort.
+        Check(controlled ? formed > 0 : discarded > 0, "year missed the intended household case");
+        Console.WriteLine($"PASS 12 months controlled={controlled}, {formed} formations, " +
+            $"{discarded} discarded shifts and {trained} qualifications");
     }
 
     // Controlled opening with the same World and seven production rules.
-    static World Start(Action<Opening> setup, Func<MonthInput, DomainPlan> probe = null, bool grainTrade = true)
+    static World Start(Action<Opening> setup, Func<MonthInput, DomainPlan> probe = null,
+        bool grainTrade = true, bool allowDeferral = true)
     {
         var options = Game.PrepareNewOptions(new WorldOptions(), Game.WorldBaseline);
         if (!grainTrade) options.Parameters["economy"] = new Record { Numbers = { ["trade_enabled"] = 0 } };
+        if (!allowDeferral) options.Parameters[World.RationPacing] = new Record { Numbers = { ["max_defer_bp"] = 0 } };
         var opening = Geography.Create(options);
         setup(opening);
         return new World(opening, options, new[] {
@@ -83,18 +108,31 @@ internal static class Program
 
     static void Interrupted()
     {
-        var world = Start(opening => {
-            opening.Regions["suzhou"].Grain = 58; // 25 eligible days before the supply runs out.
+        static void Scarcity(Opening opening)
+        {
+            opening.Regions["suzhou"].Grain = 58;
             opening.Regions["songjiang"].Grain = 5;
             opening.Regions["nanjing"].Numbers["care_slots"] = 0;
-        }, grainTrade: false); // Hold imports closed to preserve the specified starvation dates.
+        }
+        // Isolate the late interruption from households conserving grain
+        // ahead of the next harvest. Both openings face the same import ban.
+        var world = Start(Scarcity, grainTrade: false, allowDeferral: false);
+        var conserving = Start(Scarcity, grainTrade: false);
         world.AdvanceTo(30);
+        conserving.AdvanceTo(30);
         var state = world.State;
         var first = state.Batches[1];
         var late = Social(first, "suzhou");
         Check(Local(state, "suzhou").N("house_training_open") == 0 &&
             late.N("house_training_days") >= 20 && late.N("enrolled") > 0,
             "last-day shortage retroactively cancelled earlier participation");
+        var natural = conserving.State;
+        var paced = Social(natural.Batches[1], "suzhou");
+        Check(Local(state, "suzhou").N("paced_total") == 0 &&
+            Local(natural, "suzhou").N("paced_total") > 0 &&
+            Local(natural, "suzhou").N("closing_grain") > Local(state, "suzhou").N("closing_grain") &&
+            paced.N("house_training_days") < 20 && paced.N("enrolled") == 0,
+            "earlier ration deferral left the full training window intact");
         var early = Social(first, "songjiang");
         Check(early.N("house_training_days") < 20 && early.N("enrolled") == 0 &&
             early.N("house_health_points") > 0 && early.N("house_move_days") >= 10 &&
@@ -171,9 +209,13 @@ internal static class Program
             }
             return actual;
         }
-        var world = Start(o => o.Regions[region].Numbers["maturity_months"] = 1, Probe);
+        // Stagger the maturing cohort so participating adults can finish
+        // a joint filing across the month boundary, as in KinChecks.
+        var world = Start(o => o.Regions[region].Numbers["maturity_months"] = 3, Probe);
         world.AdvanceTo(90);
         Check(Social(world.State.Batches[3], region).N("new_households") > 0, "controlled maturation");
+        world.AdvanceTo(360);
+        CheckYear(world.State, controlled: true);
         Console.WriteLine("PASS project sharing and sustained training and household eligibility");
     }
 

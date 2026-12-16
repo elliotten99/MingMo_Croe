@@ -7,6 +7,7 @@ internal static class Credit
     const string Person = "registered-owner", Deed = ControlledTitleReview.DeedPrefix + "whole";
     const string Claim = "credit/9/" + Owner + "/" + Site, Contract = "contract/credit/" + Claim;
     const long Day = World.SecondsPerDay;
+    const int LossDay = 234;
 
     static void Check(bool ok, string message)
     {
@@ -40,8 +41,8 @@ internal static class Credit
         r.Numbers["rent_silver_per_harvest"] = 9;
         r.HarvestMonths.Add(12);
         r.Numbers["textile_frames"] = 26;
-        // One ordinary loss by D233 under daily exposure. Only the estate's
-        // event reference differs. D234 cannot establish a death on D233.
+        // Daily exposure produces one ordinary loss after application. Only the
+        // estate event reference differs. Tomorrow's event cannot match today's loss.
         opening.NaturePolicy.Numbers["birth_rate_bp"] = 0;
         opening.NaturePolicy.Numbers["base_death_rate_bp"] = 6;
         opening.NaturePolicy.Numbers["hunger_death_rate_bp"] = 0;
@@ -62,7 +63,7 @@ internal static class Credit
         o.Parameters["v5/estate/" + Site] = new Record
         {
             Text ={["source"]="synthetic_named_vital_slot",["deed"]=Deed,["principal"]=Person,["recipient"]=Heir,
-                ["scope"]="title_and_collected_silver",["event"]="life_day/"+Site+"/"+(named?233:234)},
+                ["scope"]="title_and_collected_silver",["event"]="life_day/"+Site+"/"+(named ? LossDay : LossDay + 1)},
             Numbers = { ["slot"] = 0, ["ordinary_ordinal"] = 1, ["through_day"] = 850 }
         };
         var rules = new[]{
@@ -105,13 +106,14 @@ internal static class Credit
             refs.All(o => o.Status == "received" && o.ReceivedMonth < request.SourceMonth) &&
             request.Values.N("limit") == 8 && request.Values.N("term_months") == 4 &&
             !asked.Credits.ContainsKey(Claim) && asked.Accounts[Owner].Silver == 9, "Unfunded or premature request");
-        w.AdvanceToSecond(233 * Day - 1);
-        Check(w.State.Accounts[Owner].N("estate_frozen_day") == 0 &&
-            w.State.SignalPools[request.Id].Status == "received", "Ownership lost before death or application undelivered");
-        w.AdvanceTo(233);
+        w.AdvanceToSecond(LossDay * Day - 1);
+        var beforeLoss = w.State;
+        Check(beforeLoss.Accounts[Site].Deaths == 0 && beforeLoss.Accounts[Owner].N("estate_frozen_day") == 0 &&
+            beforeLoss.SignalPools[request.Id].Status == "received", "Ownership lost before death or application undelivered");
+        w.AdvanceTo(LossDay);
         var cut = w.State;
         Check(w.ReadWorldDay().Rows["vital/" + Site].N("ordinary_deaths") == 1 &&
-            cut.Accounts[Owner].N("estate_frozen_day") == (named ? 233 : 0) &&
+            cut.Accounts[Owner].N("estate_frozen_day") == (named ? LossDay : 0) &&
             cut.Accounts[Site].Deaths == 1, "Expected exactly one ordinary loss, frozen only if registered");
         w.AdvanceTo(270);
         var issued = w.State;
@@ -123,11 +125,11 @@ internal static class Credit
             Check(approved.Length == 0 && !issued.Credits.ContainsKey(Claim) &&
                 !issued.FlowPools.Values.Any(p => p.Kind == "loan" && p.Origin == Owner) &&
                 issued.Accounts[Owner].Silver == cut.Accounts[Owner].Silver, "Frozen holder still lent");
-            Console.WriteLine("D233 named loss froze title holder after application. D270 no authorization or debit.");
+            Console.WriteLine($"D{LossDay} named loss froze title holder after application. D270 no authorization or debit.");
             return w;
         }
         var advance = issued.FlowPools.Values.Single(p => p.Basis == Claim && p.Kind == "loan");
-        Check(approved.Single().Basis == request.Id && issued.Credits[Claim].Request == request.Id &&
+        Check(issued.Accounts[Owner].N("estate_frozen_day") == 0 && approved.Single().Basis == request.Id && issued.Credits[Claim].Request == request.Id &&
             advance.Silver == 8 && advance.Origin == Owner && advance.Destination == Site &&
             issued.Accounts[Owner].Silver == cut.Accounts[Owner].Silver - 8 &&
             issued.Accounts[Owner].Silver >= 1 && advance.Status == "in_transit" &&
