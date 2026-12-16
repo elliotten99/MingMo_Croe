@@ -21,6 +21,7 @@ namespace MingMo.Core
             public bool Rejected;
             public int ResponseMonth;
             public bool ObservedShortage;
+            public bool Reviewed;
             public bool Recovery;
             public bool CompletedService;
             public bool External;
@@ -56,6 +57,8 @@ namespace MingMo.Core
             if (order != 0) return order;
             order=right.CompletedService.CompareTo(left.CompletedService);
             if(order!=0)return order;
+            order = right.Reviewed.CompareTo(left.Reviewed);
+            if (order != 0) return order;
             order = right.Need.CompareTo(left.Need);
             if (order != 0) return order;
             order = right.ObservedShortage.CompareTo(left.ObservedShortage);
@@ -355,6 +358,8 @@ namespace MingMo.Core
             }
             MacroDiplomacy.Consider(input,plan,spec,cabinet,cash);
             var candidates=new List<Candidate>();
+            Record agenda=null;
+            input.CivilAgenda?.TryGetValue(address,out agenda);
             bool compareInterests=CabinetOpportunities.Enabled(input);
             var interests=compareInterests?CabinetOpportunities.Read(input,pid):null;
             bool useReceipts=compareInterests && input.Options.Parameters.TryGetValue("outcome_feedback",out var feedback) &&
@@ -390,6 +395,7 @@ namespace MingMo.Core
                 Observation payment=null;
                 if(useReceipts)lastPayments.TryGetValue((rid,paysService?"recovery_service":"food_relief"),out payment);
                 candidates.Add(new Candidate{Region=rid, LastPaidMonth=payment?.SourceMonth??0, PaymentReceipt=payment?.Id??"",
+                    Reviewed=agenda!=null && agenda.Refs.Contains(report.Id),
                     External=external, Mandate=holder||!external?2:0,
                     Interest=interest, SurveyId=report.Id, ControlReport=district.S("authority_observation"),
                     RecoveryReport=serviceNeeded?recovery.Id:"", Need=need, Recovery=paysService, ObservedShortage=corroborated, CompletedService=serviceNeeded && (recovery.Values.N("grant/"+pid)>0 ||
@@ -421,6 +427,11 @@ namespace MingMo.Core
             summary.Text["strategy"]=priority;
             summary.Numbers["budget"]=ceiling;
             summary.Numbers["outstanding"]=outstanding;
+            if(agenda!=null)
+            {
+                summary.Numbers["civil_review_day"]=agenda.N("day");
+                summary.Numbers["reviewed_requests"]=candidates.Count(c=>c.Reviewed);
+            }
             int rank=0;
             foreach (var item in candidates)
             {

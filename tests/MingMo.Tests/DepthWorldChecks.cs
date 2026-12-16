@@ -289,8 +289,15 @@ namespace MingMo.Tests
 
         private static void InheritanceNeedsPositiveAreaAndRealTwoSidedTitleChange()
         {
-            var options=Options();var original=Game.Open(options).State;
-            var normal=Game.Open(options);var disabled=Game.Open(Off("justice","execution_enabled"));normal.AdvanceTo(1080);disabled.AdvanceTo(1080);
+            var options=Options();
+            var syntheticSuccession=new Record();
+            syntheticSuccession.Numbers[LandTenure.SyntheticRegionalDeathInheritance]=1;
+            options.Parameters["land"]=syntheticSuccession;
+            var withExecutionOff=Off("justice","execution_enabled");
+            withExecutionOff.Parameters["land"]=syntheticSuccession;
+            var original=Game.Open(options).State;
+            var normal=Game.Open(options);var disabled=Game.Open(withExecutionOff);
+            normal.AdvanceTo(1080);disabled.AdvanceTo(1080);
             var s=normal.State;var t=disabled.State;bool positive=false;
             foreach(var pair in Facts(s,"inheritance_executed"))
             {
@@ -307,7 +314,7 @@ namespace MingMo.Tests
                 Check(!t.RentClaims.Values.Any(r=>r.Payee==after.S("title_owner")&&r.Paid>0),"unexecuted judgment cannot pay the proposed successor");
                 positive=true;
             }
-            Check(positive,"at least one ordinary original holding must really transfer positive area and later rent, with the same adjudicated-but-unexecuted negative case");
+            Check(positive,"at least one original holding in the explicit synthetic succession fixture must really transfer positive area and later rent, with the same adjudicated-but-unexecuted negative case");
         }
 
         private static void LoanBookLossesDoNotCreateOrDestroyCash()

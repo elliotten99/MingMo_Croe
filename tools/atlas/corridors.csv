@@ -1,0 +1,34 @@
+origin,destination,itinerary
+suzhou,songjiang,suzhou canal/tongli canal/qingpu canal/songjiang
+suzhou,nanjing,suzhou road/wuxi road/changzhou road/zhenjiang road/nanjing
+songjiang,southeast,songjiang canal/shanghai estuary/delta sea/hang_bay estuary/ningbo canal/yuyao canal/shaoxing ferry/hangzhou
+songjiang,jianghuai,songjiang canal/qingpu canal/kunshan canal/suzhou canal/wuxi canal/changzhou canal/zhenjiang ferry/yangzhou canal/gaoyou canal/huai
+suzhou,jianghuai,suzhou canal/wuxi canal/changzhou canal/zhenjiang ferry/yangzhou canal/gaoyou canal/huai
+nanjing,jianghuai,nanjing down/zhenjiang ferry/yangzhou canal/gaoyou canal/huai
+nanjing,middle_yangtze,nanjing up/wuhu up/anqing up/jiujiang up/huangshi up/huanggang up/wuchang
+jianghuai,north_china,huai canal/suqian canal/xuzhou canal/teng canal/jining
+jianghuai,shuntian,huai canal/suqian canal/xuzhou canal/teng canal/jining canal/dongchang canal/linqing canal/dezhou canal/cangzhou canal/tianjin canal/tongzhou road/beijing
+jianghuai,central_plains,huai up/suqian up/xuzhou road/shangqiu road/kaifeng
+north_china,shuntian,jining road/dongchang road/linqing road/dezhou road/cangzhou road/tianjin road/tongzhou road/beijing
+north_china,central_plains,jining road/cao road/kaifeng
+xian,central_plains,xian road/weinan road/huayin road/shan road/luoyang road/zhengzhou road/kaifeng
+xian,shaanxi_frontier,xian road/yao road/yanan road/yulin
+shaanxi_frontier,shanxi,yulin road/liulin road/lishi road/taiyuan
+shanxi,central_plains,taiyuan road/changzhi road/ze road/zhengzhou road/kaifeng
+shanxi,shuntian,taiyuan road/zhending road/baoding road/beijing
+shanxi,steppe,taiyuan road/shuo road/datong road/guihua
+shuntian,liaodong,beijing road/tongzhou road/lu_long road/coast_pass road/ningyuan road/jinzhou
+shuntian,steppe,beijing road/xuanhua road/zhangjiakou road/datong road/guihua
+liaodong,later_jin,jinzhou road/liaoyang road/shenyang
+liaodong,joseon,jinzhou road/liaoyang road/yalu ferry/east_bank road/uiju road/chongju road/anju road/pyongyang road/kaesong road/hanseong
+later_jin,joseon,shenyang road/liaoyang road/yalu ferry/east_bank road/uiju road/chongju road/anju road/pyongyang road/kaesong road/hanseong
+later_jin,steppe,shenyang road/chifeng road/zhangjiakou road/datong road/guihua
+middle_yangtze,central_plains,wuchang road/xinyang road/runan road/kaifeng
+middle_yangtze,sichuan,wuchang road/jingzhou road/yiling road/kuizhou road/wanzhou road/chongqing road/chengdu
+middle_yangtze,southeast,wuchang road/huanggang road/jiujiang road/nanchang road/shangrao road/quzhou road/jinhua road/hangzhou
+middle_yangtze,lingnan,wuchang road/yueyang road/changsha road/hengyang road/chenzhou road/shaoguan road/guangzhou
+sichuan,xian,chengdu road/mianyang road/guangyuan road/hanzhong road/baoji road/xian
+sichuan,southwest,chengdu road/luzhou road/zunyi road/guiyang
+southwest,lingnan,guiyang road/liuzhou road/wuzhou road/zhaoqing road/guangzhou
+lingnan,southeast,guangzhou down/dongguan estuary/zhujiang sea/chaohai sea/minnan sea/minbei sea/zhehai sea/ning_hai estuary/ningbo canal/yuyao canal/shaoxing ferry/hangzhou
+southeast,joseon,hangzhou ferry/shaoxing canal/yuyao canal/ningbo estuary/ning_hai sea/donghai sea/yellow_sea sea/west_sea estuary/incheon road/hanseong

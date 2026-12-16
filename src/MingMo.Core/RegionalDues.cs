@@ -12,10 +12,12 @@ namespace MingMo.Core
         private static string CountKey(long month) =>
             "reported_people/" + month.ToString(CultureInfo.InvariantCulture);
 
-        private static bool Selected(MonthInput input, RegionSpec region) =>
-            region.N("dues_register_enabled") == 1 &&
-            input.Year >= region.N("dues_register_first_year") &&
-            input.Year <= region.N("dues_register_last_year");
+        internal static bool Selected(MonthInput input, RegionSpec region)
+        {
+            int year = OpeningEvidence.ScenarioYear(input);
+            return region.N("dues_register_enabled") == 1 &&
+                year >= region.N("dues_register_first_year") && year <= region.N("dues_register_last_year");
+        }
 
         private static bool Applies(MonthInput input, string id)
         {

@@ -8,8 +8,12 @@ namespace MingMo.Core
 {
     // Aggregate holdings, not surveyed parcels or a historical national rent model.
     // Only this domain changes rights. World owns cash, residents and rent payment.
-    public static class LandTenure
+    public static partial class LandTenure
     {
+        // This compatibility flag is for the former synthetic fixture only.
+        // A regional count cannot identify the deceased owner of a private holding.
+        public const string SyntheticRegionalDeathInheritance = "synthetic_regional_death_inheritance";
+
         private static string Num(long n) { return n.ToString(CultureInfo.InvariantCulture); }
         private static void Need(bool ok,string message) { if(!ok)throw new ArgumentException(message); }
         private static long Scale(long amount,long numerator,long denominator)
@@ -89,25 +93,112 @@ namespace MingMo.Core
                 rent.Numbers["paid"]=paid;rent.Numbers["arrears"]=rent.N("assessed")-paid;rent.Refs.Add(o.Id);plan.State.Row("seen/"+o.Id).Text["kind"]="rent_receipt";
             }
         }
-        private static void Warrant(MonthInput input,DomainPlan plan,string rid,Record parcel)
+        private static bool DeliveredLocal(Observation notice,string address,int throughMonth)
         {
-            foreach(var o in input.Observations("region:"+rid,"inheritance_warrant").OrderBy(o=>o.ReceivedMonth).ThenBy(o=>o.Id,StringComparer.Ordinal))
+            return notice.Status=="received" && notice.Id.Length>0 && notice.Source==address &&
+                notice.SourceMonth>0 && notice.SourceMonth<notice.ReceivedMonth && notice.ReceivedMonth<=throughMonth;
+        }
+
+        private static bool SameTitleCase(Record submitted,Record pending)
+        {
+            return submitted.S("case_id")==pending.S("case_id") &&
+                submitted.S("parcel_id")==pending.S("parcel_id") &&
+                submitted.S("region")==pending.S("region") && submitted.S("right_kind")=="title" &&
+                submitted.S("from")==pending.S("from") && submitted.S("to")==pending.S("to") &&
+                submitted.N("expected_version",-1)==pending.N("expected_version") &&
+                submitted.N("area",-1)==pending.N("area");
+        }
+
+        internal static void Warrant(MonthInput input,DomainPlan plan,string rid,Record parcel,bool daily=false)
+        {
+            if(!daily && Game.ReadBaseline(input.Options)==Game.WorldBaseline)return;
+            string address="region:"+rid;
+            var petitions=input.Observations(address,"inheritance_petition").ToList();
+            foreach(var o in input.Observations(address,"inheritance_warrant").OrderBy(o=>o.ReceivedMonth).ThenBy(o=>o.Id,StringComparer.Ordinal))
             {
-                if(o.Source!="region:"+rid||o.ReceivedMonth<=0||o.ReceivedMonth>input.Month||o.SourceMonth>=input.Month||plan.State.Rows.ContainsKey("seen/"+o.Id))continue;
-                string caseId=o.Values.S("case_id");bool matched=plan.State.Rows.TryGetValue("case/"+caseId,out var pending);
-                bool applies=matched&&pending.S("status")=="pending"&&o.Values.S("parcel_id")==parcel.S("parcel_id")&&o.Values.S("region")==rid&&o.Values.S("right_kind")=="title"&&o.Values.S("from")==parcel.S("title_owner")&&o.Values.S("to")==pending.S("to")&&o.Values.N("expected_version")==parcel.N("right_version")&&o.Values.N("area")==pending.N("area")&&pending.N("area")==parcel.N("land_units")&&input.Jurisdictions.TryGetValue(rid,out var court)&&o.Values.S("jurisdiction")==court.Controller&&o.Values.N("decided_month",input.Month)>=pending.N("as_of")&&o.Values.N("decided_month",input.Month)<input.Month&&input.Observations("region:"+rid,"inheritance_petition").Any(p=>p.Source=="region:"+rid&&p.Values.S("case_id")==caseId&&o.Values.Refs.Contains(p.Id)&&p.ReceivedMonth>0&&p.ReceivedMonth<=o.Values.N("decided_month"))&&Enabled(input,"inheritance_confirm_enabled");
-                var receipt=new Record();foreach(var t in o.Values.Text)receipt.Text[t.Key]=t.Value;receipt.Text["observation_key"]=caseId+"/execution";receipt.Text["result"]=applies?"applied":"refused";receipt.Numbers["area"]=applies?pending.N("area"):0;receipt.Numbers["expected_version"]=o.Values.N("expected_version");receipt.Numbers["executed_month"]=input.Month;receipt.Refs.Add(o.Id);
+                if(!DeliveredLocal(o,address,input.Month)||plan.State.Rows.ContainsKey("seen/"+o.Id))continue;
+                var order=o.Values;
+                string caseId=order.S("case_id");
+                long decided=order.N("decided_month",-1);
+                if(!plan.State.Rows.TryGetValue("case/"+caseId,out var pending) || pending.S("status")!="pending"
+                    || pending.S("parcel_id")!=parcel.S("parcel_id") || pending.S("region")!=rid
+                    || !SameTitleCase(order,pending) || order.N("limit",-1)!=order.N("area")
+                    || decided<pending.N("as_of") || decided>o.SourceMonth
+                    || !petitions.Any(p=>DeliveredLocal(p,address,(int)decided) && order.Refs.Contains(p.Id)
+                        && SameTitleCase(p.Values,pending) && p.Values.N("as_of",-1)==pending.N("as_of")))
+                    continue;
+
+                bool current=input.Jurisdictions.TryGetValue(rid,out var court) && order.S("jurisdiction")==court.Controller &&
+                    (!Game.IsEmploymentBaseline(input.Options) || decided>=court.ControllerSince);
+                bool validTitle=order.S("from")==parcel.S("title_owner")
+                    && order.N("expected_version")==parcel.N("right_version")
+                    && pending.N("area")==parcel.N("land_units");
+                bool applies=validTitle && current && Enabled(input,"inheritance_confirm_enabled");
+                var receipt=new Record();foreach(var t in order.Text)receipt.Text[t.Key]=t.Value;receipt.Text["observation_key"]=caseId+"/execution";receipt.Text["result"]=applies?"applied":"refused";receipt.Numbers["area"]=applies?pending.N("area"):0;receipt.Numbers["expected_version"]=order.N("expected_version");receipt.Numbers["executed_month"]=input.Month;receipt.Refs.Add(o.Id);
                 if(applies){parcel.Text["title_owner"]=pending.S("to");parcel.Numbers["right_version"]++;pending.Text["status"]="applied";pending.Numbers["executed_month"]=input.Month;pending.Refs.Add(o.Id);}
-                Send(plan,rid,"inheritance_execution_receipt",receipt);Emit(plan,"inheritance_executed",caseId,o.Id,receipt);plan.State.Row("seen/"+o.Id).Text["kind"]="inheritance_warrant";
+                bool retry=false;
+                if(!applies && Game.IsEmploymentBaseline(input.Options))
+                {
+                    retry=validTitle && current;
+                    if(retry && pending.S("deferred_warrant")==o.Id)continue;
+                    receipt.Text["reason"]=!validTitle?"right_unavailable":!current?"jurisdiction_changed":"confirmation_suspended";
+                    pending.Text["refusal"]=receipt.S("reason");
+                    if(retry)pending.Text["deferred_warrant"]=o.Id;
+                    if(!validTitle)pending.Text["status"]="closed_title_changed";
+                }
+                Send(plan,rid,"inheritance_execution_receipt",receipt);
+                Emit(plan,!applies && Game.IsEmploymentBaseline(input.Options)?"inheritance_returned":"inheritance_executed",caseId,o.Id,receipt);
+                if(!retry)plan.State.Row("seen/"+o.Id).Text["kind"]="inheritance_warrant";
             }
+        }
+        // While the title is disputed an expired lease is not renewed.
+        // Keep a time-bounded record of the restricted area under the existing
+        // operator. A fresh review never increases the configured interim cap.
+        private static void Interim(MonthInput input,DomainPlan plan,Record parcel,RegionSpec cfg,
+            bool pending,long units)
+        {
+            long expires=parcel.N("interim_through");
+            if(!pending && expires==0)return;
+            if(pending && expires>=input.Month)return;
+            string key=parcel.S("inheritance_case");
+            var status=plan.State.Rows["case/"+key];
+            var facts=new Record { Text={["region"]=parcel.S("region"),["title_owner"]=parcel.S("title_owner"),
+                ["operating_holder"]=parcel.S("operating_holder"),["case_status"]=status.S("status")},
+                Numbers={["month"]=input.Month,["operating_units"]=units,["right_version"]=parcel.N("right_version")},
+                Refs={key}};
+            if(pending)
+            {
+                long through=checked(input.Month+cfg.N("operating_term_months")-1);
+                facts.Numbers["through"]=parcel.Numbers["interim_through"]=through;
+                facts.Numbers["prior_through"]=expires;
+                if(status.S("deferred_warrant")!="")facts.Refs.Add(status.S("deferred_warrant"));
+            }
+            else parcel.Numbers.Remove("interim_through");
+            Emit(plan,pending?"land_interim_reviewed":"land_interim_closed",parcel.S("parcel_id"),key,facts);
         }
         private static void Inheritance(MonthInput input,DomainPlan plan,string rid,RegionSpec cfg,Record parcel)
         {
             long deaths=input.Accounts[rid].Deaths;Need(deaths>=parcel.N("seen_deaths"),"Deaths went backwards");
-            if(parcel.N("inheritance_started")==0&&deaths>=cfg.N("succession_death_threshold"))
+            bool synthetic=input.Options.Parameters.TryGetValue("land",out var policy)
+                && policy.N(SyntheticRegionalDeathInheritance)==1;
+            if(Game.ReadBaseline(input.Options)==Game.WorldBaseline)
+            {
+                var claim=World.EstateClaim(input,rid,parcel);
+                if(claim!=null)
+                {
+                    string id=claim.S("case_id");
+                    plan.State.Rows.Add("case/"+id,claim);
+                    parcel.Numbers["inheritance_started"]=1;
+                    parcel.Text["inheritance_case"]=id;
+                    Send(plan,rid,"inheritance_petition",CopyRow(claim));
+                    Emit(plan,"inheritance_pending",id,claim.Refs[0],claim);
+                }
+            }
+            else if(synthetic&&parcel.N("inheritance_started")==0&&deaths>=cfg.N("succession_death_threshold"))
             {
                 string caseId="inheritance/"+parcel.S("parcel_id")+"/generation1";var c=plan.State.Row("case/"+caseId);
                 c.Text["case_id"]=caseId;c.Text["parcel_id"]=parcel.S("parcel_id");c.Text["region"]=rid;c.Text["from"]=parcel.S("title_owner");c.Text["to"]=Holder(rid,"land_heir");c.Text["right_kind"]="title";c.Text["status"]="pending";c.Text["observation_key"]=caseId;
+                c.Text["cause_basis"]="synthetic_regional_death_threshold";
                 c.Numbers["expected_version"]=parcel.N("right_version");c.Numbers["area"]=parcel.N("land_units");c.Numbers["as_of"]=input.Month;c.Numbers["death_source_total"]=deaths;c.Refs.Add("land/"+parcel.S("parcel_id")+"/death-threshold/"+Num(deaths));
                 parcel.Numbers["inheritance_started"]=1;parcel.Text["inheritance_case"]=caseId;Send(plan,rid,"inheritance_petition",CopyRow(c));Emit(plan,"inheritance_pending",caseId,c.Refs[0],c);
             }
@@ -127,13 +218,50 @@ namespace MingMo.Core
                 AddRent(plan,rid,parcel,input.Month,1,rid,cfg.N("tenure_layers_enabled")==2?prior.S("operating_holder"):prior.S("title_owner"),cfg.N("rent_silver_per_harvest"));
                 if(cfg.N("tenure_layers_enabled")==2)AddRent(plan,rid,parcel,input.Month,2,prior.S("operating_holder"),prior.S("title_owner"),cfg.N("head_rent_silver_per_harvest"));
             }
-            foreach(var p in plan.State.Rows.Where(p=>p.Key.StartsWith("rent/",StringComparison.Ordinal)&&p.Value.S("region")==rid).ToList())
+            if(Game.ReadBaseline(input.Options)==Game.WorldBaseline)return;
+            var rents = plan.State.Rows.Where(p => p.Key.StartsWith("rent/",StringComparison.Ordinal)
+                && p.Value.S("region") == rid).ToList();
+            bool privateChoice = input.Options.Parameters.TryGetValue("land", out var policy)
+                && policy.N("private_rent_choice_enabled") == 1;
+            var remaining = new Dictionary<string,long>(StringComparer.Ordinal);
+            if (privateChoice)
+                rents = rents.OrderBy(p => p.Value.N("due")).ThenBy(p => p.Key, StringComparer.Ordinal).ToList();
+            foreach (var claim in rents)
             {
-                var r=p.Value;long due=r.N("assessed")-r.N("paid");if(due<=0)continue;string id=p.Key.Substring(5);
-                long committed=input.RentClaims.TryGetValue(id,out var actual)?actual.InPayment:0;
-                long available=input.Accounts.TryGetValue(r.S("payer"),out var payer)?payer.Silver:0;
-                long amount=Math.Min(Math.Max(0,due-committed),available);if(amount<=0)continue;
-                plan.Flows.Add(new FlowProposal {Kind="rent",Origin=r.S("payer"),Destination=r.S("payee"),Silver=amount,Basis=id,Purpose="land_rent",Priority=15});
+                var rent = claim.Value;
+                string id = claim.Key.Substring(5), payerId = rent.S("payer");
+                long committed = input.RentClaims.TryGetValue(id, out var actual) ? actual.InPayment : 0;
+                if (!input.Accounts.TryGetValue(payerId, out var payer))
+                    continue;
+                bool ownRent = privateChoice && rent.S("tier") == "2"
+                    && input.Opening.PrivateHolders.TryGetValue(payerId, out var holder)
+                    && holder.Region == rid && payer.Location == rid
+                    && (holder.Role == "land_head" || holder.Role == "land_head_next");
+                long paid = ownRent && actual != null ? actual.Paid : rent.N("paid");
+                long unpaid = Math.Max(0, rent.N("assessed") - paid - committed);
+                if (unpaid == 0)
+                    continue;
+                long amount = Math.Min(unpaid, payer.Silver);
+                if (ownRent)
+                {
+                    if (!remaining.TryGetValue(payerId, out var cash))
+                        cash = Math.Max(0, payer.Silver - payer.WorkingCapital);
+                    amount = Math.Min(unpaid, cash);
+                    remaining[payerId] = cash - amount;
+
+                    var choice = new Record();
+                    choice.Text["payer"] = payerId;
+                    choice.Text["payee"] = rent.S("payee");
+                    choice.Text["choice"] = amount == 0 ? "await_unrestricted_silver" : "offer_oldest_due_rent";
+                    choice.Numbers["due_month"] = rent.N("due");
+                    choice.Numbers["unpaid_uncommitted"] = unpaid;
+                    choice.Numbers["own_unrestricted_silver_before_choice"] = cash;
+                    choice.Numbers["offered"] = amount;
+                    Emit(plan, "private_rent_choice", id, id, choice);
+                }
+                if (amount > 0)
+                    plan.Flows.Add(new FlowProposal {Kind="rent",Origin=payerId,Destination=rent.S("payee"),
+                        Silver=amount,Basis=id,Purpose="land_rent",Priority=15});
             }
         }
         private static void AddRent(DomainPlan plan,string rid,Record parcel,int month,int tier,string payer,string payee,long amount)
@@ -160,14 +288,21 @@ namespace MingMo.Core
                 if(input.Month>parcel.N("operating_expires"))
                 {
                     if(pending)holdingOperating=Scale(holdingOperating,cfg.N("interim_operating_bp"),10000);
+                    else if(cfg.N("tenure_layers_enabled")==2 && VoluntaryTerms(input))
+                        ReviewTerm(input,plan,rid,cfg,parcel);
                     else
                     {
                         string old=parcel.S("operating_holder"), candidate=Holder(rid,"land_head_next");
-                        if(cfg.N("tenure_layers_enabled")==2&&old!=candidate&&Arrears(plan.State,old)>0&&input.RentClaims.Values.Any(c=>c.Payer==old&&c.DueMonth<input.Month&&c.Assessed-c.Paid-c.InPayment>0)&&input.Accounts.TryGetValue(old,out var incumbent)&&incumbent.Silver<cfg.N("head_rent_silver_per_harvest")&&input.Accounts.TryGetValue(candidate,out var a)&&a.Silver>=cfg.N("head_rent_silver_per_harvest")&&Enabled(input,"operating_transfers_enabled"))
+                        if(cfg.N("tenure_layers_enabled")==2&&old!=candidate&&Arrears(plan.State,old)>0&&input.RentClaims.Values.Any(c=>c.Payer==old&&c.DueMonth<input.Month&&c.Assessed-c.Paid-c.InPayment>0)&&input.Accounts.TryGetValue(old,out var incumbent)&&incumbent.Silver<cfg.N("head_rent_silver_per_harvest")&&input.Accounts.TryGetValue(candidate,out var successor)
+                            &&successor.Silver-successor.WorkingCapital>=cfg.N("head_rent_silver_per_harvest")
+                            &&Enabled(input,"operating_transfers_enabled"))
                         {parcel.Text["operating_holder"]=candidate;parcel.Numbers["operating_version"]++;var moved=CopyRow(parcel);moved.Text["from"]=old;moved.Text["to"]=candidate;moved.Text["consent_basis"]="old term expired; insolvent incumbent declines new term; funded successor accepts";Emit(plan,"operating_right_transferred",parcel.S("parcel_id"),"lease_expiry/"+Num(input.Month),moved);}
                         parcel.Numbers["operating_expires"]=checked(input.Month+cfg.N("operating_term_months")-1);
                     }
                 }
+                if(Game.IsEmploymentBaseline(input.Options) && (parcel.N("interim_through")>0 ||
+                    pending && input.Month>parcel.N("operating_expires")))
+                    Interim(input,plan,parcel,cfg,pending,holdingOperating);
                 long operating=local.N("unaffected_land_units")+holdingOperating;
                 int start=Math.Min(cfg.GrowingMonths.Count==0?1:cfg.GrowingMonths.Min(),checked((int)cfg.N("fiber_start_month")));
                 bool season=input.MonthOfYear>=start&&input.MonthOfYear<=cfg.N("fiber_harvest_month");

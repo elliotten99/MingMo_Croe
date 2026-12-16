@@ -32,10 +32,12 @@ namespace MingMo.Core
 
         private static void AuthorizeOffice(MonthInput input,DomainState state,Record row,Jurisdiction j,string rid)
         {
-            if(row.S("authority")==j.Controller && row.S("collector")==j.Collector && row.S("legal_polity")==j.LegalPolity)return;
+            bool changed=Continuity.AppointmentBook.TenureChanged(input,rid,row);
+            if(!changed && row.S("authority")==j.Controller && row.S("collector")==j.Collector && row.S("legal_polity")==j.LegalPolity)return;
             row.Numbers["expired"]=checked(row.N("expired")+row.N("credits"));row.Numbers["credits"]=0;
             row.Numbers["valid_until"]=0;row.Numbers["capacity"]=0;row.Numbers["survey_month"]=0;
             row.Numbers["authority_since"]=input.Month;
+            row.Text.Remove("survey_role_intent");
             row.Text["phase"]="awaiting_return";row.Text["authority"]=j.Controller;
             row.Text["collector"]=j.Collector;row.Text["legal_polity"]=j.LegalPolity;
             foreach(string id in row.Refs)
@@ -96,8 +98,7 @@ namespace MingMo.Core
         {
             // A custom legacy opening may have no catalogue or fiscal register.
             var region=i.Opening.Regions[rid];
-            if(i.Opening.Evidence.Count==0 || region.N("dues_register_enabled")!=1 ||
-                i.Year<region.N("dues_register_first_year") || i.Year>region.N("dues_register_last_year"))return 0;
+            if(i.Opening.Evidence.Count==0 || !RegionalDues.Selected(i,region))return 0;
             var j=i.Jurisdictions[rid];var r=plan.State.Row("register/"+rid);
             AuthorizeOffice(i,plan.State,r,j,rid);
             if(r.N("valid_until")<i.Month)
@@ -126,7 +127,12 @@ namespace MingMo.Core
             }
             if(r.N("credits")==0 || i.Accounts[rid].QualifiedServiceWorkers<1)return 0;
             if(open && (!Enabled(i,"certification_enabled") || i.Month<=r.N("survey_month") || observation.SourceMonth<=r.N("survey_source_month")))return 0;
-            return RegionalOfficeDuty.CanWork(i,plan,rid,r,open)?1:0;
+            bool allowed=RegionalOfficeDuty.CanWork(i,plan,rid,r,open);
+            if(allowed && Continuity.AppointmentBook.NeedsSession(i,plan,rid,open) &&
+                !Continuity.AppointmentBook.SessionReady(plan,r))
+                return r.S("session")==""?1:0;
+            if (!People.LocalContact.RegisterCaseContact.Ready(i,plan,rid,r,observation,allowed)) return 0;
+            return People.LocalContact.LocalRegisterParticipation.Choose(i,plan,rid,observation,r,open,allowed)?1:0;
         }
 
         internal static void Work(MonthInput i,DomainPlan plan,string rid,long reserved)
@@ -136,6 +142,16 @@ namespace MingMo.Core
             var observed=Survey(i,rid,j);
             if(observed==null || plan.OfficeHoursUsed[rid]>=i.Accounts[rid].QualifiedServiceWorkers)
                 throw new InvalidOperationException("Register lost its funded certified session");
+            string session="";
+            if(Continuity.AppointmentBook.NeedsSession(i,plan,rid,r.S("phase")=="surveyed"))
+            {
+                if(r.S("session")=="")
+                {
+                    Continuity.AppointmentBook.IssueSession(i,plan,rid,r,observed);
+                    return;
+                }
+                session=Continuity.AppointmentBook.UseSession(plan,r);
+            }
             string fee=UseSession(r,plan.State);plan.OfficeHoursUsed[rid]++;
             r.Numbers["hours_this_month"]=1;
             if(r.S("phase")!="surveyed")
@@ -145,23 +161,33 @@ namespace MingMo.Core
                 r.Numbers["survey_due"]=observed.Values.N("register_due");
                 foreach(string k in Population)r.Numbers["survey_"+k]=observed.Values.N(k);
                 var fact=new Fact{Topic="regional_register_surveyed",Subject=rid,Basis=observed.Id};
-                fact.Numbers["held_service_hours"]=1;fact.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,fact);plan.Facts.Add(fact);return;
+                if(session!="")fact.Refs.Add(session);
+                fact.Numbers["held_service_hours"]=1;fact.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,fact);
+                People.LocalContact.LocalRegisterParticipation.LinkOutcome(plan,rid,fact);
+                if (People.LocalContact.RegisterCaseContact.Enabled(i)) r.Text["case_survey_role"]=fact.S("signer_role");
+                plan.Facts.Add(fact);return;
             }
             var sampled=new Record();foreach(string k in Population)sampled.Numbers[k]=r.N("survey_"+k);
             if((r.N("prior_return_month")>0 && !Reconciled(r,"prior_",sampled)) || !Reconciled(r,"survey_",observed.Values))
             {
                 r.Text["phase"]="awaiting_return";r.Numbers["unreconciled_month"]=i.Month;
                 var rejected=new Fact{Topic="regional_register_unreconciled",Subject=rid,Basis=r.S("survey_return")};
-                rejected.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,rejected);plan.Facts.Add(rejected);return;
+                if(session!="")rejected.Refs.Add(session);
+                rejected.Refs.Add(fee);RegionalOfficeDuty.RecordWork(i,plan,rid,rejected);
+                People.LocalContact.LocalRegisterParticipation.LinkOutcome(plan,rid,rejected);plan.Facts.Add(rejected);return;
             }
             long capacity=Math.Min(3,Math.Max(1,r.N("survey_due")));
             string basis="register/"+rid+"/"+i.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
             r.Text["phase"]="certified";r.Text["certification_basis"]=basis;r.Text["confirmation_return"]=observed.Id;
-            r.Numbers["certified_month"]=i.Month;r.Numbers["valid_until"]=Math.Min(i.Month+6,i.Month+12-i.MonthOfYear+
-                (i.Opening.Regions[rid].N("dues_register_last_year")-i.Year)*12);r.Numbers["capacity"]=capacity;
+            r.Numbers["certified_month"]=i.Month;
+            long term=i.Month+6L;
+            r.Numbers["valid_until"]=Continuity.SeasonalWindow.Enabled(i) ? term :
+                Math.Min(term,Continuity.SeasonalWindow.ThroughYear(i,i.Opening.Regions[rid].N("dues_register_last_year")));
+            r.Numbers["capacity"]=capacity;
             r.Numbers["prior_return_month"]=r.N("survey_source_month");
             foreach(string k in Population)r.Numbers["prior_"+k]=sampled.N(k);
             var opinion=new Record();
+            if(session!="")opinion.Refs.Add(session);
             opinion.Text["region"]=rid;opinion.Text["controller"]=j.Controller;opinion.Text["collector"]=j.Collector;
             opinion.Text["basis"]=basis;opinion.Numbers["as_of"]=i.Month;opinion.Numbers["valid_until"]=r.N("valid_until");
             opinion.Numbers["capacity"]=capacity;opinion.Numbers["registered_people"]=sampled.N("people");
@@ -173,7 +199,8 @@ namespace MingMo.Core
             var fact2=new Fact{Topic="regional_register_certified",Subject=rid,Basis=basis};
             foreach(var n in opinion.Numbers)fact2.Numbers[n.Key]=n.Value;
             fact2.Text["scope_basis"]=r.S("scope_basis");fact2.Text["controller"]=j.Controller;
-            fact2.Text["collector"]=j.Collector;fact2.Refs.AddRange(opinion.Refs);RegionalOfficeDuty.RecordWork(i,plan,rid,fact2,opinion);plan.Facts.Add(fact2);
+            fact2.Text["collector"]=j.Collector;fact2.Refs.AddRange(opinion.Refs);RegionalOfficeDuty.RecordWork(i,plan,rid,fact2,opinion);
+            People.LocalContact.LocalRegisterParticipation.LinkOutcome(plan,rid,fact2);plan.Facts.Add(fact2);
             foreach(string recipient in new[]{"region:"+rid,"polity:"+j.Controller})
                 plan.Signals.Add(new Signal{Sender="region:"+rid,Recipient=recipient,Topic=Return,Values=opinion,Lag=1});
         }

@@ -51,23 +51,23 @@ namespace MingMo.Core
                 rotation = (int)((input.Seed % int.MaxValue + input.Month) % int.MaxValue);
                 var closed = new HashSet<string>(input.Options.BlockedRoutes, IdOrder);
                 var physical = input.Opening.Routes.Values.Where(edge => !closed.Contains(edge.Id)).ToList();
-                reporting = new Roads(physical.Where(e => e.Capacity > 0)
+                reporting = new Roads(physical.Where(e => e.Listed)
                     .Select(e => (e.Id, e.Origin, e.Destination, e.TravelDays)));
-                roads = new Roads(physical.Where(e => input.RouteRoom.TryGetValue(e.Id, out var v) && v > 0)
-                    .Select(e => (e.Id, e.Origin, e.Destination, e.TravelDays)));
-                seaRoads = new Roads(physical.Where(e => e.S("route_transport_class")=="sea" &&
-                    input.RouteRoom.TryGetValue(e.Id,out var space) && space>0).Select(e=>(e.Id,e.Origin,e.Destination,e.TravelDays)));
+                roads = Roads.ForHire(input,physical);
+                seaRoads = Roads.ForHire(input,physical.Where(e=>e.S("route_transport_class")=="sea"));
                 foreach (var pair in input.Opening.Regions)
                 {
                     var id = pair.Key;
                     var region = pair.Value;
                     var a = input.Accounts[id];
                     var arriving = input.Pools.Where(p => p.Destination == id && p.Status == "in_transit").ToList();
-                    var inboundGrain = arriving.Where(p => p.Kind == "trade" && p.DueMonth <= input.Month + 1).Sum(p => p.Grain);
+                    var inboundGrain = a.N(Continuity.GrainMarket.Pending, arriving.Where(p => p.Kind == "trade" && p.DueMonth <= input.Month + 1).Sum(p => p.Grain));
                     var inboundPeople = arriving.Where(p => p.Kind == "migration").Sum(p => p.People);
                     var ration = MonthlyRation(region.NeedPerMonth, region.People);
                     var sale = a.People == 0 ? 0 : Math.Max(0, a.Grain -
                         checked(a.Need * region.SaleReserveMonths + inboundPeople * ration));
+                    if (a.Numbers.TryGetValue(Continuity.GrainMarket.Bridge,out long untilHarvest))
+                        sale = Math.Min(sale,Math.Max(0,a.Grain-untilHarvest));
                     locals[id] = new Local {
                         Sale = sale, Ration = ration,
                         NeedToBuy = Math.Max(0, checked(2 * a.Need) - a.Grain - inboundGrain),
@@ -228,8 +228,7 @@ namespace MingMo.Core
                             var quote = new Record();
                             quote.Text["region"] = id;
                             quote.Numbers["as_of"] = input.Month;
-                            quote.Numbers["grain"] = regular ? local.Sale : Math.Min(local.Sale, Math.Max(1, (a.Need + 2) / 3));
-                            quote.Numbers["unit_price"] = regular || local.Sale > checked(2 * a.Need) ? 1 : 2;
+                            Continuity.GrainMarket.Quote(quote, local.Sale, a.Need, regular);
                             quote.Numbers["host_places"] = local.Vacancies;
                             DescribeBuildingRoom(id, quote);
                             HostHistory(id,buyer,quote);
@@ -326,7 +325,8 @@ namespace MingMo.Core
                         if (c.Rule.Kind == "tax")
                         {
                             locals[from].Spendable -= part.Value;
-                            if (StaffedCollection)
+                            // V5 already paid the staffed cost on the actual review and service days.
+                            if (StaffedCollection && Game.ReadBaseline(input.Options)!=Game.WorldBaseline)
                             {
                                 long specialized = Math.Min(part.Value, register.N("ordinary_capacity"))
                                     - register.N("general_collection_capacity");
@@ -366,6 +366,7 @@ namespace MingMo.Core
                             offer.Values.N("community_grain")>0 && offer.Values.S("arrival_source").Length>0)
                             bids.Add(new Bid{Partner=seller,Price=1,Amount=offer.Values.N("community_grain"),
                                 Community=true,PreviouslyDelivered=confirmed,Path=path,Offer=offer});
+                        if(input.Accounts[buyer].Numbers.ContainsKey(Continuity.GrainMarket.Pending) && path.Edges.Length==1)continue;
                         if(offer.Values.N("grain")<1 || !IsCurrentMarket(offer,seller))continue;
                         bids.Add(new Bid { Partner = seller, Price = offer.Values.N("unit_price"), Amount = offer.Values.N("grain"),
                             PreviouslyDelivered = confirmed, Path = path, Offer = offer });
@@ -378,6 +379,10 @@ namespace MingMo.Core
                 // buyers at the same rank compete together for each seller's surplus.
                 int ranks = choices.Count == 0 ? 0 : choices.Values.Max(v => v.Count);
                 var reservedAgainst = new Dictionary<(string Buyer,string Offer),long>();
+                bool binding = Game.IsEmploymentBaseline(input.Options);
+                if (binding)
+                    foreach (var purchase in result.Flows.Where(f => f.Kind=="trade"))
+                        reservedAgainst[(input.Accounts[purchase.Destination].Location,purchase.Authorization)] = purchase.Grain;
                 for (int rank = 0; rank < ranks; rank++)
                 {
                     var requests = new Dictionary<string, Dictionary<string, long>>(IdOrder);
@@ -386,7 +391,8 @@ namespace MingMo.Core
                         if (choices[buyer].Count <= rank) continue;
                         var b = choices[buyer][rank];
                         reservedAgainst.TryGetValue((buyer,b.Offer.Id),out var claimed);
-                        long want = Math.Min(Math.Max(0,b.Amount-claimed), Math.Min(locals[buyer].NeedToBuy, locals[buyer].Spendable / b.Price));
+                        long offered = binding ? Math.Min(b.Amount,b.Offer.Values.N("grain")) : b.Amount;
+                        long want = Math.Min(Math.Max(0,offered-claimed), Math.Min(locals[buyer].NeedToBuy, locals[buyer].Spendable / b.Price));
                         if (want <= 0) continue;
                         if (!requests.TryGetValue(b.Partner, out var bids))
                             requests[b.Partner] = bids = new Dictionary<string, long>(IdOrder);
@@ -409,7 +415,7 @@ namespace MingMo.Core
                             if(port)merchantStock[seller]-=share.Value;else locals[seller].Sale-=share.Value;
                             string channel=port?"port_resale":b.Community?"community_exchange":b.Offer.Values.S("market_channel","grain_market");
                             Flow("trade",seller,buyer,b.Path,b.Offer.BatchId,grain:share.Value,silver:silver,
-                                purpose:channel,authorization:port||b.Community||MarketRegisters?b.Offer.Id:"");
+                                purpose:channel,authorization:binding||port||b.Community||MarketRegisters?b.Offer.Id:"");
                             var fact = new Fact { Topic = "aggregate_market_choice", Subject = buyer, Basis = b.Offer.BatchId };
                             fact.Text["partner"] = seller;
                             fact.Text["mechanism"]=channel;
@@ -469,8 +475,24 @@ namespace MingMo.Core
             private readonly Dictionary<(string From, string To, bool Return), Path> cache =
                 new Dictionary<(string, string, bool), Path>();
 
-            public Roads(IEnumerable<(string Id, string From, string To, int Days)> lanes)
+            private readonly Func<string,bool> canStart;
+
+            // A local decision can inspect its own dispatch book. Elsewhere
+            // only a mapped service and a known return path are evidence.
+            public static Roads ForHire(MonthInput input,IEnumerable<RouteSpec> routes,long minimum=1)
             {
+                bool Free(string edge)=>input.RouteRoom.TryGetValue(edge,out var n) && n>=minimum;
+                bool mapped=input.Opening.Metadata.S("atlas")!="";
+                var available=routes.Where(r=>mapped?r.Listed && !input.Options.BlockedRoutes.Contains(r.Id):Free(r.Id));
+                return new Roads(available.Select(r=>(r.Id,r.Origin,r.Destination,r.TravelDays)),mapped?Free:(Func<string,bool>)null);
+            }
+
+            public static long Available(MonthInput input,Path path) => input.Opening.Metadata.S("atlas")==""?
+                path.Edges.Min(id=>input.RouteRoom[id]):input.RouteRoom[path.Edges[0]];
+
+            public Roads(IEnumerable<(string Id, string From, string To, int Days)> lanes,Func<string,bool> canStart=null)
+            {
+                this.canStart=canStart;
                 foreach (var lane in lanes.OrderBy(l => l.Id, IdOrder))
                 {
                     if (!outgoing.TryGetValue(lane.From, out var list))
@@ -496,6 +518,7 @@ namespace MingMo.Core
                     if (!outgoing.TryGetValue(next, out var edges)) continue;
                     foreach (var edge in edges)
                     {
+                        if (next==from && canStart!=null && !canStart(edge.Id))continue;
                         if (settled.Contains(edge.To) || (requireReturn && !open.Contains((edge.To, next)))) continue;
                         var days = reached[next].Days + edge.Days;
                         if (reached.TryGetValue(edge.To, out var earlier) && earlier.Days <= days) continue;

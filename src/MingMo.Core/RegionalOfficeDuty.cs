@@ -27,7 +27,7 @@ namespace MingMo.Core
         {
             if(!Enabled(i,rid))return;
             var desk=Desk(p,rid);string holder=i.Jurisdictions[rid].Controller;
-            if(desk.S("authority")!=holder)
+            if(Continuity.AppointmentBook.TenureChanged(i,rid,desk) || desk.S("authority")!=holder)
             {
                 if(desk.S("authority").Length>0)
                 {
@@ -35,6 +35,7 @@ namespace MingMo.Core
                     stop.Text["former"]=desk.S("authority");stop.Text["controller"]=holder;p.Facts.Add(stop);
                 }
                 desk.Text.Clear();desk.Numbers.Clear();desk.Refs.Clear();desk.Text["authority"]=holder;
+                Continuity.AppointmentBook.TenureChanged(i,rid,desk);
             }
             // An outward move is observed for a group, not for an identifiable
             // officeholder. Suspend its attendance proof until local recheck.
@@ -44,10 +45,13 @@ namespace MingMo.Core
                 var check=new Fact{Topic="registrar_attendance_unconfirmed",Subject=rid,Basis=desk.S("appointment_id")};
                 check.Text["reason"]="outward_clerical_cohort_unresolved";p.Facts.Add(check);
                 desk.Text.Remove("on_duty_appointment");desk.Numbers["recheck_after"]=i.Month;
+                if(Continuity.AppointmentBook.Timed(i))
+                    p.State.Rows[Continuity.AppointmentBook.Prefix+desk.S("appointment_id")].Text["state"]="ordered";
             }
             desk.Numbers["departures_seen"]=departed;desk.Numbers["on_duty_month"]=0;
             if(desk.S("on_duty_appointment").Length>0 && Available(i,p,rid)>0 &&
-                Allow(i,"registrar_attendance_enabled"))desk.Numbers["on_duty_month"]=i.Month;
+                Allow(i,"registrar_attendance_enabled") && (!Continuity.AppointmentBook.Timed(i) ||
+                desk.N("on_duty_since")<i.Month))desk.Numbers["on_duty_month"]=i.Month;
         }
 
         internal static bool CanWork(MonthInput i,DomainPlan p,string rid,Record register,bool certify)
@@ -93,9 +97,11 @@ namespace MingMo.Core
         {
             if(!Enabled(i,rid) || !p.State.Rows.TryGetValue("register/"+rid,out var register))return 0;
             var desk=Desk(p,rid);
+            if(Continuity.AppointmentBook.Timed(i) && !RegionalDues.Selected(i,i.Opening.Regions[rid]))return 0;
             string appointed=desk.S("appointment_id");
             if(appointed.Length>0)
             {
+                if(Continuity.AppointmentBook.Timed(i))return 0;
                 if(desk.S("on_duty_appointment").Length==0 && desk.N("appointed_month")<i.Month && desk.N("recheck_after")<i.Month &&
                     Available(i,p,rid)>0 && Allow(i,"registrar_attendance_enabled"))
                 {
@@ -122,6 +128,7 @@ namespace MingMo.Core
             LocalInstitutions.BoardWork(p,rid,board,job,1);UseSpecialty(p,rid);
             desk.Text["appointment_id"]=id;desk.Numbers["appointed_month"]=i.Month;
             desk.Text.Remove("witnessed_survey");desk.Numbers.Remove("witness_month");
+            Continuity.AppointmentBook.Registrar(i,p,job);
             return 0;
         }
     }

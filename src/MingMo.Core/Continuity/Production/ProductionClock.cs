@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace MingMo.Core.Continuity
+{
+    // Synthetic person-days. Land work and workshop time are subdivisions of
+    // the same net household offer. They never debit residents or inventory.
+    internal static partial class ProductionClock
+    {
+        internal const int Period = 30;
+
+        private static long RoundUp(BigInteger amount, BigInteger per) =>
+            checked((long)((amount + per - 1) / per));
+
+        // Prioritise rebuilding the local food reserve protected by market
+        // rules, capped by the interval to the following harvest. Only today's
+        // stores above remaining pre-harvest needs can meet that target.
+        // This is a labour floor, not a cap on cultivation or an IOU for food.
+        private static long GrainTarget(RegionSpec r, Account a, Record old, Record row,
+            Opening opening, SeasonalWindow physical, int period, int elapsed, long area)
+        {
+            if (area <= 0 || a.People == 0 || r.YieldPerMonth <= 0) return 0;
+            int season = physical.Season;
+            int harvest = (season + r.HarvestMonths.Min(m => (m - season + 12) % 12) - 1) % 12 + 1;
+            int year = physical.Year + (harvest < season ? 1 : 0);
+            int due = SeasonalWindow.First(opening,year,harvest);
+            int wait = due - period;
+            int next = (harvest + r.HarvestMonths.Min(m => (m - harvest + 11) % 12 + 1) - 1) % 12 + 1;
+            int interval = SeasonalWindow.First(opening,year+(next<=harvest ? 1 : 0),next)-due;
+            BigInteger daily = (BigInteger)r.NeedPerMonth * a.People;
+            long until = RoundUp(daily * ((wait + 1) * Period - elapsed), (BigInteger)Period * r.People);
+            long bridge = RoundUp(daily * Math.Min(interval, r.SaleReserveMonths), r.People);
+            long gap = Math.Max(0, bridge - Math.Max(0, a.Grain - until));
+            row.Numbers["prod_grain_gap"] = gap;
+            long reference = r.People - (long)((BigInteger)r.People * r.N("dependent_share_bp") / 10000);
+            BigInteger potential = (BigInteger)r.YieldPerMonth * area * r.YieldByMonthBp[harvest - 1];
+            if (old.Numbers.TryGetValue("soil_next_bp", out long yieldBp))
+                potential = SoilClock.ApplyYield(potential, yieldBp);
+            if (potential <= 0) return 0;
+            // Keep the agronomic estimate distinct from its conversion to whole
+            // workers and from the higher historical minimum, when applicable.
+            int shift = World.ProductiveSeconds(World.SecondsPerDay);
+            long target = RoundUp((BigInteger)gap * reference * r.N("land_units") * 10000 * shift, potential);
+            row.Numbers["prod_crop_required_seconds"] = target;
+            long last = old.N("prod_last_yield");
+            if (last > 0)
+                target = Math.Max(target, RoundUp((BigInteger)gap * old.N("prod_last_workers") * shift, last));
+            row.Numbers["prod_target_seconds"] = Math.Min(checked(a.People * shift), target);
+            return RoundUp(row.N("prod_target_seconds"), shift);
+        }
+
+        internal static void Plan(int day, Opening opening, WorldOptions options, WorldState closed, DomainState frame,
+            Func<string,long> sowingCrew) =>
+            PlanShifts(day, opening, options, closed, frame, sowingCrew, null);
+
+        internal static void PlanShifts(int day, Opening opening, WorldOptions options, WorldState closed,
+            DomainState frame, Func<string,long> sowingCrew, Func<string,string,long,bool> keepForField)
+        {
+            if (closed.Day != day - 1 || closed.Month != closed.Day / Period || frame == closed.Domains[World.DayFrame])
+                throw new InvalidOperationException("Production requires the last closed day.");
+            int elapsed = closed.Day % Period;
+            var physical = SeasonalWindow.At(opening,closed.Month+1);
+            var cut = new MonthInput { Month = closed.Month + 1, MonthOfYear = physical.Season,
+                Year = physical.Year, Options = options };
+            foreach (var p in closed.Known)
+                if (p.Value.Topic == "craft_report") cut.Known.Add(p.Key, p.Value);
+            foreach (var r in opening.Regions.Values)
+            {
+                string id = r.Id;
+                var a = closed.Accounts[id];
+                var old = closed.Domains[World.DayFrame].Rows["local/" + id];
+                var row = frame.Rows["local/" + id];
+                long Last(string k) => elapsed == 0 ? 0 : old.N(k);
+                void Count(string k, long value) => row.Numbers[k] = checked(Last(k) + value);
+                long canal = row.N("canal_workers") - Last("canal_workers");
+                long duty = checked(row.N("public_today") + row.N("service_today"));
+                long privateShifts = HouseholdShifts.Private(row);
+                long free = HouseholdShifts.Left(row);
+                if (canal != row.N("canal_today") || free + privateShifts + duty + canal != row.N("house_work_cap"))
+                    throw new InvalidOperationException("Inconsistent daily attendance for "+id);
+                if (duty < 0 || canal < 0 || row == old || row.N("day") != day || free < 0 || free > row.N("house_work_cap") ||
+                    Last("prod_days") != elapsed || old.N("day") != closed.Day)
+                    throw new InvalidOperationException("Detached consecutive production window required.");
+
+                int season = cut.MonthOfYear;
+                bool harvest = r.HarvestMonths.Contains(season);
+                bool active = harvest || r.GrowingMonths.Contains(season);
+                // Use rights already in force. The cutoff may restrict them
+                // further, but cannot confer a past season's work retroactively.
+                var land = closed.Domains["land"].Rows["area/" + id];
+                long operating = land.N("land_units");
+                if (closed.Batches.TryGetValue(closed.Month, out var prior))
+                    operating = prior.Land[id].N("operating_units");
+                long bast = Math.Min(operating, land.N("locked_bast"));
+                bool locked = land.N("fiber_cycle") == cut.Year;
+                long cotton = locked ? Math.Min(operating - bast, land.N("locked_fiber")) : 0;
+                long grain = locked ? Math.Min(operating - bast - cotton, land.N("locked_grain")) : operating - bast;
+                var cuts = PlantMaterials.Calendar(r, cut.Year, season);
+                bool fiberActive = cotton > 0 && season >= r.N("fiber_start_month") && season <= r.N("fiber_harvest_month");
+                bool bastActive = bast > 0 && season >= cuts.N("bast_start_month") && season <= cuts.N("bast_harvest_month");
+                long field = active || fiberActive || bastActive ? Math.Min(free, r.N("land_labor_due")) : 0;
+                bool observed = row.Numbers.ContainsKey("standing_grain");
+                if (observed)
+                {
+                    FieldArea.Split(old, row, elapsed);
+                    long occupied = row.N("standing_grain") + row.N("standing_other");
+                    // Preparation is indivisible. Carry its fractional days
+                    // within the window, separately from actual sowing shifts.
+                    long due = EnvironmentRules.Quotient((BigInteger)occupied * r.N("land_labor_due") +
+                        Last("prod_prep_fraction"), land.N("land_units"), out long fraction);
+                    row.Numbers["prod_prep_fraction"] = fraction;
+                    field = Math.Min(free, due);
+                }
+                long establish = 0;
+                if (bastActive && season == cuts.N("bast_first_start_month"))
+                {
+                    var water = closed.Domains["environment"].Rows["region/" + id];
+                    long established = water.N("bast_stand_year") == land.N("fiber_cycle") ? water.N("bast_established_units") : 0;
+                    long cost = cuts.N("bast_establishment_labor_per_land");
+                    establish = Math.Min(Math.Max(0, bast - established), (free - field) / cost) * cost;
+                }
+                long net = free - field - establish;
+                if(frame.Rows.TryGetValue(GardenClock.Plot(id),out var plot))
+                {
+                    GardenClock.Reserve(day,r,opening,closed,row,plot,ref grain,ref net);
+                    GardenClock.Finish(day,r,plot,row);
+                }
+                bool newCrop = elapsed == 0 && old.S("prod_stage") == "harvest";
+                row.Text["prod_stage"] = harvest ? "harvest" : active ? "growing" : "outside_calendar";
+                row.Numbers["prod_crop_start"] = active && (newCrop || old.N("prod_crop_start") == 0)
+                    ? day : newCrop ? 0 : old.N("prod_crop_start");
+                row.Numbers["prod_area"] = grain;
+                long cap = active && grain > 0 ? net : 0;
+                long planted = Math.Min(grain, row.N("standing_grain"));
+                long crew = 0;
+                if (observed)
+                {
+                    // Ask the same reservation rule as the noon posting using
+                    // the meal, freight and garden holds. No future work or
+                    // weather is read. Preparation and sowing share one shift.
+                    row.Numbers["prod_farm"] = cap;
+                    crew = sowingCrew(id);
+                    long tending = grain == 0 ? 0 : RoundUp((BigInteger)net * planted, grain);
+                    cap = Math.Min(cap, checked(crew + tending));
+                    row.Numbers["prod_standing"] = planted;
+                    row.Numbers["prod_sowing_crew"] = crew;
+                }
+                long target = active && (!observed || planted + crew > 0)
+                    ? GrainTarget(r, a, old, row, opening, physical, cut.Month, elapsed, grain) : 0;
+                if (observed)
+                {
+                    target = Math.Min(cap, Math.Max(crew, target));
+                    row.Numbers["prod_target_seconds"] = Math.Min(cap * Shift,
+                        Math.Max(crew * Shift, row.N("prod_target_seconds")));
+                }
+                var workshop = closed.Domains["nonfarm"].Rows[id];
+                long wanted = workshop.N("labor_requested");
+                long offer = Math.Min(wanted, Math.Max(0, net - target));
+                long picking = season == r.N("fiber_harvest_month") ? cotton : 0;
+                if (picking > 0 && options.Parameters.TryGetValue("nonfarm/raw/" + id, out var limit))
+                    picking = Math.Min(picking, RoundUp(limit.N("harvest_capacity", picking * IndustryCapacity.FiberPerWorker),
+                        IndustryCapacity.FiberPerWorker));
+                long cutting = season == cuts.N("bast_harvest_month") ? bast : 0;
+                if (cutting > 0)
+                    cutting = Math.Min(cutting, closed.Domains["environment"].Rows["region/" + id].N("bast_established_units"));
+                var supply = a;
+                if (row.N("timber_held") > 0)
+                {
+                    supply = a.ForDay();
+                    if (!supply.SectorStock.TryGetValue("timber",out long stock) || stock < row.N("timber_held"))
+                        throw new InvalidOperationException("Overcommitted workshop timber for "+id);
+                    supply.SectorStock["timber"] = stock-row.N("timber_held");
+                }
+                long assigned = Workshops(cut, r, supply, workshop, old, row, elapsed, ref offer, picking, cutting,
+                    net - cap, keepForField);
+                long farm = Math.Min(cap, net - assigned);
+                if (observed)
+                {
+                    // Yield already multiplies by planted area. Measure work
+                    // intensity on that share, never post it as extra shifts.
+                    long served = planted + crew;
+                    long intensity = served == 0 ? 0 : Math.Min(net - assigned,
+                        (long)((BigInteger)farm * grain / served));
+                    Count("prod_intensity_seconds", checked(intensity * (Shift - row.N("weather_farm_lost"))));
+                }
+                if (assigned < 0 || assigned > offer || farm + assigned > net)
+                    throw new InvalidOperationException("Concurrent occupations exceed net household time.");
+
+                if (old.Numbers.ContainsKey("soil_next_bp"))
+                    row.Numbers["soil_other_area"] = (fiberActive ? cotton : 0) + (bastActive ? bast : 0) + row.N("garden_live");
+                if (!newCrop && old.Numbers.ContainsKey("prod_cycle_limit"))
+                {
+                    if (observed) row.Numbers["prod_cycle_intensity"] = old.N("prod_cycle_intensity");
+                    row.Numbers["prod_cycle_limit"] = old.N("prod_cycle_limit");
+                    row.Numbers["prod_cycle_area"] = old.N("prod_cycle_area");
+                }
+                row.Numbers["prod_last_yield"] = old.N("prod_last_yield");
+                row.Numbers["prod_last_workers"] = old.N("prod_last_workers");
+                row.Numbers["prod_requested"] = wanted;
+                row.Numbers["prod_prep"] = checked(field + establish);
+                row.Numbers["prod_farm"] = farm;
+                row.Numbers["prod_industry"] = assigned;
+                row.Numbers["prod_target"] = target;
+                Count("prod_days", 1);
+                Count("prod_net_days", free + privateShifts);
+                Count("prod_public_days", duty);
+                Count("prod_target_days", target);
+                CountExposedWork(old, row, elapsed, field, establish, farm, target, assigned);
+                Count("prod_unfilled_days", wanted - offer);
+                Count("prod_idle_days", offer - assigned);
+                Count("prod_stopped_days", active && (farm == 0 || row.N("weather_farm_lost") == Shift) ? 1 : 0);
+                Count("prod_water_need", row.N("water_need"));
+                Count("prod_water_used", row.N("water_used"));
+            }
+        }
+
+        internal static long FieldWork(Record window, string key, long available) =>
+            window == null || !window.Numbers.ContainsKey("prod_days") ? available :
+            Math.Min(available, window.N(key) / Period);
+
+        internal static long GrainArea(Record window, long area) =>
+            window == null || !window.Numbers.ContainsKey("prod_days") ? area :
+            Math.Min(area, Math.Min(window.N("prod_area"), window.N("prod_cycle_area", area)));
+
+        // The existing social and shelter settlement may have reduced the
+        // month's usable workforce. Do not deduct the daily holds again.
+        internal static long Allocate(Record window, long workers, long requested, long area,
+            string id, int day, int month, List<EnvironmentFact> facts, out long grainWorkers)
+        {
+            grainWorkers = workers;
+            if (window == null || !window.Numbers.ContainsKey("prod_days")) return requested;
+            if (window.N("prod_days") != Period || window.N("prod_requested") != requested ||
+                window.N("prod_farm_days") + window.N("prod_industry_days") + window.N("prod_land_days") +
+                window.N("prod_establish_days") + window.N("garden_held_days") > window.N("prod_net_days"))
+                throw new InvalidOperationException("Unreconciled daily production window.");
+            long target = RoundUp(window.N("prod_target_days"), Period);
+            long offered = Math.Min(requested, window.N("prod_industry_days") / Period);
+            long effective = Math.Min(offered, Math.Max(0, workers - target));
+            bool active = window.S("prod_stage") != "outside_calendar";
+            long stage = Math.Min(workers - effective, window.N("prod_farm_days") / Period);
+            if (active) grainWorkers = Math.Min(stage, window.N("prod_cycle_limit", stage));
+            var fact = new EnvironmentFact { Kind = "field_work", Subject = id, Day = day, Month = month };
+            var values = fact.Values;
+            foreach (var entry in window.Numbers)
+                if (entry.Key.StartsWith("soil_", StringComparison.Ordinal)) values[entry.Key] = entry.Value;
+            values["farm_target"] = target;
+            values["requested"] = requested;
+            values["workshop_limit"] = offered;
+            values["effective_request"] = effective;
+            values["excluded_window"] = requested - offered;
+            values["excluded_at_cutoff"] = offered - effective;
+            values["farm_window"] = stage;
+            values["cycle_limit"] = active ? grainWorkers : 0;
+            values["cycle_area"] = active ? GrainArea(window, area) : 0;
+            if (active && window.Numbers.TryGetValue("prod_intensity_seconds", out long seconds))
+            {
+                long intensity = Math.Min(workers - effective, seconds / (Period * Shift));
+                grainWorkers = Math.Min(intensity, window.N("prod_cycle_intensity", intensity));
+                values["cycle_intensity"] = grainWorkers;
+                values["prod_intensity_seconds"] = seconds;
+            }
+            values["active"] = active ? 1 : 0;
+            foreach (string key in FieldKeys) values[key] = window.N(key);
+            facts.Add(fact);
+            return effective;
+        }
+
+        internal static readonly string[] FieldKeys = { "prod_days", "prod_crop_start", "prod_grain_gap", "prod_target_days",
+            "prod_net_days", "prod_public_days", "prod_land_days", "prod_establish_days", "prod_farm_days", "prod_farm_short_days",
+            "prod_stopped_days", "prod_water_need", "prod_water_used", "prod_industry_days", "prod_unfilled_days", "prod_idle_days" };
+    }
+}

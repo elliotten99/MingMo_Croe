@@ -52,6 +52,31 @@ namespace MingMo.Core
         private bool PortMerchant(string id)
         {return opening.PrivateHolders.TryGetValue(id,out var h)&&h.Role=="port_merchants";}
 
+        private bool AllowQuotedTrade(WorldState draft,Claim c,Dictionary<string,long> limits)
+        {
+            var p=c.Order;
+            bool merchant=PortMerchant(p.Origin), community=p.Purpose=="community_exchange";
+            if(!(merchant || opening.Regions.ContainsKey(p.Origin)) ||
+               !(opening.Regions.ContainsKey(p.Destination) || !merchant && !community && PortMerchant(p.Destination)))return false;
+            string from=draft.Accounts[p.Origin].Location,to=draft.Accounts[p.Destination].Location;
+            var quote=Received(p.Authorization,merchant?"port_market_offer":"regional_offer","region:"+to,state.Month+1);
+            if(from==to || quote==null || quote.Source!="region:"+from ||
+               merchant && (community || quote.Values.S("merchant")!=p.Origin))return false;
+            long price=community?1:quote.Values.N("unit_price");
+            if(price<=0 || (BigInteger)p.Grain*price!=p.Silver)return false;
+            // One physical ceiling covers both prices and every buyer using this delivery.
+            var prior=state.FlowPools.Values.Where(x=>x.Kind=="trade" && x.Authorization==quote.Id);
+            c.GrainOffer=Key("grain_quote",quote.Id);
+            if(!limits.ContainsKey(c.GrainOffer))limits[c.GrainOffer]=quote.Values.N("grain")-prior.Sum(x=>x.Grain);
+            if(community)
+            {
+                if(quote.Values.S("arrival_source").Length==0 || p.Route.Count!=1)return false;
+                Limit(c,limits,Key("community",quote.Id),quote.Values.N("community_grain")-
+                    prior.Where(x=>x.Purpose=="community_exchange").Sum(x=>x.Grain));
+            }
+            return limits[c.GrainOffer]>0;
+        }
+
         private bool AllowMerchantTrade(WorldState draft,Claim c,Dictionary<string,long> limits)
         {
             var p=c.Order;bool seller=PortMerchant(p.Origin),buyer=PortMerchant(p.Destination);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.Continuity;
 
 namespace MingMo.Core
 {
@@ -64,30 +65,7 @@ namespace MingMo.Core
             if(!i.PreviousFacts.TryGetValue("settlement",out var settlements))return;
             foreach(var lot in settlements.Where(f=>f.Topic=="repair_materials_delivered" &&
                 f.Subject==rid && f.N("as_of")==i.Month-1).OrderBy(f=>f.Basis,StringComparer.Ordinal))
-            {
-                string id=lot.Basis, claim=lot.S("case_id");
-                if(id.Length==0 || claim.Length==0 || !lot.Refs.Contains(id) ||
-                    lot.N("tools")!=1 || lot.N("building_material")!=1)
-                    throw new InvalidOperationException("Incomplete settled repair kit at "+rid);
-                string key="repair_delivery/"+rid+"/"+id;
-                if(state.Rows.ContainsKey(key))continue;
-                var receipt=state.Row(key);
-                receipt.Text["case_id"]=claim;receipt.Numbers["settled_month"]=lot.N("as_of");
-                receipt.Numbers["received_month"]=i.Month;receipt.Refs.AddRange(lot.Refs);
-                if(lot.S("controller").Length>0)receipt.Text["controller"]=lot.S("controller");
-                if(state.Rows.TryGetValue("building_supply/"+claim,out var earmark))
-                {
-                    receipt.Text["family"]=earmark.S("family");receipt.Text["operation"]=earmark.S("operation");
-                    receipt.Text["kind"]=lot.S("kind");
-                }
-                foreach(string asset in new[]{"building_material","tools"})
-                {
-                    Store(state,rid,asset,1,lot,i.Month-1);
-                    Add(stock,asset,1);Add(stock,asset+"_received",1);
-                }
-                if(state.Rows.TryGetValue("repair_request/"+rid,out var request) && request.S("case_id")==claim)
-                    request.Text["delivered_pool"]=id;
-            }
+                World.ReceiveRepairLot(state,rid,stock,lot,i.Month);
         }
 
         // One limited civil request per confirmed loss. Each subsequent kit
@@ -284,7 +262,7 @@ namespace MingMo.Core
         internal static void OpenSelection(MonthInput i,DomainPlan p,string rid)
         {
             var board=p.State.Row("selection/"+rid);string authority=i.Jurisdictions[rid].Controller;
-            if(board.S("authority")==authority)return;
+            if(!Continuity.AppointmentBook.TenureChanged(i,rid,board) && board.S("authority")==authority)return;
             if(board.S("authority").Length>0)
             {
                 Consume(p.State,rid,"appointment/"+board.S("authority"),board.N("credits"),null);
@@ -309,6 +287,11 @@ namespace MingMo.Core
 
         internal static void SelectOfficers(MonthInput i,DomainPlan p,string rid,Record office,ref long backlog,ref long slots)
         {
+            if(Continuity.AppointmentBook.Timed(i))
+            {
+                Continuity.AppointmentBook.Select(i,p,rid,office,backlog,slots);
+                return;
+            }
             var board=p.State.Row("selection/"+rid);
             long room=Math.Min(Math.Max(0,4-slots),backlog);
             long certified=i.Accounts[rid].QualifiedServiceWorkers-p.OfficeHoursUsed[rid];
@@ -352,14 +335,18 @@ namespace MingMo.Core
             long care,long reception,long damage,LocalShelter shelter,ref long cloth,ref long clothUsed)
         {
             if(shift.N("work_month")!=i.Month-1 || shift.N("requested")==0)return null;
-            long available=Math.Max(0,social.N("public_labor_used")-shift.N("ordinary_work"));
+            long available=Math.Max(0,World.RoutineWorkers(social)-shift.N("ordinary_work"));
             long workers=Math.Min(available,shift.N("requested"));
             Add(r,"workers_served",workers);
             string service=shift.S("service");
             bool authorized=Enabled(i,"material_issue_enabled") && shift.S("custodian")==i.Jurisdictions[rid].Controller;
+            bool autonomy=DistrictService.Enabled(i);
+            bool live=!autonomy || (Enabled(i,"service_enabled") &&
+                DistrictService.Signed(i,p.State,rid,shift));
+            long credits=autonomy?Math.Min(shift.N("grant_limit"),DistrictService.Credits(p.State,rid,r,shift)):r.N("credits");
             long issued=authorized?shift.N("material_limit"):0;
-            long usable=service=="reconstruction"?Math.Min(issued,BuildingWorks.FreeKits(p.State,rid,r,"","")):checked(r.N("credits")+Math.Min(issued,cloth));
-            long units=Math.Min(workers,Math.Min(Need(service,care,reception,damage),usable));
+            long usable=service=="reconstruction"?Math.Min(issued,BuildingWorks.FreeKits(p.State,rid,r,"","")):checked(credits+Math.Min(issued,cloth));
+            long units=live?Math.Min(workers,Math.Min(Need(service,care,reception,damage),usable)):0;
             bool residentPermit=service=="reception" && shift.S("resident_report").Length>0;
             if(residentPermit)
             {
@@ -369,11 +356,15 @@ namespace MingMo.Core
             }
             long substitutes=shift.N("substitutes");
             long volunteers=shift.N("requested")-substitutes;
-            units=Math.Min(units,checked(volunteers+Math.Min(substitutes,r.N("credits"))));
+            units=Math.Min(units,checked(volunteers+Math.Min(substitutes,credits)));
             long paidSubstitutes=Math.Max(0,units-volunteers);
             Add(r,"total_substitutes_worked",paidSubstitutes);
             Add(r,"unused_work",workers-units);
-            if(units==0)return null;
+            if(units==0)
+            {
+                if(autonomy)DistrictService.Observe(i,p,shift,null,workers,live);
+                return null;
+            }
             var f=new Fact{Topic="local_recovery_completed",Subject=rid,Basis=shift.S("basis")};
             f.Text["region"]=rid;f.Text["controller"]=i.Jurisdictions[rid].Controller;f.Text["store_custodian"]=shift.S("custodian");f.Text["purpose"]="recovery_service";f.Text["service"]=service;
             f.Numbers["substitutes_worked"]=paidSubstitutes;f.Numbers["volunteer_workers"]=units-paidSubstitutes;f.Numbers["as_of"]=i.Month;f.Numbers["labor_month"]=i.Month-1;f.Numbers["workers_used"]=units;
@@ -396,12 +387,13 @@ namespace MingMo.Core
                     Add(r,key,-units);Add(r,key+"_used",units);f.Numbers[key+"_used"]=units;
                 }
             }
-            long financed=Math.Min(r.N("credits"),units);Pay(r,p.State,f,financed);
+            long financed=Math.Min(credits,units);Pay(r,p.State,f,financed);
             if(service!="reconstruction")
             {
                 long donated=units-financed;Consume(p.State,rid,"cloth",donated,f);cloth-=donated;clothUsed+=donated;Add(r,"mutual_cloth_used",donated);f.Numbers["cloth_used"]=donated;
             }
             f.Numbers["grant_sessions"]=financed;Add(r,service+"_completed",units);
+            if(autonomy)DistrictService.Observe(i,p,shift,f,workers,live);
             p.Facts.Add(f);return f;
         }
 
@@ -438,7 +430,7 @@ namespace MingMo.Core
         // real grain, a completed local service, or sustained relief of strain
         // can restore participation. No decision here subtracts people or food.
         static long Enlist(MonthInput i,DomainPlan p,string rid,Record r,Fact pressure,Fact social,
-            Fact completed,long waitingToLeave,long shortfall,long requested,out long replacements)
+            Fact completed,long waitingToLeave,long shortfall,long requested,long availableGrant,out long replacements)
         {
             bool enabled=Enabled(i,"mutual_refusal_enabled");string local=Address(rid);
             var arrival=i.Observations(local,"trade_received").Where(n=>Reached(i,n) && n.Values.Refs.Count>0 &&
@@ -458,7 +450,7 @@ namespace MingMo.Core
                 r.N("requested")>0)withholding=true;
             r.Numbers["withholding"]=withholding?1:0;
             long declined=withholding?requested:0;
-            replacements=withholding?Math.Min(1,Math.Min(declined,r.N("credits"))):0;
+            replacements=withholding?Math.Min(1,Math.Min(declined,availableGrant)):0;
             r.Numbers["volunteer_hours_declined"]=declined;r.Numbers["substitute_hours_requested"]=replacements;
             Add(r,"total_declined",declined);Add(r,"total_substitutes_requested",replacements);
             if(previous!=withholding)
@@ -532,15 +524,42 @@ namespace MingMo.Core
             bool issue=Enabled(i,"material_issue_enabled");
             long maintenanceReserve=office.N("works")>0 || ordinary>0?1:0;
             long availableCloth=issue?Math.Max(0,cloth-maintenanceReserve):0;
-            var feasible=ranked.FirstOrDefault(x=>(issue || x.Name!="reconstruction") && Available(r,x.Name,availableCloth)>0);
-            string service=feasible.Name??"none";long demand=feasible.Quantity;
             bool learning=social.N("students")>0 && social.N("teachers")>0;
             long spare=Math.Max(0,social.N("working_age")-social.N("care_workers")-social.N("students")-social.N("teachers")-ordinary);
-            long request=hold || !Enabled(i,"service_enabled")?0:Math.Min(3,Math.Min(spare,Math.Min(demand,Available(r,service,availableCloth))));
-            bool residentCall=service=="reception" && shelter!=null && shelter.Ready>arrivalNeed;
-            if(residentCall && (other.N("work_month")==i.Month && other.S("resident_report").Length>0 ||
-                i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid]))request=0;
-            if(learning && !activeAdvice && shortfall==0 && atRisk==0)request=Math.Min(1,request);
+            long ceiling=hold || !Enabled(i,"service_enabled")?0:Math.Min(3,spare);
+            if(learning && !activeAdvice && shortfall==0 && atRisk==0)ceiling=Math.Min(1,ceiling);
+            bool residentDemand=shelter!=null && shelter.Ready>arrivalNeed;
+            bool permitBlocked=residentDemand && (other.N("work_month")==i.Month && other.S("resident_report").Length>0 ||
+                i.Accounts[rid].QualifiedServiceWorkers<=p.OfficeHoursUsed[rid]);
+            bool autonomy=DistrictService.Enabled(i);
+            Fact decision=null;
+            string service;
+            long request;
+            if(autonomy)
+            {
+                decision=DistrictService.Choose(i,p,rid,r,other,needs,social,done,availableCloth,ceiling,
+                    permitBlocked,issue,shortfall,activeAdvice);
+                service=decision?.S("action")=="call"?decision.S("choice"):"none";
+                request=service=="none"?0:decision.N("possible/"+service);
+                if(request>0)preferred=service;
+                if(decision!=null)
+                {
+                    decision.Refs.Add(Evidence(social,i.Month-1));
+                    if(pressure!=null)decision.Refs.Add(Evidence(pressure,i.Month-1));
+                    if(weather!=null)decision.Refs.Add(Evidence(weather,i.Month-1));
+                    if(shelter!=null)decision.Refs.Add(shelter.Report.Id);
+                    if(advice!=null)decision.Refs.Add(advice.Id);
+                }
+            }
+            else
+            {
+                var feasible=ranked.FirstOrDefault(x=>(issue || x.Name!="reconstruction") &&
+                    Available(r,x.Name,availableCloth)>0);
+                service=feasible.Name??"none";
+                request=Math.Min(ceiling,Math.Min(feasible.Quantity,Available(r,service,availableCloth)));
+                if(service=="reception" && permitBlocked)request=0;
+            }
+            bool residentCall=service=="reception" && residentDemand;
             long builders=0;
             if(BuildingWorks.Enabled(i) && !hold)
             {
@@ -558,15 +577,22 @@ namespace MingMo.Core
                         request=Math.Min(request,Math.Max(0,Available(r,service,cloth)-builders));
                 }
             }
-            long willing=Enlist(i,p,rid,r,pressure,social,done,stalls,shortfall,checked(request+builders),out long substitutes);
+            long grantAvailable=autonomy?DistrictService.Share(p.State,rid,r,other,decision,service,ref builders,ref request):r.N("credits");
+            long willing=Enlist(i,p,rid,r,pressure,social,done,stalls,shortfall,checked(request+builders),grantAvailable,out long substitutes);
             request=Math.Min(request,willing);substitutes=Math.Min(request,substitutes);
+            long withdrawn=MutualClock.Review(i,p,rid,shift,other,social,done,service,request,substitutes);
+            request-=withdrawn;willing-=withdrawn;
+            if(withdrawn>0){Add(r,"volunteer_hours_declined",withdrawn);Add(r,"total_declined",withdrawn);}
             builders=BuildingWorks.Call(i,p,rid,r,project,Math.Min(builders,Math.Max(0,willing-request-r.N("substitute_hours_requested"))),ordinary+request);
             string choice=r.N("withholding")>0?(substitutes>0?"hire_limited_substitute":"withhold_volunteers"):request==0?(hold?"refer_for_review":learning?"retain_schooling":"retain_stores"):
-                service=="reconstruction"?"release_materials":r.N("credits")>0?"use_recovery_grant":"release_cloth";
+                service=="reconstruction"?"release_materials":grantAvailable>0?"use_recovery_grant":"release_cloth";
+            if(withdrawn>0)choice="prior_volunteer_commitment";
             shift.Text["service"]=service;shift.Text["basis"]=pressure!=null?Evidence(pressure,i.Month-1):Evidence(social,i.Month-1);
             if(residentCall && request>0)shift.Text["resident_report"]=shelter.Report.Id;
             else shift.Text.Remove("resident_report");
-            shift.Text["custodian"]=j.Controller;shift.Numbers["material_limit"]=!issue?0:Math.Min(request,
+            shift.Text["custodian"]=j.Controller;
+            if(autonomy)DistrictService.RecordCall(shift,r,decision,service,request,grantAvailable,substitutes);
+            else shift.Numbers["material_limit"]=!issue?0:Math.Min(request,
                 service=="reconstruction"?Math.Min(r.N("tools"),r.N("building_material")):availableCloth);
             shift.Numbers["substitutes"]=substitutes;shift.Numbers["work_month"]=i.Month+1;shift.Numbers["requested"]=request;shift.Numbers["ordinary_work"]=ordinary;
             r.Numbers["authorized_material"]=shift.N("material_limit");r.Text["store_custodian"]=j.Controller;

@@ -1,4 +1,5 @@
 using System;
+using MingMo.Core.People.Nature;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -6,6 +7,9 @@ namespace MingMo.Core
 {
     public static partial class Economy
     {
+        internal static long PortReserve(PrivateHolder house,string policy) =>
+            Math.Max(1,house.OpeningSilver/(policy=="keep_partners"?2:policy=="spread"?3:4));
+
         private sealed partial class Market
         {
             private readonly Dictionary<string,long> merchantStock = new Dictionary<string,long>(IdOrder);
@@ -99,7 +103,7 @@ namespace MingMo.Core
                 {
                     var a=input.Accounts[house.Id]; string policy=input.Opening.Regions[house.Region].S("port_merchant_policy","turnover");
                     merchantStock[house.Id]=a.Grain;
-                    long reserve=Math.Max(1,house.OpeningSilver/(policy=="keep_partners"?2:policy=="spread"?3:4));
+                    long reserve=PortReserve(house,policy);
                     long priorClaims = PrivateEmployment.EarnedLivelihood(input) ?
                         checked(a.WorkingCapital + a.N("due_cash_reserve")) : 0;
                     long cash=Math.Max(0,a.Silver-reserve-priorClaims);
@@ -234,7 +238,8 @@ namespace MingMo.Core
                 ledger.Numbers["host_places"] = place.Vacancies;
                 ledger.Numbers["previous_stalled"] = old.N("stalled_people");
                 foreach (var reply in Received(id,"migration_host_response",3).Values)
-                    if (reply.ReceivedMonth==input.Month-1 && reply.Values.S("origin")==id && reply.Values.N("declined")>0)
+                    if (reply.ReceivedMonth==input.Month-1 && reply.Values.S("origin")==id && reply.Values.N("declined")>0 &&
+                        (!BuildingNetwork || !VoluntaryHousing || HousingReply(id, reply)))
                         ledger.Numbers["previous_stalled"]=checked(ledger.N("previous_stalled")+reply.Values.N("declined"));
             }
 
@@ -296,14 +301,23 @@ namespace MingMo.Core
                 if (BuildingNetwork) { PlanBuildingMovements(); return; }
                 if (!Enabled("migration_enabled")) return;
                 var petitions = new Dictionary<string,Dictionary<string,Bid>>(IdOrder);
+                bool groupChoice = input.Options.Parameters.TryGetValue(ResidentMobilityRules.Policy, out var policy)
+                    && policy.N("enabled") == 1;
                 foreach (var source in input.Opening.Regions.Keys)
                 {
                     var a = input.Accounts[source]; var local = locals[source];
                     long demand = Math.Min(a.MigrationPressure, Math.Min(a.People,Math.Max(1,a.People/10)));
                     if (demand == 0) continue;
-                    long waiting = Math.Min(demand, local.InboundGrain / local.Ration);
+                    ResidentMobilityChoice mobility = groupChoice
+                        ? ResidentMobilityRules.ReadLocal(input, source, demand, local.InboundGrain, local.Ration) : null;
+                    long waiting = mobility?.WaitForFood ?? Math.Min(demand, local.InboundGrain / local.Ration);
                     WaitForPlacement(source,waiting,"expecting_purchased_food");
-                    demand -= waiting;
+                    demand = mobility?.Seek ?? (demand - waiting);
+                    if (mobility != null)
+                    {
+                        mobility.Evidence.Text["choice"] = mobility.Remain > 0 ? "retain_local" : "wait_for_food";
+                        result.Facts.Add(mobility.Evidence);
+                    }
                     if (demand == 0) continue;
                     var replies = Received(source,"migration_host_response",3);
                     var choices = new List<Bid>();
@@ -311,7 +325,8 @@ namespace MingMo.Core
                     {
                         string host = offer.Values.S("region");
                         var path = roads.Find(source,host);
-                        if (path == null || offer.Values.N("host_places") <= 0) continue;
+                        if (path == null || offer.Values.N("host_places") <= 0 ||
+                            groupChoice && (offer.Status != "received" || offer.ReceivedMonth >= input.Month)) continue;
                         replies.TryGetValue("region:"+host, out var response);
                         bool recentRefusal = Enabled("migration_feedback_enabled") && response != null &&
                             response.Values.S("origin") == source && response.Values.S("destination") == host &&
@@ -322,6 +337,20 @@ namespace MingMo.Core
                     }
                     var choice = choices.OrderByDescending(b => b.PreviouslyDelivered).ThenBy(b => b.Path.Days)
                         .ThenByDescending(b => b.Amount).ThenBy(b => b.Partner,IdOrder).FirstOrDefault();
+                    if (mobility != null)
+                    {
+                        mobility.Evidence.Text["choice"] = choice == null ? "wait_for_credible_host" : "seek_host";
+                        mobility.Evidence.Numbers["reachable_host_offers"] = choices.Count;
+                        if (choice != null)
+                        {
+                            mobility.Evidence.Text["host"] = choice.Partner;
+                            mobility.Evidence.Numbers["proposed"] = Math.Min(choice.Amount, demand);
+                            mobility.Evidence.Numbers["route_days"] = choice.Path.Days;
+                            mobility.Evidence.Numbers["route_headroom_at_planning"] =
+                                Roads.Available(input,choice.Path);
+                            mobility.Evidence.Refs.Add(choice.Offer.Id);
+                        }
+                    }
                     if (choice == null) { WaitForPlacement(source,demand,"no_reported_open_host"); continue; }
                     choice.Amount = Math.Min(choice.Amount,demand);
                     WaitForPlacement(source,demand-choice.Amount,"offered_places_limited",choice.Offer.Id);

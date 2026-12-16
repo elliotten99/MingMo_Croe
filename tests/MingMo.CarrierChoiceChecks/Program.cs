@@ -1,0 +1,148 @@
+using System.Reflection;
+using MingMo.Core;
+
+const string Home="jianghuai", Destination="songjiang", Edge=Home+">"+Destination;
+const string Carrier="carrier/"+Home, Seat="member/"+Home+"/steward/1", Choice="judgment/"+Home+"/relay";
+const int Day=World.SecondsPerDay, Hour=3600, Shift=8*Hour;
+
+static void Check(bool ok,string why)
+{
+    if(!ok)throw new InvalidOperationException(why);
+}
+
+static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control=false,
+                  bool timber=false,int stop=0,string save=null,bool? split=null)
+{
+    var o=new WorldOptions {StartYear=1627};
+    if(control)o.Parameters["v5/autonomy"]=new Record {Numbers={["enabled"]=0}};
+    o.Parameters["v5/"+Seat]=new Record {
+        Text={["id"]="subscriber"},Numbers={["risk"]=risk,["care"]=care,["duty"]=duty}};
+    for(int i=0;i<42;i++)
+    {
+        string claim="bulk"+i.ToString("D2");
+        o.Parameters["v5/debt/"+claim]=new Record {
+            Text={["route"]=Edge,["from"]=Home,["to"]=Destination,["claim"]=claim},
+            Numbers={["due_day"]=1,["silver"]=1,["start_second"]=123}};
+    }
+    if(stop>0)o.Parameters["v5/weather/pause"]=new Record {
+        Text={["region"]=Home,["kind"]="rain"},
+        Numbers={["from"]=6*Day+17*Hour-stop,["until"]=6*Day+17*Hour,["rain_per_hour"]=1}};
+    if(split.HasValue)
+    {
+        Record Gale(int from,int until)=>new Record {Text={["region"]=Home,["kind"]="gale"},
+            Numbers={["from"]=from,["until"]=until,["rain_per_hour"]=0}};
+        o.Parameters["v5/weather/first"]=Gale(Day+(split.Value?13:8)*Hour,Day+17*Hour);
+        if(split.Value)o.Parameters["v5/weather/second"]=Gale(2*Day+8*Hour,2*Day+12*Hour);
+    }
+    if(!timber)return whole?Game.OpenWorld(o):Game.OpenNew(o,Game.WorldBaseline);
+    var options=Game.PrepareNewOptions(o,Game.WorldBaseline);
+    var opening=Geography.Create(options);
+    opening.Regions[Home].SectorStock["timber"]=1;
+    var rules=(IEnumerable<DomainRule>)typeof(Game).GetMethod("Rules",BindingFlags.Static|BindingFlags.NonPublic)!
+        .Invoke(null,null)!;
+    return save==null?new World(opening,options,rules):World.Load(save,opening,options,rules);
+}
+
+static Record Row(World w,string key=Carrier)=>w.ReadWorldDay().Rows[key];
+static long Stock(World w)=>w.State.Accounts[Home].SectorStock.GetValueOrDefault("timber");
+static bool Same(Record a,Record b)=>a.Numbers.SequenceEqual(b.Numbers) && a.Text.SequenceEqual(b.Text) &&
+    a.Refs.SequenceEqual(b.Refs);
+
+var normal=Open();
+var prudent=Open(risk:1000);
+var carer=Open(care:1000);
+var growth=Open(duty:0);
+var whole=Open(whole:true);
+var control=Open(care:1000,control:true);
+foreach(var w in new[]{normal,prudent,carer,growth,whole,control})
+{
+    w.AdvanceTo(1);
+    Check(!w.ReadWorldDay().Rows.ContainsKey(Choice) && Row(w).N("pressure")==42,
+        "same-day requests triggered an investment");
+    w.AdvanceToSecond(Day+8*Hour-1);
+    Check(w.ReadWorldTime().Rows[Carrier].S("task")=="","anticipation before morning");
+    w.AdvanceTo(2);
+    if(w==control)continue;
+    var decision=Row(w,Choice);
+    Check(decision.S("actor")==Row(w,Seat).S("id") && decision.N("observed_day")==1 &&
+        decision.N("pressure")==42 && decision.N("day")==2 && decision.S("intent")!="" &&
+        decision.S("reason:equipment")=="no_team" && !w.ReadWorldDay().Rows.ContainsKey("judgment/nanjing/relay"),
+        "missing local evidence or remote knowledge");
+}
+Check(!control.ReadWorldDay().Rows.ContainsKey(Choice) && Row(control).S("completed")=="maintenance",
+    "legacy control used steward preferences");
+Check(Row(carer,Choice).S("choice")=="keep" && Row(carer).N("workers")==0 &&
+    Row(growth).S("assignment")=="organization" && Row(growth).N("progress/organization")==Shift &&
+    Row(normal).S("completed")=="maintenance" && Row(whole).S("completed")=="maintenance",
+    "care and responsibility failed to change use of a scarce shift");
+Check(Row(normal,Seat).N("relay_completed")==1 && Row(normal,Seat).N("worked_day")==0 &&
+    Row(normal,Seat).N("certified_shifts")==0 && Row(normal,Seat).N("earned")==0,
+    "steward received a worker's wages or experience");
+Check(Same(Row(normal),Row(prudent)),"risk changed risk-free maintenance");
+foreach(var w in new[]{normal,prudent})w.AdvanceTo(3);
+Check(Row(normal,Choice).N("confidence")==1 && Row(normal,Choice).S("choice")=="organization" &&
+    Row(prudent,Choice).S("choice")=="keep" && Row(prudent,Choice).N("score:organization")<0 &&
+    Row(normal,"local/"+Home).N("carrier_workers")==1 && Row(prudent,"local/"+Home).N("carrier_workers")==0,
+    "risk did not change an identical opportunity");
+foreach(var w in new[]{normal,prudent})w.AdvanceTo(10);
+Check(Row(normal).N("teams")>Row(prudent).N("teams") && Row(normal).N("outbound_total")>Row(prudent).N("outbound_total"),
+    "organization failed to affect actual departures");
+Console.WriteLine($"PASS D2 prior pressure 42, maintenance vs organize vs keep. D10 departures {Row(normal).N("outbound_total")} vs {Row(prudent).N("outbound_total")}");
+
+var fair=Open(timber:true);
+var rain=Open(timber:true,stop:1);
+var halted=Open(timber:true,stop:9*Hour);
+foreach(var w in new[]{fair,rain,halted})
+{
+    w.AdvanceTo(6);
+    Check(Row(w).N("progress/equipment")==2*Shift && Row(w,"local/"+Home).N("timber_held")==0 &&
+        Row(w,Choice).S("reason:organization")=="lower_score","premature hold or missing alternative");
+    w.AdvanceToSecond(6*Day+8*Hour);
+    var live=w.ReadWorldTime().Rows[Carrier];
+    Check(live.S("task")=="equipment" && live.S("manager")==Row(w,Seat).S("id") &&
+        live.N("reserved_timber")==1 && !live.Numbers.ContainsKey("issued_timber") &&
+        live.S("decision")!="" && Stock(w)==1,"material, actor or decision missing at start");
+    w.AdvanceToSecond(6*Day+17*Hour-2);
+}
+Check(Same(fair.ReadWorldTime().Rows[Carrier],rain.ReadWorldTime().Rows[Carrier]) &&
+    Same(fair.ReadWorldTime().Rows["labour/"+Home],rain.ReadWorldTime().Rows["labour/"+Home]),
+    "a later stop altered the pre-storm roster or material hold");
+rain.AdvanceToSecond(6*Day+17*Hour-1);
+Check(rain.ReadWorldTime().Rows["labour/"+Home].S("farm_state")=="stopped" && Stock(rain)==1,
+    "lost exact interruption boundary");
+var replay=Open(timber:true,stop:1,save:rain.Save());
+foreach(var w in new[]{fair,rain,halted,replay})
+{
+    w.AdvanceToSecond(6*Day+17*Hour);
+    Check(Stock(w)==(w==fair?0:1) && w.ReadWorldTime().Rows[Carrier].N("issued_timber")==1-Stock(w),
+        "wrong debit at shift close");
+    w.AdvanceTo(7);
+    Check(Row(w,"local/"+Home).N("timber_held")==1 && Row(w).N("timber_used")==1-Stock(w) &&
+        Row(w).N("workers")==1 && Row(w).N("worked_today")+Row(w).N("stopped_today")==Shift,
+        "stopped or incomplete shift lost the reservation");
+}
+Check(Row(halted,Seat).N("relay_stalled")==1 && Row(rain,Seat).N("relay_stalled")==0 &&
+    Row(rain).N("progress/equipment")==3*Shift-1,"incorrect personal or physical history");
+foreach(var w in new[]{rain,halted,replay})w.AdvanceTo(8);
+Check(rain.StateHash()==replay.StateHash() && Row(rain).N("equipment")==1 && Stock(rain)==0 &&
+    Row(rain,Choice).N("confidence")>Row(halted,Choice).N("confidence"),
+    "reload changed the result or weather never reached the steward");
+Console.WriteLine("PASS D7 hold before interruption, zero or partial work, D8 resumption, exact mid-shift replay");
+
+// The same eight hours of maintenance over two days. Only one manager
+// experienced a wholly lost shift. Hold current options and risk constant.
+var interrupted=Open(risk:7,split:false);
+var partial=Open(risk:7,split:true);
+foreach(var w in new[]{interrupted,partial})w.AdvanceTo(3);
+foreach(string key in new[]{"wear","pressure","denied","teams","work_seconds","maintained","hands"})
+    Check(Row(interrupted).N(key)==Row(partial).N(key),"different prior "+key);
+foreach(var w in new[]{interrupted,partial})w.AdvanceTo(4);
+var first=Row(interrupted,Choice);
+var second=Row(partial,Choice);
+foreach(string key in new[]{"free_shifts","free_timber","shortage","risk","duty","care","score:keep"})
+    Check(first.N(key)==second.N(key),"different current "+key);
+Check(first.N("confidence")==0 && second.N("confidence")==1 &&
+    first.S("choice")=="keep" && second.S("choice")=="organization" &&
+    Row(interrupted).N("workers")==0 && Row(partial).N("workers")==1,
+    "prior stoppage failed to change the next choice");
+Console.WriteLine("PASS equal maintenance, local pressure and alternatives, prior full stoppage changes D4 choice");

@@ -579,6 +579,11 @@ namespace MingMo.Core
             return result.Values.ToList();
         }
 
+        // V5 chooses the scenario at opening. Later periods use its institutions
+        // subject to current authority, funding and each instrument's own term.
+        internal static int ScenarioYear(MonthInput input) =>
+            Continuity.SeasonalWindow.Enabled(input) ? input.Opening.StartYear : input.Year;
+
         public static bool SeasonalWorkingCreditAllowed(Opening opening, string region, int year)
         {
             Validate(opening, region, year);

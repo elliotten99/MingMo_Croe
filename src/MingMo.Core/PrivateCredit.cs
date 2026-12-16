@@ -43,10 +43,9 @@ namespace MingMo.Core
             return Math.Max(0, account.Silver - account.WorkingCapital - promised);
         }
 
-        private static long HouseholdReserve(Account a)
-        { return Math.Max(2, a.Need / 3) + Math.Max(0, a.Need - a.Grain); }
+        private static long HouseholdReserve(Account a) => World.ContractHouseholdReserve(a);
 
-        private static string Place(MonthInput i, string holder)
+        internal static string Place(MonthInput i, string holder)
         {
             if (i.Opening.Regions.ContainsKey(holder)) return holder;
             return i.Opening.PrivateHolders.TryGetValue(holder, out var person) ? person.Region : "";
@@ -55,7 +54,8 @@ namespace MingMo.Core
         private static bool LocalSeason(MonthInput i, string region)
         {
             var spec = i.Opening.Regions[region];
-            return Enabled(i, "local_seasonal_credit_enabled") && i.Year >= 1627 && i.Year <= 1644 &&
+            int year = OpeningEvidence.ScenarioYear(i);
+            return Enabled(i, "local_seasonal_credit_enabled") && year >= 1627 && year <= 1644 &&
                 spec.N("seasonal_working_credit_allowed") == 1 &&
                 (spec.S("seasonal_working_credit_basis") == "chen_jiru_seasonal_credit" ||
                  spec.N("seasonal_working_credit_extrapolation") == 1);
@@ -191,8 +191,9 @@ namespace MingMo.Core
                     f.Numbers["known_outstanding"] = outstanding; plan.Facts.Add(f);
                 }
                 if (arrears == 0 || row.N("filed_month") > 0 || !Enabled(i, "credit_filing_enabled") ||
-                    i.Opening.PrivateHolders.ContainsKey(lender)) continue;
-                var s = new Signal { Sender = Region(lender), Recipient = Region(borrower), Topic = "credit_dispute", Lag = 1 };
+                    !Game.IsEmploymentBaseline(i.Options) && i.Opening.PrivateHolders.ContainsKey(lender)) continue;
+                if(Game.ReadBaseline(i.Options)==Game.WorldBaseline && World.FrozenEstate(i.Accounts[lender]))continue;
+                var s = new Signal { Sender = Region(Place(i,lender)), Recipient = Region(borrower), Topic = "credit_dispute", Lag = 1 };
                 var v = s.Values;
                 v.Text["claim"] = v.Text["observation_key"] = claim; v.Text["region"] = borrower;
                 v.Text["creditor"] = lender; v.Text["debtor"] = borrower; v.Text["asset"] = "silver"; v.Text["purpose"] = row.S("purpose");
@@ -221,7 +222,9 @@ namespace MingMo.Core
                     if (!eligible.TryGetValue(key, out var c) || warrants.ContainsKey(key) ||
                         o.Source != Region(debtor) || v.S("region") != debtor || v.S("debtor") != debtor ||
                         v.S("creditor") != c.S("creditor") || v.S("asset") != "silver" || v.S("observation_key") != key ||
-                        v.S("jurisdiction") != i.Jurisdictions[debtor].Controller || v.Refs.Count == 0) continue;
+                        v.S("jurisdiction") != i.Jurisdictions[debtor].Controller ||
+                        Game.IsEmploymentBaseline(i.Options) && o.SourceMonth < i.Jurisdictions[debtor].ControllerSince ||
+                        v.Refs.Count == 0) continue;
                     i.AwardDebits.TryGetValue(o.Id, out var alreadyDebited);
                     var collectible = Math.Min(remaining[key], Math.Max(0, v.N("limit") - alreadyDebited));
                     if (collectible > 0) { warrants[key] = o; claims[key] = collectible; }
@@ -267,7 +270,10 @@ namespace MingMo.Core
                     ? Math.Min(missing, Math.Max(0, gross - cash - a.WorkingCapital)) : missing;
                 if (amount > 0) return new Need { Amount = amount, Purpose = "working_capital", Source = shop };
             }
-            long arriving = i.Pools.Where(p => p.Kind == "trade" && p.Destination == id && p.DueMonth <= i.Month + 1).Sum(p => p.Grain);
+            // The daily market already covers paid orders, cargo and local relief.
+            // An order stays committed until delivery or refund, even if delayed.
+            if (!a.Numbers.TryGetValue(Continuity.GrainMarket.Pending, out long arriving))
+                arriving = i.Pools.Where(p => p.Kind == "trade" && p.Destination == id && p.DueMonth <= i.Month + 1).Sum(p => p.Grain);
             long projected = plan.Flows.Where(p => p.Kind == "trade" && p.Destination == id).Sum(p => p.Grain);
             long deficit = Math.Max(0, a.Need - a.Grain - arriving - projected);
             if (deficit == 0) return null;
@@ -324,6 +330,7 @@ namespace MingMo.Core
             foreach (var lender in lenders)
             {
                 bool local = i.Opening.PrivateHolders.TryGetValue(lender, out var owner);
+                if(Game.ReadBaseline(i.Options)==Game.WorldBaseline && World.FrozenEstate(i.Accounts[lender]))continue;
                 string address = Place(i,lender);
                 var lastRent = local ? PaidRents(i,owner).FirstOrDefault() : null;
                 if (local && lastRent == null) continue;
@@ -336,7 +343,8 @@ namespace MingMo.Core
                     var related = Books(plan.State,"credit/account/").Where(c => c.S("creditor") == lender && c.S("debtor") == borrower).ToList();
                     var terms = new Record();
                     terms.Text["lender"] = lender; terms.Text["borrower"] = borrower;
-                    terms.Numbers["limit"] = limits[borrower] = Facility(i, plan, lender, borrower);
+                    terms.Numbers["limit"] = limits[borrower] = Continuity.CompoundExperiment.Limit(
+                        i, plan, lender, borrower, Facility(i, plan, lender, borrower));
                     terms.Numbers["prior_repaid"] = related.Sum(c => c.N("repaid"));
                     terms.Numbers["overdue"] = related.Sum(c => c.N("arrears"));
                     terms.Numbers["as_of"] = i.Month;
@@ -398,7 +406,7 @@ namespace MingMo.Core
                 result.State.Rows.Add(entry.Key, Copy(entry.Value));
             ObserveOwnAccounts(input,result);
             AccountAndFile(input, result);
-            Repay(input, result, roads);
+            if(Game.ReadBaseline(input.Options)!=Game.WorldBaseline)Repay(input, result, roads);
             if (!Enabled(input, "private_credit_enabled")) return;
             Requests(input, result);
             QuotesAndAdvances(input, result, roads);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.Continuity;
 
 namespace MingMo.Core
 {
@@ -36,10 +37,11 @@ namespace MingMo.Core
         }
 
         internal static long Plan(MonthInput input,RegionSpec r,Account a,Record previous,Record local,
-            DomainPlan plan,IndustrySettlement work)
+            DomainPlan plan,IndustrySettlement work,Record window=null,long? dailyOffer=null,Record extraction=null)
         {
             if(r.N("sector_enabled")==0)return 0;
-            long crew=Math.Min(a.NonfarmWorkers,(a.NonfarmWorkers+2)/3);
+            long labor=dailyOffer??a.NonfarmWorkers;
+            long crew=window==null?Math.Min(labor,(labor+2)/3):Math.Min(labor,window.N("prod_sector_slots"));
             string address="region:"+r.Id;
             bool pressure=a.Grain<2*a.Need || a.Shortfall>0;
             long available=crew;
@@ -53,7 +55,10 @@ namespace MingMo.Core
             }
 
             // Released food is measured in common ration units. Preserve breeding stock.
-            foreach(var k in new[]{"fish","livestock"})
+            // Daily-world meals and preservation already draw on the real
+            // stock. Neither a workshop preview nor its close may reissue it.
+            bool daily=window!=null || dailyOffer.HasValue;
+            if(!daily)foreach(var k in new[]{"fish","livestock"})
             {
                 long need=pressure?Math.Max(0,2*a.Need-a.Grain-work.FoodDelivered):0;
                 long cap=k=="fish"?Stock(a,k):Math.Max(0,Stock(a,k)-1);
@@ -78,25 +83,32 @@ namespace MingMo.Core
                 o.Status=="received"&&o.ReceivedMonth<input.Month&&input.Month-o.SourceMonth<=5 &&
                 o.Values.S("skill")=="ironworking"&&r.MarketContacts.Any(k=>o.Source=="region:"+k))
                 .OrderByDescending(o=>o.SourceMonth).ThenBy(o=>o.Id,StringComparer.Ordinal).FirstOrDefault();
-            if(skill==0&&lesson!=null&&available>0&&Units(remaining,"timber")>0)
+            if(skill==0&&lesson!=null&&available>0&&Units(remaining,"timber")>0&&ProductionClock.Limit(window,"practice",1)>0)
             {Used("timber",1);available--;apprenticeship++;if(apprenticeship>=2)skill=1;}
             local.Numbers["craft_practice"]=apprenticeship; local.Numbers["iron_skill"]=skill;
 
             // Candidates compete for the same crew. Persistent stocks and unmet uses affect priorities.
             var scores=new Dictionary<string,long>(StringComparer.Ordinal);
+            var sourceWindow=extraction??window;
+            bool timed=sourceWindow!=null && sourceWindow.Numbers.ContainsKey("extract/fish");
+            long Limit(string k,long max)=>ProductionClock.Limit(window,k,
+                timed && k!="iron_tools"?Math.Min(max,sourceWindow.N("extract/"+k)):max);
             foreach(string k in Raw)
             {
                 long capacity=r.N("ecology/"+k);
-                long source=previous.N("standing/"+k,capacity);
-                bool renewal=input.MonthOfYear%3==0 && a.WaterPercent>=40;
+                long source=timed?sourceWindow.N(dailyOffer.HasValue?"extract/"+k:"standing/"+k):
+                    previous.N("standing/"+k,capacity);
+                bool renewal=!timed && !dailyOffer.HasValue && input.MonthOfYear%3==0 && a.WaterPercent>=40;
                 if(renewal&&k!="ore")source=Math.Min(capacity,source+1);
                 local.Numbers["standing/"+k]=source;
-                if(source==0 || k=="livestock" && Stock(a,k)==0)continue;
+                if(Limit(k,source)==0 || !timed && k=="livestock" && Stock(a,k)==0)continue;
                 long preference=k=="fish"||k=="livestock"?(pressure?9:2):k=="medicine" && a.CareMedicine==0?7:
                     k=="timber" && a.PublicBacklog>0?6:k=="ore" && skill>0?5:k=="salt"?4:3;
                 scores[k]=preference-2*Units(remaining,k);
             }
-            if(skill>0 && Units(remaining,"ore")>0 && Units(remaining,"timber")>0)
+            // A new lesson cannot retroactively qualify this month's toolmaking.
+            if(skill>0 && (!dailyOffer.HasValue || previous.N("iron_skill",r.N("local_iron_skill"))>0)
+                && Units(remaining,"ore")>0 && Units(remaining,"timber")>0 && ProductionClock.Limit(window,"iron_tools",1)>0)
                 scores["iron_tools"]=(a.PublicBacklog>0?10:5)-2*Units(remaining,"iron_tools");
             while(available>0 && scores.Count>0)
             {
@@ -107,12 +119,13 @@ namespace MingMo.Core
                 else local.Numbers["standing/"+k]--;
                 work.SectorProduced[k]=Units(work.SectorProduced,k)+1;
                 available--;scores[k]-=2;
-                if(k=="iron_tools"?(Units(remaining,"ore")==0 || Units(remaining,"timber")==0):
-                    local.N("standing/"+k)==0)scores.Remove(k);
+                if(Limit(k,long.MaxValue)<=work.SectorProduced[k] ||
+                    (k=="iron_tools"?(Units(remaining,"ore")==0 || Units(remaining,"timber")==0):
+                    local.N("standing/"+k)==0))scores.Remove(k);
             }
             // Salted storage spares a perishable lot through the next period. Loss is a real stock debit.
             long storage=Units(remaining,"fish");
-            if(storage>1){long salt=Used("salt",1);if(salt==0)Used("fish",1);}
+            if(!daily && storage>1){long salt=Used("salt",1);if(salt==0)Used("fish",1);}
             if(Units(work.SectorProduced,"iron_tools")>0)
                 foreach(string dest in r.MarketContacts)
                 {

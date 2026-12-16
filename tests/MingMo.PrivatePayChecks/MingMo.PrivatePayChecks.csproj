@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>8.0</LangVersion></PropertyGroup>
-  <ItemGroup><Compile Include="../../src/MingMo.Core/*.cs" Link="Core/%(Filename)%(Extension)" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/MingMo.Core/**/*.cs"
+             Exclude="../../src/MingMo.Core/**/bin/**/*.cs;../../src/MingMo.Core/**/obj/**/*.cs"
+             Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

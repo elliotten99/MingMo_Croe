@@ -238,12 +238,20 @@ namespace MingMo.Core
             internal Network(MonthInput input)
             {
                 var blocked = new HashSet<string>(input.Options.BlockedRoutes, Ordinal);
-                var open = input.Opening.Routes.Values.Where(e => !blocked.Contains(e.Id) && e.Capacity > 0).ToList();
+                var open = input.Opening.Routes.Values.Where(e => !blocked.Contains(e.Id) && e.Listed).ToList();
                 string Corridor(RouteSpec e) => string.IsNullOrEmpty(e.Corridor) ? e.Id : e.Corridor;
                 long Room(RouteSpec e) => input.RouteRoom.TryGetValue(e.Id, out var room) ? room : 0;
                 Economy.Roads Roads(IEnumerable<RouteSpec> edges) =>
                     new Economy.Roads(edges.Select(e => (e.Id, e.Origin, e.Destination, e.TravelDays)));
                 Post = Roads(open);
+                if(input.Opening.Metadata.S("atlas")!="")
+                {
+                    Courier=Economy.Roads.ForHire(input,open);
+                    InKind=Economy.Roads.ForHire(input,open,2);
+                    Paid=Economy.Roads.ForHire(input,open.Where(e=>open.Any(back=>
+                        back.Origin==e.Destination && back.Destination==e.Origin)),2);
+                    return;
+                }
                 Courier = Roads(open.Where(e => Room(e) >= 1));
                 InKind = Roads(open.Where(e => Room(e) >= 2));
                 Paid = Roads(open.Where(e => Room(e) >= 2 && open.Any(back =>

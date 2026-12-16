@@ -37,9 +37,9 @@ namespace MingMo.Tests
         private static Record Clone(Record a)
         {var b=new Record();foreach(var n in a.Numbers)b.Numbers.Add(n.Key,n.Value);foreach(var s in a.Text)b.Text.Add(s.Key,s.Value);b.Refs.AddRange(a.Refs);return b;}
         private static Observation Petition(DomainPlan first)
-        {var values=Clone(first.Signals.Single(s=>s.Topic=="inheritance_petition").Values);return new Observation{Id="delivered-petition",Source="region:nanjing",Recipient="region:nanjing",Topic="inheritance_petition",SourceMonth=1,ReceivedMonth=2,Values=values};}
+        {var values=Clone(first.Signals.Single(s=>s.Topic=="inheritance_petition").Values);return new Observation{Id="delivered-petition",Source="region:nanjing",Recipient="region:nanjing",Topic="inheritance_petition",Status="received",SourceMonth=1,ReceivedMonth=2,Values=values};}
         private static Observation Warrant(Observation petition,int received=3)
-        {var v=Clone(petition.Values);v.Text["jurisdiction"]="ming";v.Numbers["decided_month"]=2;v.Refs.Add(petition.Id);return new Observation{Id="delivered-warrant",Source="region:nanjing",Recipient="region:nanjing",Topic="inheritance_warrant",SourceMonth=2,ReceivedMonth=received,Values=v};}
+        {var v=Clone(petition.Values);v.Text["jurisdiction"]="ming";v.Numbers["decided_month"]=2;v.Numbers["limit"]=v.N("area");v.Refs.Add(petition.Id);return new Observation{Id="delivered-warrant",Source="region:nanjing",Recipient="region:nanjing",Topic="inheritance_warrant",Status="received",SourceMonth=2,ReceivedMonth=received,Values=v};}
         private static void Known(MonthInput input,params Observation[] observations){foreach(var o in observations)input.Known.Add(o.Id,o);}
         private static void Scope()
         {
@@ -61,10 +61,17 @@ namespace MingMo.Tests
                 if(m==14)Same(r.N("fiber_land_units"),0,"Next season obeys the new decision");
             }
         }
+        private static MonthInput WithSyntheticRegionalDeath(MonthInput input)
+        {
+            var fixture=new Record();
+            fixture.Numbers[LandTenure.SyntheticRegionalDeathInheritance]=1;
+            input.Options.Parameters["land"]=fixture;
+            return input;
+        }
         private static void PendingAndConfirmed()
         {
             var o=Opening();o.Regions["nanjing"].Numbers["operating_term_months"]=2;var a=Accounts(o);a["nanjing"].People-=2;a["nanjing"].Deaths=2;
-            var first=LandTenure.Plan(Input(o,LandTenure.Initial(o),a,1));var petition=Petition(first);var warrant=Warrant(petition);
+            var first=LandTenure.Plan(WithSyntheticRegionalDeath(Input(o,LandTenure.Initial(o),a,1)));var petition=Petition(first);var warrant=Warrant(petition);
             Same(petition.Values.N("area"),12,"Court receives the same bounded holding, not the whole region");
             var i2=Input(o,first.State,a,2);Known(i2,petition);var second=LandTenure.Plan(i2);
             var normal=Input(o,second.State,a,3);Known(normal,petition,warrant);var applied=LandTenure.Plan(normal);
@@ -77,7 +84,7 @@ namespace MingMo.Tests
         private static void RentsStayWithTheOriginalRight()
         {
             var o=Opening();o.Regions["nanjing"].HarvestMonths=Enumerable.Range(1,12).ToList();var a=Accounts(o);a["nanjing"].Deaths=2;a["nanjing"].People-=2;
-            var first=LandTenure.Plan(Input(o,LandTenure.Initial(o),a,1));var petition=Petition(first);var warrant=Warrant(petition);
+            var first=LandTenure.Plan(WithSyntheticRegionalDeath(Input(o,LandTenure.Initial(o),a,1)));var petition=Petition(first);var warrant=Warrant(petition);
             var i2=Input(o,first.State,a,2);Known(i2,petition);Harvest(i2,1);var second=LandTenure.Plan(i2);
             Same(second.State.Rows.Count(p=>p.Key.StartsWith("rent/",StringComparison.Ordinal)),2,"Two actual contractual rent tiers");
             foreach(var r in second.State.Rows.Where(p=>p.Key.StartsWith("rent/",StringComparison.Ordinal)).Select(p=>p.Value)){Check(r.S("payer")!=r.S("payee"),"Self payment cannot prove rent");Same(r.N("paid"),0,"Proposal is not payment");}

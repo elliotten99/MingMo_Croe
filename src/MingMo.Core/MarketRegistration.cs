@@ -72,8 +72,7 @@ namespace MingMo.Core
                     o.Values.S("region")==rid && o.Values.S("controller")==j.Controller && o.Values.S("collector")==j.Collector &&
                     o.Values.N("effective_from")<=input.Month && o.Values.N("as_of")==o.SourceMonth && o.SourceMonth>=since &&
                     o.Values.N("valid_until")>=input.Month && o.Values.Refs.Count>0);
-                bool initial=since==1 && input.Month<=6 && input.Opening.Polities.TryGetValue(j.Controller,out var p) &&
-                    p.Active && p.Seat==rid && input.Opening.Regions[rid].Controller==j.Controller;
+                bool initial=since==1 && input.Month<=6 && Continuity.GrainMarket.OpeningLicense(input.Opening,rid,j);
                 long until=known!=null?known.Values.N("valid_until"):initial?6:0;
                 row.Numbers["valid_until"]=until;
                 row.Text["license_basis"]=known?.Id??(initial?"opening_market/"+j.Controller+"/"+rid:"");
@@ -123,11 +122,11 @@ namespace MingMo.Core
                 // An unlicensed temporary market is a finite emergency sale. A seller
                 // sees a neighbour's past shortage; it cannot spend that neighbour's cash.
                 var need=Offers(rid).FirstOrDefault(o=>o.Source=="region:"+customer &&
-                    o.Values.N("food_need")>=Math.Max(2,o.Values.N("local_need")/2) && o.Values.N("buying_budget")>0);
+                    Continuity.GrainMarket.Emergency(o.Values));
                 long stock=offer.N("grain");var a=input.Accounts[rid];
                 bool willing=Enabled("temporary_markets_enabled") && need!=null && stock>0 && a.Shortfall==0;
                 offer.Text["market_channel"]=willing?"temporary_market":"awaiting_market";
-                offer.Numbers["grain"]=willing?Math.Min(4,Math.Min(stock,need.Values.N("food_need"))):0;
+                offer.Numbers["grain"]=willing?Continuity.GrainMarket.TemporaryStock(stock,need.Values):0;
                 if(willing)offer.Refs.Add(need.Id);
             }
 

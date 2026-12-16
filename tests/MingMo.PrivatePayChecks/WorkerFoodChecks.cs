@@ -18,6 +18,45 @@ namespace MingMo.Core
         {
             foreach (FoodCase scenario in Enum.GetValues(typeof(FoodCase)))
                 RunWorkerFoodCase(scenario);
+            MixedSettlement(3);
+            MixedSettlement(0);
+        }
+
+        // Controlled pre-cleared quantity. Exercise the normal charge and
+        // refund path with five silver on one sale and three on own account.
+        private static void MixedSettlement(long worked)
+        {
+            const string rid = "jianghuai", sale = "sale", basis = "mixed";
+            var o = new WorldOptions { StartYear = 1640 };
+            o.Parameters["earned_livelihood"] = new Record { Numbers = { ["worker_payment_day_delivery_enabled"] = 0 } };
+            var world = Game.OpenNew(o, Game.WorldBaseline);
+            var local = world.state.Accounts[rid];
+            var workers = world.state.Accounts[WageHolder(rid)];
+            long before = local.Silver;
+            var job = new WageReservation { Region = rid, Month = 1, WorkedUnits = worked,
+                Offer = new Fact { Basis = basis, Numbers = { ["hours"] = 4, ["unit_wage"] = 2 },
+                    Refs = { sale, "capital/" + basis } } };
+            local.Numbers[CottonIncome + sale] = 2;
+            local.Numbers[GeneralIncome + sale] = 3;
+            job.Funds.Add(sale, 5);
+            job.Funds.Add("capital/" + basis, 3);
+            local.Silver -= job.ReservedSilver;
+            var entries = new List<Fact>();
+            world.SettlePrivateWork(world.state, new List<WageReservation> { job }, entries);
+            var reserve = entries.Single(f => f.Topic == "private_wage_reserved");
+            var release = entries.Single(f => f.Topic == "private_wage_released");
+            Require(reserve.N("offered_hours") == 4 && reserve.N("reserved_silver") == 8 &&
+                release.N("released_silver") == 8 - 2 * worked && workers.Silver == 2 * worked &&
+                local.Silver + workers.Silver == before && local.N(CottonIncome + sale) == (worked == 0 ? 2 : 0) &&
+                local.N(GeneralIncome + sale) == (worked == 0 ? 3 : 0), "Mixed payroll did not reconcile");
+            if (worked > 0)
+            {
+                var paid = entries.Single(f => f.Topic == "private_wage_settled");
+                Require(paid.N("funding/sale") == 5 && paid.N("funding/capital/" + basis) == 1 &&
+                    paid.N("worked_hours") == 3 && paid.N("paid_silver") == 6 &&
+                    paid.N("output_units") == 3 && paid.N("fiber_used") == 3, "Wrong charge order");
+            }
+            Console.WriteLine($"PASS mixed payroll reserve=8 units={worked} refund={8 - 2 * worked}");
         }
 
         private static Fact FoodAsk(string topic, string region, string buyer, int month)
@@ -53,13 +92,13 @@ namespace MingMo.Core
             // One previously matched and funded spinning shift. Settlement writes the
             // recipient's money and employment anchor. This case does not test hiring.
             var job = new WageReservation {
-                Region = rid, Month = paidMonth, Reserved = 1, Worked = 1,
-                Offer = new Fact { Basis = "fixture/matched-shift" }
+                Region = rid, Month = paidMonth, WorkedUnits = 1,
+                Offer = new Fact { Basis = "fixture/matched-shift", Numbers = { ["hours"] = 1, ["unit_wage"] = 1 } }
             };
             const string proceeds = "fixture/settled-cotton-return";
             job.Funds.Add(proceeds, 1);
             seller.Numbers[CottonIncome + proceeds] = 1;
-            seller.Silver -= job.Reserved;
+            seller.Silver -= job.ReservedSilver;
             var payroll = new Batch { Month = paidMonth };
             payroll.Facts["settlement"] = new List<Fact>();
             w.SettlePrivateWork(d, new List<WageReservation> { job }, payroll.Facts["settlement"]);
@@ -92,9 +131,9 @@ namespace MingMo.Core
             {
                 w.VerifyFoodPublication(offered, "economy", signal);
                 w.AddSignal(d, offered, signal, false);
-                MatureKnowledge(d, new Batch { Month = offerMonth + 1 });
+                w.MatureKnowledge(d, new Batch { Month = offerMonth + 1 });
                 if (scenario == FoodCase.SameMonthReceipt)
-                    MatureKnowledge(d, new Batch { Month = buyMonth });
+                    w.MatureKnowledge(d, new Batch { Month = buyMonth });
             }
             d.Batches[offerMonth] = offered;
             d.Month = buyMonth - 1;

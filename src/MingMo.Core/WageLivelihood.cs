@@ -6,6 +6,123 @@ using System.Numerics;
 
 namespace MingMo.Core
 {
+    public sealed class WageHolding
+    {
+        internal WageHolding(Account wallet, int month, string payBasis, long payMonth, long payHours, long exits, long lowerBound, long upperBound, long spendable)
+        {
+            Holder = wallet.Id; Address = "group:" + wallet.Id; Region = wallet.Location; Month = month;
+            Silver = wallet.Silver; SpendableSilver = spendable; Grain = wallet.Grain;
+            UnitWage = wallet.N(WageGroupCustody.Rate, 1);
+            PayBasis = payBasis; PayMonth = payMonth; PaidHours = payHours;
+            ExitsSincePay = exits; PresentPaidWorkers = lowerBound; PresentPaidWorkersUpperBound = upperBound;
+        }
+
+        public string Holder { get; }
+        public string Address { get; }
+        public string Region { get; }
+        public int Month { get; }
+        public long Silver { get; }
+        public long SpendableSilver { get; }
+        public long Grain { get; }
+        public string PayBasis { get; }
+        public long PayMonth { get; }
+        public long UnitWage { get; }
+        public long PaidHours { get; }
+        public long ExitsSincePay { get; }
+        public long PresentPaidWorkers { get; }
+        public long PresentPaidWorkersUpperBound { get; }
+        public long PriorWorkThroughMonth => PayMonth == 0 ? 0 : PayMonth + 1;
+        public bool PresenceUncertain => PresentPaidWorkers != PresentPaidWorkersUpperBound;
+    }
+
+    public static class WageGroupCustody
+    {
+        internal const string Rate = "last_wage_unit_wage";
+        internal const string Total = "last_wage_silver";
+        internal static bool Matches(long units, long rate, long silver) =>
+            units > 0 && rate > 0 && silver > 0 && silver / units == rate && silver % units == 0;
+
+        internal static bool Anchored(Account wallet, Fact pay)
+        {
+            long units = wallet.N("last_wage_hours"), rate = wallet.N(Rate, 1);
+            return pay.Basis == wallet.S("last_wage_basis") && pay.N("as_of") == wallet.N("last_wage_month") &&
+                pay.S("recipient") == wallet.Id && pay.N("worked_hours") == units &&
+                pay.N("unit_wage", 1) == rate && pay.N("paid_silver") == wallet.N(Total, units) &&
+                Matches(units, rate, pay.N("paid_silver"));
+        }
+
+        internal const string Unspent = "last_wage_unspent";
+        public static string HolderId(string region) => "wage:" + region + ":" + WageLivelihoodRules.Group;
+
+        public static WageHolding ReadHolding(string region, int month, Account residents, Account wallet)
+            => ReadHolding(region, month, residents, wallet, false);
+
+        // Legacy callers without attributed payroll keep their original wallet view.
+        public static WageHolding ReadHolding(string region, int month, Account residents, Account wallet, bool requirePayShare)
+        {
+            if (month < 1 || wallet == null || residents == null || residents.Id != region
+                || wallet.Id != HolderId(region) || wallet.Location != region || wallet.People != 0
+                || wallet.Silver < 0 || wallet.WorkingCapital < 0 || wallet.WorkingCapital > wallet.Silver
+                || wallet.Grain < 0 || residents.People < 0
+                || residents.MigrationOut < 0 || residents.Deaths < 0)
+                throw new ArgumentException("Wage custody requires the real local accounts.");
+            string basis = wallet.S("last_wage_basis");
+            long paidMonth = wallet.N("last_wage_month"), hours = wallet.N("last_wage_hours");
+            long oldOut = wallet.N("last_wage_migration_out"), oldDeaths = wallet.N("last_wage_deaths");
+            bool anchored = basis.Length > 0 || paidMonth > 0 || hours > 0;
+            if (paidMonth < 0 || hours < 0 || oldOut < 0 || oldDeaths < 0
+                || (anchored && (basis.Length == 0 || paidMonth < 1 || paidMonth >= month || hours == 0
+                    || oldOut > residents.MigrationOut || oldDeaths > residents.Deaths)))
+                throw new ArgumentException("Invalid completed wage anchor.");
+            long rate = wallet.N(Rate, 1), total = wallet.N(Total, hours);
+            if (wallet.Numbers.ContainsKey(Rate) != wallet.Numbers.ContainsKey(Total) ||
+                (anchored ? !Matches(hours, rate, total) : wallet.Numbers.ContainsKey(Rate)))
+                throw new ArgumentException("Inconsistent wage rate and balance.");
+            long exits = anchored ? (long)BigInteger.Min(long.MaxValue,
+                (BigInteger)residents.MigrationOut - oldOut + residents.Deaths - oldDeaths) : 0;
+            // Current regional exits have no textile-holder provenance. They can lower
+            // a guarantee, but cannot identify which workers left or rule out all of them.
+            // Opening population only caps the bound. Arrivals do not renew this pay proof.
+            long lowerBound = Math.Min(residents.People, hours - Math.Min(hours, exits));
+            long upperBound = Math.Min(residents.People, hours);
+            long spendable = wallet.Silver - wallet.WorkingCapital;
+            if (wallet.Numbers.TryGetValue(Unspent, out long remaining))
+            {
+                if (!anchored || remaining < 0 || remaining > total || remaining > wallet.Silver)
+                    throw new ArgumentException("Invalid unspent wage share.");
+                // An unidentified exit might remove a full worker's pay even
+                // after somebody else has spent part of the group's balance.
+                long uncertain = checked((hours - lowerBound) * rate);
+                spendable = Math.Min(spendable, Math.Max(0, remaining - uncertain));
+            }
+            else if (requirePayShare) spendable = 0;
+            return new WageHolding(wallet, month, basis, paidMonth, hours, exits, lowerBound, upperBound, spendable);
+        }
+
+        public static string FoodInbox(MonthInput input, string region, string holder)
+        {
+            if (input.Options.Parameters.TryGetValue("earned_livelihood", out var policy)
+                && policy.N("enabled") == 1 && policy.N("worker_group_delivery_enabled") == 1)
+                return "group:" + holder;
+            return "region:" + region;
+        }
+
+        internal static bool FoodQuote(Observation quote, string region, string holder, string inbox, int month)
+        {
+            string local = "region:" + region;
+            var v = quote?.Values;
+            // The historical envelope is the local office's. Only the
+            // explicit buyer grant below can reach this group, never its
+            // neighbours, all residents, or any individual worker.
+            return v != null && quote.Status == "received" && quote.Topic == "worker_food_offer"
+                && quote.Source == local && quote.Recipient == inbox && quote.ReceivedMonth > quote.SourceMonth
+                && quote.SourceMonth >= 1 && quote.ReceivedMonth < month
+                && quote.SourceMonth >= month - 3 && v.S("seller") == region && v.S("buyer") == holder
+                && v.N("as_of") == quote.SourceMonth && v.N("grain") > 0 && v.N("unit_price") > 0
+                && v.N("valid_until") >= month && v.N("valid_until") <= quote.SourceMonth + 3L;
+        }
+    }
+
     // A choice of work within the existing resident labour pool. No money, food,
     // occupation, migrant identity or employment settlement is created here.
     public static class WageLivelihoodRules
@@ -33,18 +150,11 @@ namespace MingMo.Core
             Account residents,RegionSettlement settled,Record old,Record next)
         {
             if(!input.Options.Parameters.TryGetValue("earned_livelihood",out var policy)||policy.N("enabled")!=1)return;
-            string buyer="wage:"+rid+":"+Group;
+            string buyer=WageGroupCustody.HolderId(rid);
             Need(input.Accounts.TryGetValue(buyer,out var purse),"missing true wage holder");
-            Need(purse.Id==buyer&&purse.Location==rid&&purse.Silver>=0&&purse.Grain>=0,"invalid own wage/food holder");
-            string wageBasis=purse.S("last_wage_basis");
-            long wageMonth=purse.N("last_wage_month"),wageHours=purse.N("last_wage_hours");
-            long seenOut=purse.N("last_wage_migration_out"),seenDeaths=purse.N("last_wage_deaths");
-            Need(wageMonth>=0&&wageHours>=0&&seenOut>=0&&seenDeaths>=0,"negative wage-holder anchor");
-            bool anchored=wageBasis.Length>0||wageMonth>0||wageHours>0;
-            if(anchored)Need(wageBasis.Length>0&&wageMonth>0&&wageMonth<input.Month&&wageHours>0&&
-                residents.MigrationOut>=seenOut&&residents.Deaths>=seenDeaths,"pay anchor is not a prior actual local work snapshot");
-            long sincePay=anchored?(long)BigInteger.Min(long.MaxValue,(BigInteger)residents.MigrationOut-seenOut+residents.Deaths-seenDeaths):0;
-            long members=anchored?Math.Min(residents.People,Math.Max(0,wageHours-Math.Min(wageHours,sincePay))):0;
+            var custody=WageGroupCustody.ReadHolding(rid,input.Month,residents,purse);
+            string wageBasis=custody.PayBasis;
+            long wageMonth=custody.PayMonth, sincePay=custody.ExitsSincePay, members=custody.PresentPaidWorkers;
             long riskMonth=old==null?0:old.N("food_risk_month"),riskShortfall=old==null?0:old.N("food_risk_shortfall");
             Need(riskMonth>=0&&riskMonth<input.Month&&riskShortfall>=0,"invalid previous local risk memory");
             if(input.State.Rows.TryGetValue("region/"+rid,out var priorLocal))
@@ -56,12 +166,9 @@ namespace MingMo.Core
             if(riskMonth<input.Month-3){riskMonth=0;riskShortfall=0;}
             next.Numbers["food_risk_month"]=riskMonth;next.Numbers["food_risk_shortfall"]=riskShortfall;
             string riskRef=riskMonth>0?"region_environment_settled/"+rid+"/"+riskMonth.ToString(CultureInfo.InvariantCulture):"";
-            var offers=input.Observations("region:"+rid,"worker_food_offer").Where(o=>
-                o.Status=="received"&&o.Source=="region:"+rid&&o.ReceivedMonth>o.SourceMonth&&
-                o.SourceMonth>=1&&o.ReceivedMonth<input.Month&&o.SourceMonth>=input.Month-3&&
-                o.Values.S("seller")==rid&&o.Values.S("buyer")==buyer&&o.Values.N("as_of")==o.SourceMonth&&
-                o.Values.N("grain")>0&&o.Values.N("unit_price")>0&&o.Values.N("valid_until")>=input.Month&&
-                o.Values.N("valid_until")<=o.SourceMonth+3)
+            string inbox=WageGroupCustody.FoodInbox(input,rid,buyer);
+            var offers=input.Observations(inbox,"worker_food_offer")
+                .Where(o=>WageGroupCustody.FoodQuote(o,rid,buyer,inbox,input.Month))
                 .OrderBy(o=>o.Values.N("unit_price")).ThenByDescending(o=>o.SourceMonth).ThenBy(o=>o.Id,StringComparer.Ordinal).ToList();
             var quote=offers.FirstOrDefault();
             string reason="limited_next_period_reserve";
@@ -71,7 +178,7 @@ namespace MingMo.Core
             else if(purse.Grain>0)reason="own_reserve_already_sufficient";
             else if(riskMonth==0||riskShortfall==0)reason="no_recent_known_local_risk";
             else if(quote==null)reason="no_received_legal_local_offer";
-            else if(purse.Silver<quote.Values.N("unit_price"))reason="own_cash_below_quoted_price";
+            else if(custody.SpendableSilver<quote.Values.N("unit_price"))reason="own_cash_below_quoted_price";
             long bid=reason=="limited_next_period_reserve"?1:0;
             if(bid>0)
             {
@@ -98,6 +205,10 @@ namespace MingMo.Core
             audit.Text["wage_basis"]=wageBasis;audit.Numbers["wage_month"]=wageMonth;
             audit.Numbers["all_resident_exits_since_work"]=sincePay;
             audit.Numbers["as_of"]=input.Month;audit.Numbers["present_paid_workers_lower_bound"]=members;
+            audit.Numbers["present_paid_workers_upper_bound"]=custody.PresentPaidWorkersUpperBound;
+            audit.Numbers["prior_work_evidence_through_month"]=custody.PriorWorkThroughMonth;
+            audit.Text["presence_evidence"]=custody.PayBasis.Length==0?"no_settled_pay"
+                :custody.PresenceUncertain?"exits_unattributed":"resolved_bounds";
             audit.Numbers["own_opening_silver"]=purse.Silver;audit.Numbers["own_opening_grain"]=purse.Grain;
             audit.Numbers["risk_month"]=riskMonth;audit.Numbers["risk_shortfall"]=riskShortfall;
             audit.Numbers["received_quote"]=quote==null?0:1;audit.Numbers["requested_grain"]=bid;
@@ -137,8 +248,11 @@ namespace MingMo.Core
                     Need(f.N("as_of")==input.Month-1&&input.Month>1,"pay is not a completed prior period");
                     Need(!string.IsNullOrWhiteSpace(f.Basis)&&f.S("employer")==rid&&f.S("worker_group")==Group&&
                         f.S("recipient")=="wage:"+rid+":"+Group&&f.S("task")==Task,"pay belongs to another group, holder or task");
-                    Need(f.N("worked_hours")>0&&f.N("paid_silver")==f.N("worked_hours")&&f.N("output_units")==f.N("worked_hours"),
-                        "pay must cite actual one-silver cotton spinning work and output");
+                    long rate=f.N("unit_wage",1);
+                    Need(WageGroupCustody.Matches(f.N("worked_hours"),rate,f.N("paid_silver")) &&
+                        f.N("output_units")==f.N("worked_hours") &&
+                        (Game.ReadBaseline(input.Options)==Game.WorldBaseline ? f.N("unit_wage")>0 : rate==1),
+                        "pay must cite the original spinning rate, work and output");
                     bool hasOut=f.Numbers.TryGetValue("resident_migration_out_at_pay",out long paidOut);
                     bool hasDeaths=f.Numbers.TryGetValue("resident_deaths_at_pay",out long paidDeaths);
                     Need(hasOut==hasDeaths,"incomplete exit counters on pay receipt");
@@ -167,7 +281,7 @@ namespace MingMo.Core
                     (BigInteger)account.MigrationOut-earliestOut+account.Deaths-earliestDeaths);
                 if(paidHours>0)Need(old!=null&&paidHours<=old.N("available_workers")&&paidHours<=old.N("nonfarm_workers"),
                     "paid work exceeds the preceding real willing labour pool");
-                long afterFood=checked(account.Grain+settled.Produced-settled.Consumed);
+                long afterFood=checked(account.Grain+settled.Produced-(input.DailyHouseholdRations.ContainsKey(rid)?0:settled.Consumed));
                 Need(afterFood>=0&&settled.Need>=0&&region.SaleReserveMonths>=1,"invalid actual household food reserve");
                 var reserve=(BigInteger)settled.Need*region.SaleReserveMonths;
                 bool foodSecure=afterFood>=reserve;
@@ -194,6 +308,13 @@ namespace MingMo.Core
                 fact.Numbers["paid_workers_remaining_lower_bound"]=remaining;
                 fact.Numbers["trial_workers"]=willing-retained;fact.Numbers["source_paid_month"]=paidHours>0?input.Month-1:0;
                 fact.Numbers["source_worked_hours"]=paidHours;fact.Numbers["source_paid_silver"]=paidSilver;
+                if(paidHours>0 && Game.ReadBaseline(input.Options)==Game.WorldBaseline)
+                    foreach(var source in sources.Values)
+                    {
+                        string basis=source.Receipt.Basis;
+                        fact.Numbers["prior_hours/"+basis]=source.Receipt.N("worked_hours");
+                        fact.Numbers["prior_rate/"+basis]=source.Receipt.N("unit_wage");
+                    }
                 fact.Numbers["all_resident_exits"]=exits;fact.Numbers["all_resident_exits_since_pay"]=exitsSincePay;
                 fact.Numbers["household_grain_after_consumption"]=afterFood;
                 fact.Numbers["food_reserve_required"]=reserve>long.MaxValue?long.MaxValue:(long)reserve;

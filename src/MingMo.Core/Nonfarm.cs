@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.Continuity;
 
 namespace MingMo.Core
 {
@@ -36,9 +37,7 @@ namespace MingMo.Core
         public static DomainPlan Plan(MonthInput input)
         {
             var plan = new DomainPlan();
-            var roads = new Economy.Roads(input.Opening.Routes.Values
-                .Where(r=>input.RouteRoom.TryGetValue(r.Id,out var room) && room>0)
-                .Select(r=>(r.Id,r.Origin,r.Destination,r.TravelDays)));
+            var roads = Economy.Roads.ForHire(input,input.Opening.Routes.Values);
             foreach (var region in input.Opening.Regions.Values)
             {
                 var balance = input.Accounts[region.Id];
@@ -51,6 +50,23 @@ namespace MingMo.Core
             return plan;
         }
 
+        // A preview uses its own stock view and discards all requests and
+        // notices. Only the ordinary Plan call can supply output for posting.
+        internal static IndustrySettlement Preview(MonthInput input, string id, long conditionalWorkers, long paid)
+        {
+            var balance=WorldSave.Copy(input.Accounts[id]);
+            balance.NonfarmWorkers-=conditionalWorkers;
+            balance.Fiber-=paid;
+            balance.Numbers["contracted_spinning_frames"]=checked(balance.N("contracted_spinning_frames")+paid);
+            return Process(input,input.Opening.Regions[id],balance,input.State.Rows[id],new Record(),new DomainPlan());
+        }
+
+        internal static long DesiredYarn(long frames, Account balance, long used)
+        {
+            long reserved = balance.N("contracted_spinning_frames");
+            return Math.Min(frames - reserved, Math.Max(0, 2 * frames - balance.Yarn + used - reserved));
+        }
+
         private static IndustrySettlement Process(MonthInput input, RegionSpec region, Account balance,
             Record previous, Record local, DomainPlan plan)
         {
@@ -59,23 +75,28 @@ namespace MingMo.Core
             long frames=limits.Frames;
             long workers=balance.NonfarmWorkers;
             var output=new IndustrySettlement();
-            long otherWork=RegionalProduction.Plan(input,region,balance,previous,local,plan,output);
+            bool graded=Game.ReadBaseline(input.Options)==Game.WorldBaseline;
+            Record window=null;
+            if(graded && input.Day>0 && !input.Environment.Rows.TryGetValue("production/"+id,out window))
+                throw new InvalidOperationException("Missing daily workshop window.");
+            long otherWork=RegionalProduction.Plan(input,region,balance,previous,local,plan,output,window);
             workers-=otherWork;
-            output.FiberProduced=Math.Min(limits.HarvestCeiling,checked(workers*IndustryCapacity.FiberPerWorker));
+            output.FiberProduced=Math.Min(limits.HarvestCeiling,checked(ProductionClock.Limit(window,"pick",workers)*IndustryCapacity.FiberPerWorker));
             workers-=limits.HarvestLabor(output.FiberProduced);
             output.BastFiberProduced=Math.Min(limits.BastHarvestCeiling,
-                checked(workers*IndustryCapacity.BastFiberPerWorker));
+                checked(ProductionClock.Limit(window,"cut",workers)*IndustryCapacity.BastFiberPerWorker));
             workers-=limits.BastHarvestLabor(output.BastFiberProduced);
             // Prioritise the slower-selling stage only while there is unmet local use.
             // No current harvest can be spun and no current yarn can be woven again.
-            long householdNeed=balance.People==0?0:Math.Max(1,(balance.People+159)/160);
+            long householdNeed=graded?TradeRules.Need(balance.People):
+                balance.People==0?0:Math.Max(1,(balance.People+159)/160);
+            if(window!=null)householdNeed=window.N(WearClock.Need,householdNeed);
             long clothGoal=2*householdNeed+2;
-            output.ClothProduced=Math.Min(Math.Min(Math.Min(frames,balance.Yarn),workers),
+            output.ClothProduced=Math.Min(Math.Min(Math.Min(frames,balance.Yarn),ProductionClock.Limit(window,"weave",workers)),
                 Math.Max(0,clothGoal-balance.Cloth));
             output.YarnUsed=output.ClothProduced;
             workers-=output.ClothProduced;
-            long reservedFrames=balance.N("contracted_spinning_frames");
-            long desiredYarn=Math.Min(frames-reservedFrames,Math.Max(0,2*frames-balance.Yarn+output.YarnUsed-reservedFrames));
+            long desiredYarn=DesiredYarn(frames,balance,output.YarnUsed);
             output.FiberUsed=Math.Min(desiredYarn,Math.Min(workers,balance.Fiber));
             workers-=output.FiberUsed;
             long uncoveredYarn=desiredYarn-output.FiberUsed;
@@ -83,7 +104,7 @@ namespace MingMo.Core
             long bastLabor=1+IndustryCapacity.ExtraBastSpinningLabor;
             if(spinBast)
                 output.BastFiberUsed=Math.Min(Math.Min(uncoveredYarn,balance.BastFiber),
-                    Math.Min(limits.BastProcessingWater,workers/bastLabor));
+                    Math.Min(limits.BastProcessingWater,ProductionClock.Limit(window,"bast",workers/bastLabor)));
             workers-=bastLabor*output.BastFiberUsed;
             output.YarnProduced=checked(output.FiberUsed+output.BastFiberUsed);
             output.WorkersUsed=balance.NonfarmWorkers-workers;
@@ -93,7 +114,7 @@ namespace MingMo.Core
             long waterRequest=0;
             if(region.N("bast_crop_enabled")!=0 || balance.BastFiber>0)
             {
-                long localBastDemand=spinBast?Math.Max(0,desiredYarn-balance.Fiber):0;
+                long localBastDemand=spinBast?Math.Max(0,desiredYarn-balance.Fiber-(window?.N("fiber_withheld")??0)):0;
                 var crop=LocalFact("bast_input_requested",id,input.Month);
                 crop.Numbers["units"]=localBastDemand;
                 plan.Facts.Add(crop);
@@ -111,19 +132,37 @@ namespace MingMo.Core
             long clothForHomes=Math.Min(balance.Cloth,householdNeed);
             long allowance=Math.Min(1,balance.Cloth-clothForHomes);
             output.ClothUsed=clothForHomes+allowance;
+            Fact provided=null;
             if(allowance>0)
             {
-                var provided=LocalFact("cloth_provided",id,input.Month);
+                provided=LocalFact("cloth_provided",id,input.Month);
                 provided.Numbers["amount"]=allowance;
                 plan.Facts.Add(provided);
             }
-            long nextMonth=input.MonthOfYear%12+1;
+            long nextMonth=Continuity.SeasonalWindow.Enabled(input)
+                ? Continuity.SeasonalWindow.At(input.Opening,input.Month+1).Season : input.MonthOfYear%12+1;
             long harvestNeed=nextMonth==limits.HarvestMonth ? limits.HarvestLabor(limits.RawCapacity) : 0;
             if(nextMonth==limits.BastHarvestMonth)
                 harvestNeed+=limits.BastHarvestLabor(limits.BastRawCapacity);
             long additionalProcessingLabor=waterRequest*IndustryCapacity.ExtraBastSpinningLabor;
             long nextWorkers=Math.Min(2*frames,Math.Max(0,clothGoal-balance.Cloth+output.ClothUsed))
                 +harvestNeed+additionalProcessingLabor+(region.N("sector_enabled")==1?2:0);
+            if(graded)
+            {
+                long finishing=ProductionClock.Limit(window,"finish",workers);
+                long additional=TextileLedger.Plan(input,balance,previous,local,output,finishing,clothForHomes,allowance,provided);
+                if(window!=null)
+                {
+                    var fact=LocalFact("production_window",id,input.Month);
+                    foreach(var pair in window.Numbers)fact.Numbers.Add(pair.Key,pair.Value);
+                    fact.Numbers["day"]=input.Day;
+                    fact.Numbers["finishing_labor"]=local.N("v5/finishing_labor");
+                    fact.Numbers["paid_spinning"]=balance.N("contracted_spinning_frames");
+                    plan.Facts.Add(fact);
+                }
+                if(clothGoal>balance.Cloth-output.ClothUsed+output.ClothProduced)
+                    nextWorkers=checked(nextWorkers+additional);
+            }
             var request=LocalFact("nonfarm_labor_requested",id,input.Month);
             request.Numbers["workers"]=nextWorkers;
             plan.Facts.Add(request);
@@ -148,6 +187,9 @@ namespace MingMo.Core
         {
             long frames=region.N("textile_frames");
             long available=Math.Max(0,balance.Fiber-industry.FiberUsed);
+            if(Game.ReadBaseline(input.Options)==Game.WorldBaseline &&
+                input.Environment.Rows.TryGetValue("production/"+region.Id,out var window))
+                available=checked(available+window.N("fiber_withheld"));
             long surplus=Math.Max(0,available-2*frames);
             long price=surplus>6 ? 1 : 2;
             foreach(string other in region.MarketContacts)

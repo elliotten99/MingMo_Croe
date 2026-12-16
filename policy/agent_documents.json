@@ -1,8 +1,18 @@
 {
+  ".agents/skills/mingmo-route-work/SKILL.md": ["workflow", "分工与复用的触发条件和复核入口"],
+  ".agents/skills/mingmo-integrate/SKILL.md": ["workflow", "并行成果合入的触发条件和复核入口"],
+  ".agents/skills/mingmo-check-change/SKILL.md": ["workflow", "按改动复验的触发条件和复核入口"],
+  ".agents/skills/mingmo-world-evidence/SKILL.md": ["workflow", "全域因果与对照的触发条件和复核入口"],
+  "tests/observations/README.md": ["evidence", "独立地方史料核验和留出候选的适用边界"],
   "AGENTS.md": ["bootstrap", "项目约束例外、导航和判断边界"],
   ".github/pull_request_template.md": ["submission", "人类评审入口；可验证字段另走 check-task / check-receipt"],
   "README.md": ["entry", "启动及不同查询主体的含义"],
   "docs/AGGREGATE_WORLD.md": ["historical", "首个全域聚合发行边界及复跑证据"],
+  "tests/MingMo.WholeChecks/README.md": ["workflow", "联合开局的选择边界、来源和复核方法"],
+  "tests/MingMo.CanalChecks/README.md": ["evidence", "受控渠工时序、授权与联动结果的复核方法"],
+  "docs/V5_HANDOFF.md": ["mixed", "V5 后端入口、复跑与受控证据边界"],
+  "docs/V5_ROADMAP.md": ["mixed", "V5 尚未签收的责任、依赖、试验和建议排期"],
+  "docs/V5Calendar.md": ["evidence", "模拟零点、历法换算和交叉核对的范围"],
   "docs/CONTRIBUTING.md": ["workflow", "协作判断、审批边界和交接；机械字段移交校验器"],
   "docs/CORE_SCOPE.md": ["architecture", "世界运行范围与设计取舍"],
   "docs/DEPTH_WORLD.md": ["mixed", "产权、信用、区域运行接口以及有版本的证据"],
@@ -25,5 +35,8 @@
   "docs/WORLD_GATE_ONE.md": ["historical", "早期验收快照；参考口径不替代现行签核"],
   "docs/WORLD_HANDOFF.md": ["historical", "旧 Python 复跑兼容入口"],
   "tests/MingMo.Tests/QA_01_02.md": ["evidence", "独验观测边界、已经发生与未跑项"],
+  "tests/MingMo.PeopleContactChecks/README.md": ["mixed", "人物联系投影、迁票收件与实际凭据边界"],
+  "tests/MingMo.PeopleDecisionChecks/README.md": ["mixed", "人物意图分项范围、宿主责任及合成数据边界"],
+  "tests/MingMo.PeopleEconomyChecks/README.md": ["mixed", "生计候选输入输出、原账权属及未接领域边界"],
   "unity/README.md": ["entry", "Editor 与 Player 各自的复验动作和条件"]
 }

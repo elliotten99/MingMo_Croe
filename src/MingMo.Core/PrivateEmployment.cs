@@ -12,56 +12,107 @@ namespace MingMo.Core
         public const string Group = "textile_workers";
         public const string Task = "cotton_spinning";
 
-        public static void Plan(MonthInput input, DomainPlan offers)
+        public static void Plan(MonthInput input, DomainPlan offers) =>
+            Plan(input, offers, recruiting: false);
+
+        // Demand can be advertised before the current shift has a labour pool.
+        // Yesterday's headcount is neither current availability nor assent.
+        public static void PlanRecruitment(MonthInput input, DomainPlan offers) =>
+            Plan(input, offers, recruiting: true);
+
+        internal static bool VariableWages(WorldOptions options) =>
+            Game.ReadBaseline(options) == Game.WorldBaseline &&
+            (!options.Parameters.TryGetValue("v5/autonomy", out var mode) || mode.N("enabled", 1) == 1);
+
+        // The price and upper limit are the employer's own posted terms.
+        // Neither a later cash inflow nor a changed worker pool can revise them.
+        internal static void Plan(MonthInput input, DomainPlan offers, bool recruiting,
+            Func<string, Record> posted = null, Func<string, Fact> previousOrder = null)
         {
             if (!input.Options.Parameters.TryGetValue("private_employment", out var policy) ||
-                policy.N("enabled") != 1) return;
+                policy.N("enabled") != 1 || (recruiting && policy.N("payment_enabled", 1) != 1)) return;
 
+            bool ownCapital = Game.IsEmploymentBaseline(input.Options);
+            bool world = Game.ReadBaseline(input.Options) == Game.WorldBaseline;
             foreach (var region in input.Opening.Regions.Values)
             {
                 long stop = policy.N("stop_new/" + region.Id);
                 if (stop > 0 && input.Month >= stop) continue;
                 var account = input.Accounts[region.Id];
                 long frames = region.N("textile_frames");
+                if (ownCapital) frames -= account.N("contracted_spinning_frames");
                 if (!input.State.Rows.TryGetValue(region.Id, out var previous)) continue;
-                long labor = Math.Min(account.NonfarmWorkers, previous.N("labor_requested"));
+                long labor = previous.N("labor_requested");
+                if (!recruiting) labor = Math.Min(account.NonfarmWorkers, labor);
                 if (account.People <= 0 || account.Fiber <= 0 || frames <= 0 || labor <= 0) continue;
 
                 // The producer can observe the same local household use as
                 // Nonfarm.Process. Cotton spun now can be woven only later.
                 long currentNeed = 1 + (account.People - 1) / 160;
+                if (input.Environment.Rows.TryGetValue("production/"+region.Id,out var shop))
+                    currentNeed = shop.N(Continuity.WearClock.Need,currentNeed);
                 long missingCloth = Math.Max(0, currentNeed - account.Cloth);
                 long missingYarn = Math.Max(0, currentNeed + missingCloth - account.Yarn);
                 if (missingCloth == 0 || missingYarn == 0) continue;
                 long hours = Math.Min(Math.Min(account.Fiber, frames), Math.Min(labor, missingYarn));
                 long retained = Math.Max(2, account.Need / 3);
                 long free = Math.Max(0, account.Silver - account.WorkingCapital - retained);
-                hours = Math.Min(hours, Math.Min(free, account.N("earned_wage_budget")));
-                if (hours <= 0) continue;
+                if (ownCapital) free = Math.Max(0, free - account.N("due_cash_reserve"));
+                if (!ownCapital) free = Math.Min(free, account.N("earned_wage_budget"));
+                if (free <= 0) continue;
 
-                var sources = new List<string>();
+                var sources = new List<(string Id, long Amount)>();
                 long funded = 0;
                 foreach (var receipt in Earnings(input, region.Id))
                 {
                     long available = Math.Min(receipt.Values.N("silver"), account.N("earned_wage_receipt/" + receipt.Id));
                     if (available <= 0) continue;
-                    sources.Add(receipt.Id);
-                    funded += Math.Min(hours - funded, available);
-                    if (funded == hours) break;
+                    long take = Math.Min(free - funded, available);
+                    sources.Add((receipt.Id, take));
+                    funded += take;
+                    if (funded == free) break;
                 }
-                if (funded == 0) continue;
+                long capital = ownCapital ? account.N("own_wage_capital", world ? 0 : free - funded) : 0;
+                long budget = checked(funded + Math.Min(free - funded, Math.Max(0, capital)));
+                long rate = 1;
+                if (posted != null)
+                {
+                    var terms = posted(region.Id);
+                    if (terms == null) continue;
+                    hours = Math.Min(hours, terms.N("hours"));
+                    rate = terms.N("unit_wage");
+                }
+                else if (recruiting && VariableWages(input.Options))
+                {
+                    if (budget == 0) continue;
+                    if (!policy.Numbers.TryGetValue("controlled_piece_rate", out rate))
+                        rate = Continuity.Piecework.Quote(previousOrder?.Invoke(region.Id), budget, hours).Rate;
+                }
+                if (rate <= 0) throw new InvalidOperationException("A spinning piece requires a positive wage.");
+                hours = Math.Min(hours, budget / rate);
+                if (hours <= 0) continue;
+                long reserve = checked(hours * rate);
                 var offer = new Fact {Topic = "private_wage_offer", Subject = region.Id,
                     Basis = "regional-accounts/" + region.Id + "/" + input.Month.ToString(CultureInfo.InvariantCulture)};
                 offer.Text["employer"] = region.Id;
                 offer.Text["group"] = Group;
                 offer.Text["task"] = Task;
                 offer.Numbers["as_of"] = input.Month;
-                offer.Numbers["hours"] = funded;
-                offer.Numbers["unit_wage"] = 1;
+                // Receipts identify a share of on-hand silver. Never add them
+                // to the balance or spend money reserved for input purchases.
+                offer.Numbers["hours"] = hours;
+                if (ownCapital) offer.Numbers["own_capital"] = Math.Max(0, reserve - funded);
+                offer.Numbers["unit_wage"] = rate;
                 offer.Numbers["household_need"] = currentNeed;
                 offer.Numbers["cloth_unmet"] = missingCloth;
                 offer.Numbers["yarn_needed"] = missingYarn;
-                offer.Refs.AddRange(sources);
+                foreach (var source in sources)
+                {
+                    if (reserve <= 0) break;
+                    offer.Refs.Add(source.Id);
+                    reserve -= Math.Min(reserve, source.Amount);
+                }
+                if (offer.N("own_capital") > 0) offer.Refs.Add("capital/" + offer.Basis);
                 offers.Facts.Add(offer);
             }
         }

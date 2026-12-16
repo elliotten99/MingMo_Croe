@@ -71,6 +71,7 @@ namespace MingMo.Core
                     corridor=="songjiang:southeast"?"sea":corridor.Contains("jianghuai") ||
                     corridor=="middle_yangtze:nanjing" || corridor=="songjiang:suzhou"?"river":"overland";
             }
+            Spatial.Atlas.Configure(o,options);
             Port(o,"lingnan","Macao Portuguese merchant balances",10);
             Port(o,"southeast","Taiwan VOC-linked merchant balances",11);
             Port(o,"joseon","Joseon regional merchant balances",6);
@@ -78,6 +79,9 @@ namespace MingMo.Core
             Nonfarm.Configure(o);
             LandTenure.ConfigureOpening(o);
             o.HistoryTemplates=History.DefaultTemplates();
+            Continuity.CompoundExperiment.Configure(o,options);
+            Continuity.RiverReaches.Configure(o,options);
+            Continuity.HuaiExperiment.Configure(o,options);
             o.Metadata.Text["transport"]="The two directions share a physical corridor; a return payment reserves one slot.";
             o.Metadata.Text["units"]="Synthetic resident, grain, water, labour and silver units.";
             o.Metadata.Text["scope"]="Disjoint aggregate regional accounts. Fiscal figures, local preferences, boundaries and crop calendars are synthetic.";
@@ -93,6 +97,8 @@ namespace MingMo.Core
             }
             PopulationOpening.Configure(o,options);
             BuildingOpening.Configure(o,options);
+            // A sensitivity run may change grain alone, not the number of stores.
+            Continuity.PriorGrain.Configure(o,options);
             OpeningEvidence.Apply(o);
             History.ValidateOptions(o,options);
             return o;
