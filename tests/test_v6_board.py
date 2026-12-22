@@ -13,6 +13,10 @@ TASK = dict(id="V6-001", phase="0", start="2026-01-20", end="2026-02-05",
 
 
 class BoardTests(unittest.TestCase):
+    def test_repository_board_is_current(self):
+        script = Path(__file__).resolve().parents[1] / "tools/v6_board.py"
+        subprocess.run([sys.executable, "-B", str(script), "--check"], check=True)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
