@@ -1,4 +1,9 @@
 {
+  "docs/v6/PROGRESS.md": ["evidence", "V6 分版本证据与未决项"],
+  "docs/v6/BOARD.md": ["workflow", "从任务表生成的排期、依赖与待办"],
+  "docs/v6/DOMAINS.md": ["architecture", "二十项领域映射与四条长期反馈"],
+  "docs/v6/DESIGN.md": ["architecture", "自主世界目标、契约与迁移"],
+  "docs/v6/README.md": ["entry", "V6 任务领取、分工与同步"],
   ".agents/skills/mingmo-route-work/SKILL.md": ["workflow", "分工与复用的触发条件和复核入口"],
   ".agents/skills/mingmo-integrate/SKILL.md": ["workflow", "并行成果合入的触发条件和复核入口"],
   ".agents/skills/mingmo-check-change/SKILL.md": ["workflow", "按改动复验的触发条件和复核入口"],

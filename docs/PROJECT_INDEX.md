@@ -6,6 +6,7 @@
 | --- | --- |
 | 项目用途、首次启动 | [README](../README.md) |
 | 已合基线、历史验收证据 | [STATUS](STATUS.md) |
+| V6 自主世界重构 | [协作与任务](v6/README.md) · [核心设计](v6/DESIGN.md) · [进度与复跑](v6/PROGRESS.md) |
 | V5 后端交接与长期计划 | [复跑与故障定位](V5_HANDOFF.md) · [开放项和排期](V5_ROADMAP.md) |
 | 当前任务、候选及新回执 | [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9) |
 | 隔离协作、验证与 CI | [CONTRIBUTING](CONTRIBUTING.md) |

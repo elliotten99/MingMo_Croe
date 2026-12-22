@@ -1,6 +1,6 @@
 # MingMo agent entry
 
-V5 世界后端接班先看[交接与复跑](docs/V5_HANDOFF.md)和[未收口项与长期排期](docs/V5_ROADMAP.md)。排期从确认重启后起算。
+V6 重构已启动。先查[协作区](docs/v6/README.md)、[排期与待办](docs/v6/BOARD.md)和[核心设计](docs/v6/DESIGN.md)。V5 的[复跑](docs/V5_HANDOFF.md)和[未收口项](docs/V5_ROADMAP.md)继续作为验证依据。
 
 按任务查一份短技能，运行 `python -B tools/v5_skills.py "任务关键词"`。查看全部入口加 `--list`。
 
