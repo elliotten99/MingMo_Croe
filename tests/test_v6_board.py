@@ -1,4 +1,5 @@
 import csv
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,6 +17,22 @@ class BoardTests(unittest.TestCase):
     def test_repository_board_is_current(self):
         script = Path(__file__).resolve().parents[1] / "tools/v6_board.py"
         subprocess.run([sys.executable, "-B", str(script), "--check"], check=True)
+
+    def test_schedule_reaches_global_review(self):
+        source = Path(__file__).resolve().parents[1] / "docs/v6/tasks.csv"
+        with source.open(encoding="utf-8", newline="") as stream:
+            tasks = {r["id"]: r for r in csv.DictReader(stream)}
+        pending = ["V6-607"]
+        seen = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for dep in tasks[current]["depends"].split():
+                self.assertLessEqual(tasks[dep]["end"], tasks[current]["start"], (dep, current))
+                pending.append(dep)
+        self.assertEqual(seen, tasks.keys(), "Missing dependencies for global review")
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -36,7 +53,8 @@ class BoardTests(unittest.TestCase):
 
     def run_board(self, *args, success=True):
         result = subprocess.run([sys.executable, "-B", self.script, *args],
-                                capture_output=True, encoding="utf-8")
+                                capture_output=True, encoding="utf-8",
+                                env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.assertEqual(result.returncode, 0 if success else 1, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         return result.stderr
