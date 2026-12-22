@@ -70,7 +70,8 @@ namespace MingMo.Core
             long seats=OfficeCapacity(draft,rid,qualified);
             if(!UsesWorldDay)return seats;
             var desk=reservedDay.Rows[LevyDesk+rid];
-            if(desk.N("docket_shifts")==0)return seats;
+            // Attendance and canal duty constrain the office even on a day
+            // with no docket. A zero docket releases only the docket charge.
             // Released workers and seats can change at review. Count new
             // staff only here, after the earlier shift has already ended.
             long added=Math.Max(0,qualified-state.Accounts[rid].QualifiedServiceWorkers);
@@ -82,8 +83,6 @@ namespace MingMo.Core
             foreach(var rid in opening.Regions.Keys)
             {
                 var desk=reservedDay.Rows[LevyDesk+rid];
-                long used=desk.N("docket_shifts");
-                if(used==0)continue;
                 var roster=input.Accounts[rid];
                 roster.QualifiedServiceWorkers=ClosingOfficeCapacity(draft,rid,draft.Accounts[rid].QualifiedServiceWorkers);
                 long clerks=desk.N("clerical_today")+desk.N("extra_clerical_today");
