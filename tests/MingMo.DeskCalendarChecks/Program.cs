@@ -192,10 +192,54 @@ static class DeskCalendarChecks
         Console.WriteLine("PASS D209 filing, D210 local choice and paid intake 1/0, removal, transfer and later summons");
     }
 
+    static void MonthlyAttendance()
+    {
+        var w=Game.OpenNew(new WorldOptions{StartYear=1640,Seed=0},Game.WorldBaseline);
+        int shortAttendance=0,canalBookings=0;
+        var failures=new List<string>();
+        for(int day=30;day<=180;day+=30)
+        {
+            w.AdvanceTo(day);
+            var s=w.State;
+            var batch=s.Batches[day/30];
+            var rows=w.ReadWorldDay().Rows;
+            foreach(var (id,region) in batch.Regions)
+            {
+                var desk=rows["administration/"+id];
+                if(desk.N("docket_shifts")!=0)continue;
+
+                // Compare the two rosters at review, before closing movements.
+                // Building damage can only lower this upper bound.
+                long prior=batch.OpeningBalances[id].QualifiedServiceWorkers;
+                long qualified=region.QualifiedServiceWorkers, added=Math.Max(0,qualified-prior);
+                long present=desk.Numbers["present"], canal=desk.Numbers["canal"];
+                long available=Math.Min(qualified,present+added);
+                long limit=Math.Max(0,available-canal);
+                if(available<qualified && canal==0)shortAttendance++;
+                if(available==qualified && limit<available)canalBookings++;
+
+                // Tax staffing is net of market work. Arrival reviews are
+                // charged to the public ledger only after tax assessment.
+                var tax=s.Domains["economy"].Rows["tax/"+id];
+                long staffed=tax.Numbers["qualified_service_workers"], market=tax.Numbers["market_office_hours"];
+                long civil=batch.OfficeHoursUsed.GetValueOrDefault(id);
+                if(batch.Facts.TryGetValue("arrival_status_review_performed",out var reviews))
+                    civil-=reviews.Where(r=>r.Subject==id).Sum(r=>r.N("office_hours"));
+                if(staffed+market+civil>limit)
+                    failures.Add($"D{day} {id} qualified={prior}->{qualified} present={present} canal={canal} "+
+                        $"tax={staffed} market={market} civil={civil} limit={limit}");
+            }
+        }
+        Check(failures.Count==0,"Overbooked office without docket shifts\n"+string.Join("\n",failures));
+        Check(shortAttendance>0 && canalBookings>0,"Missing independent attendance or canal constraint");
+        Console.WriteLine($"PASS zero docket shifts, constrained by attendance {shortAttendance}, canal {canalBookings}");
+    }
+
     static void Main()
     {
         var seat=new Record{Numbers={["day"]=30,["free"]=1}};
         Check(!OfficeShift.Reserve(seat,"justice") && !OfficeShift.Reserve(seat,"selection"),"Unwitnessed slot");
+        MonthlyAttendance();
         LevyService();
         Court();
     }
