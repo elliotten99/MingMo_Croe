@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Numerics;
 using MingMo.Core.Continuity;
 
 namespace MingMo.Core
@@ -10,6 +11,25 @@ namespace MingMo.Core
         private bool HouseholdDeliberation => atlas!=null && seasonalProvision &&
             !options.Parameters.ContainsKey(RationPacing) &&
             (!options.Parameters.TryGetValue("v5/autonomy",out var mode) || mode.N("enabled",1)!=0);
+
+        // Compare two local opportunities, not the monthly migration queue.
+        // This is an optimistic bound under today's mouths and care load.
+        // No future production, deliveries or private meals are assumed.
+        private long PantryCapacity(string home,Account a,int day,long cut,long after,long ceiling)
+        {
+            // The last meal precedes posting and DrawStaple cannot defer it.
+            long days=cut-1-after;
+            if(days<=0)return 0;
+            var region=opening.Regions[home];
+            BigInteger daily=(BigInteger)a.People*region.NeedPerMonth;
+            BigInteger scale=30L*region.People;
+            if(daily<=scale)return 0; // every meal needs at most one indivisible unit
+            BigInteger Meals(long end)=>(daily*(end-day)+a.N(Remainder))/scale;
+            var portions=Meals(cut-1)-Meals(after);
+            // Eating normally until the next decision clears the pacing fraction.
+            long fraction=after==day && a.N("pace_until")==cut ? a.N("pace_carry") : 0;
+            return checked((long)BigInteger.Min(portions-days,(portions*ceiling+fraction)/10000));
+        }
 
         // A review is a new choice over the common portion only. The prior
         // decision cannot take effect retrospectively on the last meal.
@@ -53,10 +73,17 @@ namespace MingMo.Core
                 var account=state.Accounts[home];
                 long available=checked(account.Grain+account.N(AidStock)+account.N(GardenClock.Stock));
                 if(account.People==0 || available==0 || HouseholdClock.LightHere(local)==0 ||
-                    local.N("advance_warning")==0 || account.N(AidStock)>0 || account.N(GardenClock.Stock)>0)continue;
+                    account.N(AidStock)>0 || account.N(GardenClock.Stock)>0)continue;
                 var horizon=UntilHarvest(home,account.People,day,account.N(Remainder),available,true);
                 long gap=horizon.need-available;
                 if(gap<=0 || horizon.cut<=day)continue;
+                long recovery=local.N("house_care_gap")>0?250:500;
+                long ceiling=10000*recovery/(1000+recovery);
+                long wait=PantryCapacity(home,account,day,horizon.cut,window.Next,ceiling);
+                long now=PantryCapacity(home,account,day,horizon.cut,day,ceiling);
+                // Even indivisible meals may replace a staple with food already cured.
+                long cured=frame.Rows[Diet+home].N("salted");
+                if(gap<=wait || (now==0 && cured==0))continue;
                 var keeper=Participant(frame,home,"keeper",1,day);
                 var actor=Outlook(keeper,local,day,0);
                 long windows=RoundUp(gap,Math.Max(1,local.N("review_requirement")));
@@ -74,6 +101,8 @@ namespace MingMo.Core
                 n["crop_cut"]=horizon.cut;
                 n["available"]=available;
                 n["gap"]=gap;
+                n["wait_capacity"]=wait;
+                n["current_capacity"]=now;
                 n["strain"]=strain;
                 n["prior_short"]=priorLoss;
                 n["risk"]=actor.N("risk");
@@ -81,8 +110,7 @@ namespace MingMo.Core
                 // The nutrition model uses 1000 for a missed day, 500 for
                 // ordinary recovery and 250 under unmet care. Respect this
                 // break-even ceiling and still keep one unit at each meal.
-                long recovery=local.N("house_care_gap")>0?250:500;
-                n["limit_bp"]=decision.S("choice")=="stretch"?10000*recovery/(1000+recovery):0;
+                n["limit_bp"]=decision.S("choice")=="stretch"?ceiling:0;
                 Add(keeper,"reviews",1);
                 frame.Rows.Add(key,decision);
             }

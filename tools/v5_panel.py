@@ -2296,14 +2296,28 @@ def kitchen(row, prior, site, spec, counts):
     people = account['People']
     grain = account['Grain']
     cut = local['harvest_cut']
-    demand = (people*spec['NeedPerMonth']*(cut-day)+local['meal_carry'])//(30*spec['People'])
+    review = frame['review/'+site]['Numbers']
+    rate, scale = people*spec['NeedPerMonth'], 30*spec['People']
+    def due(d):
+        return (rate*(d-day)+local['meal_carry'])//scale
+    def possible(after):
+        # Omit both the review meal and the last (non-deferrable) meal.
+        span = cut-after-1
+        if span <= 0 or rate <= scale:
+            return 0
+        units = due(cut-1)-due(after)
+        carry = local['pace_carry'] if after==day and local['pace_until']==cut else 0
+        cap = 2000 if local['house_care_gap'] else 3333
+        return min(units-span, (carry+cap*units)//10000)
+    demand = due(cut)
+    current, wait = possible(day), possible(review['through'])
+    cured = frame['diet/'+site]['Numbers']['salted']
     expected = (people and grain and local.get('house_present_light',local['house_light_fit']) and
-                local['advance_warning'] and
-                not account.get('relief_grain') and not local['garden_after_ration'] and demand>grain and cut>day)
+                (current or cured) and demand-grain>wait and cut>day and
+                not account.get('relief_grain') and not local['garden_after_ration'])
     require(bool(now)==bool(expected), 'missing or unsupported household review '+site)
     if now:
         t,n = now['Text'],now['Numbers']
-        review = frame['review/'+site]['Numbers']
         seat = 'member/'+site+'/keeper/1'
         keeper = frame[seat]
         member = Counter(keeper['Numbers'])
@@ -2319,6 +2333,7 @@ def kitchen(row, prior, site, spec, counts):
                 and t['source']=='review/'+site and n['known_day']==day and n['starts']==day+1 and
                 n['through']==review['through'] and n['crop_cut']==cut and n['gap']==demand-grain and
                 n['available']==grain and n['limit_bp']==ceiling and
+                n['wait_capacity']==wait and n['current_capacity']==current and
                 all(n['score:'+k]==v for k,v in scores.items()) and (not before or
                     (member['last_short'],member['last_deferred'])==(observed['missed'],observed['deferred'])),
                 'household keeper decision '+site)

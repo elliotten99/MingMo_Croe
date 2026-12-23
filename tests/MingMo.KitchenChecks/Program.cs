@@ -37,6 +37,21 @@ foreach(bool whole in new[]{false,true})
         break;
     }
     Need(saw>0,"no local response to a crop shortfall");
+    // Under unchanged stocks a migration filing can still wait while
+    // every feasible meal after the next local review is already too late.
+    var first=natural.ReadWorldDay().Rows;
+    var inland=first["local/central_plains"];
+    Need(inland.N("advance_warning")==0 && inland.N("harvest_gap")>inland.N("harvest_need")/3 &&
+        first.ContainsKey("kitchen/central_plains"),
+        "pantry decisions incorrectly waited for the mobility application window");
+    var early=first["kitchen/central_plains"];
+    Need(early.N("known_day")==saw && early.N("starts")==saw+1 &&
+        early.N("through")==first["review/central_plains"].N("through") &&
+        early.N("gap")>early.N("wait_capacity") && early.N("wait_capacity")>0 &&
+        inland.N("paced_grain")==0,"unexplained or retrospective early choice");
+    Need(first["local/jianghuai"].N("harvest_gap")>0 && !first.ContainsKey("kitchen/jianghuai"),
+        "later meals can still absorb this smaller deficit");
+    Need(!first.ContainsKey("kitchen/steppe"),"single-unit meals cannot be split");
     var off=Start(whole,off:true);
     var directed=Start(whole,manual:true);
     var now=Start(whole,care:100);
