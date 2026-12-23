@@ -110,6 +110,7 @@ namespace MingMo.Core
             SeekRelief(day, closed, plan, room);
             SeekCompactGrain(day, closed, plan, room);
             SendIntroductions(day,closed,plan,room);
+            SeekLocalGrain(day,closed,plan,room);
         }
 
         private bool SendGrainLetter(int day, DomainState plan, SortedDictionary<string,long> room,

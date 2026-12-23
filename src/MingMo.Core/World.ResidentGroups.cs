@@ -35,7 +35,7 @@ namespace MingMo.Core
             a.ClericalServiceWorkers=r.ClericalServiceWorkers;
         }
 
-        private static string LocalDepartureSamplingIdentity(WorldState world,FlowPool pool)
+        internal static string LocalDepartureSamplingIdentity(WorldState world,FlowPool pool)
         {
             // The pool keeps its actual causal receipt. Normalize a raw batch
             // reference only to the prior cutoff it names for local sampling.

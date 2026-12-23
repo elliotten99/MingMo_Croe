@@ -13,6 +13,33 @@ namespace MingMo.Core
 
         private static bool GrainMandate(Record order) => order.Numbers.ContainsKey("max_unit_price");
 
+        // Forecast uninterrupted meals, not inventory. A new signature assumes
+        // tonight's post. After close only a known departure can date a return.
+        // An overdue letter still ties up the full quantity and escrow.
+        private long MandateCover(int day, DomainState plan, string buyer, long people, Record local)
+        {
+            long covered = local.N("emergency_days");
+            long food = local.N("harvest_need") - local.N("harvest_gap");
+            var expected = from order in Orders(plan)
+                           where order.S("buyer") == buyer && order.N("ordered_day") > 0 &&
+                               order.N("delivered_day") == 0 && order.N("refunded_day") == 0
+                           let posted = order.N("ordered_day") == day ? day : order.N("order_sent_day")
+                           where posted > 0
+                           let due = checked(posted + GrainDays(order,true) + 1L + GrainDays(order,false))
+                           where due >= day
+                           orderby due
+                           select (due, quantity: order.N("requested"));
+            foreach (var (due,quantity) in expected)
+            {
+                // The cargo arrives after the meal on its due day. Later
+                // cargo cannot repair a gap, even if every order is filled.
+                if (due - day > covered) break;
+                food = checked(food + quantity);
+                covered = UntilHarvest(buyer,people,day,local.N("meal_carry"),food,true).covered;
+            }
+            return covered;
+        }
+
         // A funded letter bypasses a round trip only on services whose quote
         // and signed return would take longer than a normal 30-day offer.
         private void SeekGrainMandates(int day, WorldState closed, DomainState plan)
@@ -26,10 +53,7 @@ namespace MingMo.Core
                 if (book.N("budget") == 0 || book.N("seek") == 0 ||
                     local.N("harvest_gap") <= book.N("pending")) continue;
 
-                // Only the local meal reservation and prior commitments. In
-                // particular a partial award in transit is still counted in full.
-                long food = checked(local.N("harvest_need") - local.N("harvest_gap") + book.N("pending"));
-                long covered = UntilHarvest(buyer,account.People,day,local.N("meal_carry"),food,true).covered;
+                long covered = MandateCover(day,plan,buyer,account.People,local);
                 var contacts = from edge in opening.Routes.Values
                                where edge.Destination == buyer && edge.Listed &&
                                    !plan.Rows.ContainsKey(GrainOrder+edge.Id)
@@ -49,9 +73,7 @@ namespace MingMo.Core
                 {
                     if (lead > latest) break;
                     long gap = local.N("harvest_gap") - book.N("pending");
-                    long withPending = UntilHarvest(buyer,account.People,day,local.N("meal_carry"),
-                        local.N("harvest_need")-gap,true).covered;
-                    if (withPending >= 2*lead+1) continue;
+                    if (covered >= 2*lead+1) continue;
                     row.Numbers["food_need"] = Math.Min(book.N("seek"),gap);
                     row.Numbers["local_need"] = account.Need;
                     row.Numbers["buying_budget"] = book.N("budget");
@@ -60,13 +82,13 @@ namespace MingMo.Core
                     // Insure against the scarcity price only when affordable
                     // across the gap or already too late for an on-time cargo.
                     long limit = book.N("budget") >= 2 && (book.N("budget")/2 >= row.N("food_need") ||
-                        lead > withPending) ? 2 : 1;
+                        lead > covered) ? 2 : 1;
                     // Without a confirmed licence, risk just one temporary lot.
                     long quantity = GrainMarket.TemporaryStock(book.N("budget")/limit,row);
                     row.Text["basis"] = row.Text["quote"] = Key("grain_mandate",row.S("out"),Number(day));
                     row.Numbers["max_unit_price"] = row.Numbers["unit_price"] = limit;
                     row.Numbers["ordinary_days"] = 2*lead+1;
-                    row.Numbers["covered_days"] = withPending;
+                    row.Numbers["covered_days"] = covered;
                     row.Numbers["harvest_cut"] = local.N("harvest_cut");
                     row.Numbers["harvest_gap"] = local.N("harvest_gap");
                     row.Numbers["pending_at_bid"] = book.N("pending");
@@ -74,6 +96,7 @@ namespace MingMo.Core
                     if(!ChooseGrainOrder(day,plan,row,book,quantity))continue;
                     HoldGrainOrder(day,plan,row,quantity,book,null,row.N("expires"));
                     plan.Rows.Add(GrainOrder+row.S("out"),row);
+                    covered = MandateCover(day,plan,buyer,account.People,local);
                 }
             }
         }

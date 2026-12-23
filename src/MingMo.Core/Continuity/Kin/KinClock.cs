@@ -71,13 +71,15 @@ namespace MingMo.Core.Continuity
         // Each ward denotes a slice of an existing dependent cohort. Prefer
         // a longer remaining need. No extra patient, ration, title or adult
         // care completion is posted. The slot expires with its own cohort.
-        internal static Dictionary<string,long> Wards(DomainState env, string id, Dictionary<string,long> due = null)
+        internal static Dictionary<string,long> Wards(DomainState env, string id, Dictionary<string,long> due = null,
+            Dictionary<string,string> order = null)
         {
             var result = new Dictionary<string,long>(StringComparer.Ordinal);
             for (int i = 0; env.Rows.TryGetValue("social_age/" + id + "/" + Index(i), out var c); i++)
             {
                 string cohort = c.S("id");
                 result.Add(cohort, c.N("count"));
+                order?.Add(cohort, c.S(DependentCohort.OrderField, cohort));
                 due?.Add(cohort, c.N("mature_day") > 0 ? c.N("mature_day") : checked(30 * c.N("due_month")));
             }
             return result;
@@ -303,12 +305,13 @@ namespace MingMo.Core.Continuity
             if (stable && slots > 0 && free > 0)
             {
                 var due = new Dictionary<string,long>(StringComparer.Ordinal);
-                var wards = Wards(environment, id, due);
+                var order = new Dictionary<string,string>(StringComparer.Ordinal);
+                var wards = Wards(environment, id, due, order);
                 foreach (var a in cases.Where(a => Open(a) && NeedsCare(a))) wards[a.S("ward")]--;
                 // Cohorts retain a stable local key. The key never follows
                 // a newly arrived child merely because the totals match.
                 var sources = wards.Where(x => x.Value > 0).OrderByDescending(x => due[x.Key])
-                    .ThenBy(x => x.Key, StringComparer.Ordinal)
+                    .ThenBy(x => order[x.Key], StringComparer.Ordinal)
                     .Select(x => x.Key).ToArray();
                 int source = 0;
                 long requests = Math.Min(slots, free);

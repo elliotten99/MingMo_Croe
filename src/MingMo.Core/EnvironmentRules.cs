@@ -842,7 +842,11 @@ namespace MingMo.Core
                 row.Numbers.Add(TeachingClock.Earned, course.AttendedDays);
                 row.Numbers.Add(TeachingClock.Last, course.LastLessonDay);
             }
-            if (value is DependentCohort dated) CohortDate.Write(dated, row);
+            if (value is DependentCohort dated)
+            {
+                if (dated.ArrivalOrder != null) row.Text.Add(DependentCohort.OrderField, dated.ArrivalOrder);
+                CohortDate.Write(dated, row);
+            }
             return row;
         }
         internal static T ReadScalars<T>(Record row) where T : new()
@@ -867,7 +871,11 @@ namespace MingMo.Core
                 course.AttendedDays = row.N(TeachingClock.Earned);
                 course.LastLessonDay = row.N(TeachingClock.Last);
             }
-            if (result is DependentCohort dated) CohortDate.Read(dated, row);
+            if (result is DependentCohort dated)
+            {
+                dated.ArrivalOrder = row.S(DependentCohort.OrderField, null);
+                CohortDate.Read(dated, row);
+            }
             return result;
         }
         private static long Required(Record row, string key)
