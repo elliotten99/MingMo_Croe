@@ -73,6 +73,28 @@ class ClockAuditTests(unittest.TestCase):
             with self.subTest(field=field, value=value):
                 self.reject([{**first, field: value}, *rest])
 
+    def test_wage_checks_select_the_intended_people_cases(self):
+        by_id = {row["id"]: row for row in audit.inventory()}
+        for key, case in {
+            "R05.wallet": "daily-wage-payment",
+            "R10.offer": "regional-shift",
+            "R10.work": "employment-world",
+            "R15.enforce": "employment-justice",
+        }.items():
+            self.assertTrue(by_id[key]["rerun"].endswith("MingMo.PeopleCoreChecks -- --" + case), key)
+
+    def test_required_arguments_and_command_dispatch(self):
+        for suffix in ("", " --world", " --factors", " --earnings"):
+            with self.assertRaises(ValueError):
+                audit.command(audit.coverage.local, "MingMo.PrivateEmploymentChecks" + suffix)
+        audit.command(audit.coverage.local, "MingMo.PrivateEmploymentChecks --rules")
+        # A quoted switch in help text does not select a case.
+        def read(path):
+            return b"<OutputType>Exe</OutputType>" if path.endswith(".csproj") else b'Print("--regional-shift");'
+
+        with self.assertRaises(ValueError):
+            audit.command(read, "MingMo.PeopleCoreChecks --regional-shift")
+
     def test_case_requires_executable_and_entry_point(self):
         for project, source in ((b"<Project/>", b'"reviews"'),
                                 (b"<OutputType>Exe</OutputType>", b"")):

@@ -2,7 +2,9 @@
 
 Read docs/V5CurrentClock.csv alongside V5TimeScope.csv by id. The former
 describes paths found at fa342a0, including opt-in and controlled scenarios.
-The latter retains its original observations and the design constraints.
+Rerun commands follow current test entry points. Wage probes marked V1 or V3
+use daily-livelihood-v1 or daily-employment-v3, respectively.
+V5TimeScope.csv retains its original observations and the design constraints.
 Use --book DIR for the original seven hashed books, --json for joined review
 notes and rerun commands. Neither mode runs C# or certifies behaviour.
 
@@ -57,7 +59,16 @@ def command(read, check):
     program = read(f"{folder}/Program.cs").decode("utf-8-sig")
     if b"<OutputType>Exe</OutputType>" not in project or not program.strip():
         raise ValueError(f"missing check executable {name}")
-    if case and f'"{case}"' not in program:
+    # The one-argument format cannot supply save files, time spans or output
+    # paths. PrivateEmploymentChecks throws on an empty command line.
+    if name == "MingMo.PrivateEmploymentChecks" and case not in ("--rules", "--wage-cutoff"):
+        raise ValueError(f"expected a standalone employment check case: {check}")
+    if name == "MingMo.PeopleCoreChecks":
+        # Match the program's three switch dispatch forms, not its help text.
+        selector = r'args(?:\.Contains\(|\.SequenceEqual\(new\[\]\{|\[0\]==)'
+        if not case or not re.search(selector + re.escape(f'"{case}"'), re.sub(r"\s+", "", program)):
+            raise ValueError(f"unlocated people check switch {check}")
+    elif case and f'"{case}"' not in program:
         raise ValueError(f"unlocated check case {check}")
     return f"dotnet run -c Release --project {folder}" + (f" -- {case}" if case else "")
 
