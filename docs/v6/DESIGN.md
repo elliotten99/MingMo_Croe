@@ -1,6 +1,6 @@
 # V6 自主世界核心设计
 
-[协作区](README.md) · [排期与待办](BOARD.md) · [开发范围](../CORE_SCOPE.md) · [V5 证据入口](../V5_HANDOFF.md)
+[协作区](README.md) · [排期与待办](BOARD.md) · [开发范围](../CORE_SCOPE.md) · [V5 证据入口](../V5_HANDOFF.md) · [六条反馈与验收](DRIVERS.md)
 
 项目方已确认此设计方向。V6 是本轮重构的名称。当前可执行入口仍为 `daily-world-v5` 和 `--whole`。下文定义目标与失败条件，实际进度只看有证据的任务。全域第一关保持开放。
 
