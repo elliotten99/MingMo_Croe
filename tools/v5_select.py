@@ -60,7 +60,7 @@ NEIGHBOURS = {
     "Production": "Worksite Labour Craft Water Wear Sowing FieldArea",
     "Projects": "ProjectDay Worksite Labour",
     "Provision": "Diet Nutrition Labour Worksite",
-    "Rations": "Ration Granary Diet Nutrition Household",
+    "Rations": "Ration Granary Diet Nutrition Household Kitchen Worksite FieldArea",
     "Relief": "Relief Granary MarketDay",
     "Resources": "Resource Craft Worksite",
     "Settlement": "Settlement Labour ProjectDay Household Whole",
@@ -160,6 +160,10 @@ def probes(path, available):
     if domain in NEIGHBOURS and not critical:
         return f"{domain} and neighbours", names
 
+    # Shared inputs keep the clock/archive checks as well as the crop witness.
+    if path.parts[:2] == ("src", "MingMo.Core") and path.stem in (
+            "World.Kitchen", "World.DailyHouseholdFood", "LandTenure", "RegionalProduction"):
+        names.extend(["RationChecks", "KitchenChecks", "FieldAreaChecks", "WorksiteChecks"])
     names.extend(["clock", *python_checks("coverage", "time_scope")])
     names.extend(name + "Checks" for name in GUARDS.split())
     return "shared or unclassified change", list(dict.fromkeys(names))

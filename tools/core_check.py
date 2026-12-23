@@ -22,6 +22,11 @@ def steps(tier: str, py: str) -> list[list[str]]:
         cli,
         [py, "tools/agent_policy.py", "lint"],
         identity,
+        # Ordinary meal, land and labor choices can invalidate one another
+        # even when every legacy opening and monthly fixture still agrees.
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.FieldAreaChecks"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.WorksiteChecks",
+         "--", "precision", "spare"],
         [py, "tools/check_opening_migration.py", "--cli", CLI],
         [py, TESTS + "/verify_cli.py", "--cli", CLI, "--legacy", FIXTURE, "--timeout", "120"],
         [py, TESTS + "/verify_reference.py", "--cli", CLI],
