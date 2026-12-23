@@ -88,11 +88,13 @@ foreach(bool whole in new[]{true,false})
 foreach(bool whole in new[]{false,true})
 {
     const string edge="later_jin>liaodong", retry="grain_reconsider/"+edge;
-    World Open(int risk)
+    World Open(int risk, string closed=null)
     {
         var o=new WorldOptions { StartYear=1627,Seed=0 };
         o.Parameters["v5/member/liaodong/factor/1"]=new Record {
             Text={["id"]="resupply"},Numbers={["risk"]=risk}};
+        if(closed!=null)o.Parameters["v5/closure/no_post"]=new Record {
+            Text={["corridor"]=closed},Numbers={["from"]=18*World.SecondsPerDay+1,["until"]=19*World.SecondsPerDay+1}};
         return whole?Game.OpenWorld(o):Game.OpenNew(o,Game.WorldBaseline);
     }
     var buyer=Open(1);
@@ -119,5 +121,47 @@ foreach(bool whole in new[]{false,true})
     Need(alt[retry].S("choice")=="wait" && alt[retry].N("need")==ballot.N("need") &&
         alt[Order+edge].S("quote")==refusal.S("quote"),"local risk could not preserve the old reply");
     Need(buyer.StateHash()==copy.StateHash(),"the in-day save changed a real departure");
+    if(whole)
+    {
+        var stopped=Open(1,buyer.ReadWorldMap().Rows["edge/"+inquiry.S("back")].S("corridor"));
+        stopped.AdvanceTo(19);
+        var noPost=stopped.ReadWorldDay().Rows;
+        Need(noPost[retry].S("result")=="no_service" &&
+             noPost[Order+edge].S("quote")==refusal.S("quote") && noPost[Order+edge].N("escrow")==0,
+             "failure to obtain a courier erased the receipt or locked funds");
+        stopped.AdvanceTo(20);
+        Need(stopped.ReadWorldDay().Rows[Order+edge].N("inquiry_day")==20,
+             "a failed booking consumed the right to reconsider");
+
+        // One changed preference, identical underlying opening. Check both
+        // sides of the shipment, the following meal, and actual farm work.
+        var initial=buyer.Conservation();
+        buyer.AdvanceTo(46);cautious.AdvanceTo(46);
+        var cargo=buyer.ReadWorldDay().Rows[Order+edge];
+        long sent=cargo.N("grain");
+        Need(cargo.S("stage")=="cargo" && sent>0 && sent<cargo.N("requested") &&
+             cargo.N("heard_day")<cargo.N("ordered_day") && cargo.N("broker_day")<cargo.N("dispatched_day") &&
+             cautious.State.Accounts["later_jin"].Grain-buyer.State.Accounts["later_jin"].Grain==sent,
+             "partial purchase did not debit the seller at dispatch");
+        buyer.AdvanceTo(54);cautious.AdvanceTo(54);
+        var receipt=buyer.ReadWorldDay().Rows;
+        var goods=receipt[Order+edge];
+        Need(goods.N("delivered_day")==54 && goods.N("paid_day")==0 &&
+             receipt[Book+edge].N("received")==sent && receipt[Book+edge].S("cause")==goods.S("goods") &&
+             receipt["local/liaodong"].N("eaten")==cautious.ReadWorldDay().Rows["local/liaodong"].N("eaten") &&
+             buyer.State.Accounts["liaodong"].Grain-cautious.State.Accounts["liaodong"].Grain==sent,
+             "arrival bypassed local receipt or changed an earlier meal");
+        buyer.AdvanceTo(55);cautious.AdvanceTo(55);
+        Need(buyer.ReadWorldDay().Rows["local/liaodong"].N("eaten")>
+             cautious.ReadWorldDay().Rows["local/liaodong"].N("eaten"),"no later meal used the purchase");
+        buyer.AdvanceTo(62);
+        var settled=buyer.ReadWorldDay().Rows[Order+edge];
+        Need(settled.N("paid_day")==62 && settled.N("silver")==sent*settled.N("unit_price") &&
+             buyer.Conservation().N("silver")==initial.N("silver"),"deferred payment did not reconcile");
+        buyer.AdvanceTo(73);cautious.AdvanceTo(73);
+        Need(buyer.ReadWorldDay().Rows["local/liaodong"].N("prod_farm")>
+             cautious.ReadWorldDay().Rows["local/liaodong"].N("prod_farm"),"no later field work changed");
+        Console.WriteLine($"PASS whole, shipped {sent}, subsequent meal and farm work, closed service held receipt");
+    }
     Console.WriteLine($"PASS reconsider whole={whole}, refusal received D18, new dispatch D19");
 }
