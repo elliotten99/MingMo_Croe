@@ -44,10 +44,10 @@ NEIGHBOURS = {
     "Foreign": "Foreign Trade Freight Network",
     "Freight": "Freight Canal MarketDay Trade SharedRoad",
     "Gardens": "Garden GardenRegion Sowing Water Diet",
-    "Grain": "Freight MarketDay Granary Diet",
+    "Grain": "Freight MarketDay Granary Diet GrainMandate GrainBuyer Introduction",
     "Granary": "Granary Relief MarketDay",
     "Health": "Health Treatment Labour Age",
-    "Households": "Household Vitality Diet Labour",
+    "Households": "Household Vitality Diet Labour SocialDay Kin Teaching",
     "Introductions": "Introduction MarketDay Granary Post Officeholder",
     "Handover": "Handover Justice Officeholder Office Duty",
     "Justice": "Justice ContractDay Officeholder Compact Duty Handover",
@@ -60,7 +60,7 @@ NEIGHBOURS = {
     "Production": "Worksite Labour Craft Water Wear Sowing FieldArea",
     "Projects": "ProjectDay Worksite Labour",
     "Provision": "Diet Nutrition Labour Worksite",
-    "Rations": "Ration Granary Diet Nutrition Household Kitchen Worksite FieldArea",
+    "Rations": "Ration Granary Diet Nutrition Household Kitchen Worksite FieldArea SocialDay Kin Teaching",
     "Relief": "Relief Granary MarketDay",
     "Resources": "Resource Craft Worksite",
     "Settlement": "Settlement Labour ProjectDay Household Whole",
@@ -164,6 +164,10 @@ def probes(path, available):
     if path.parts[:2] == ("src", "MingMo.Core") and path.stem in (
             "World.Kitchen", "World.DailyHouseholdFood", "LandTenure", "RegionalProduction"):
         names.extend(["RationChecks", "KitchenChecks", "FieldAreaChecks", "WorksiteChecks"])
+    if path.parts[:2] == ("src", "MingMo.Core") and path.stem in ("World.Kitchen", "World.DailyHouseholdFood"):
+        names.extend(["SocialDayChecks", "KinChecks", "TeachingChecks"])
+    if path.parts[:2] == ("src", "MingMo.Core") and path.stem in ("World.GrainBuyer", "World.GrainMandate"):
+        names.extend(["GrainBuyerChecks", "IntroductionChecks", "GrainMandateChecks"])
     names.extend(["clock", *python_checks("coverage", "time_scope")])
     names.extend(name + "Checks" for name in GUARDS.split())
     return "shared or unclassified change", list(dict.fromkeys(names))

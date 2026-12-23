@@ -255,3 +255,24 @@ dotnet run -c Release --project tests/MingMo.FieldAreaChecks
 dotnet run -c Release --project tests/MingMo.WorksiteChecks -- precision spare stage history windows trial
 python -B tools/v5_select.py --since 932dc19
 ```
+
+## R24
+
+2026-12-23。PR #36 第二次退回的候选是 `b657609`。集成源 `ac730929`，核心 `ffc85a45348801313468699bb3d9182061bd0b2fc8206effeb5fae122551bcce`。以下为定位和单项对照。最终普通运行以 PR 在同一核心上逐模式复算的结果为准。
+
+| 被退回的现象 | 机制定位及保留的反例 |
+|---|---|
+| 苏州住房检查在加损前已经不允许成家。第 34 日亲属不能完成交接 | 旧候选第 30 日留粮 5，期末粮 172，次日仍有 168 班可用，但地区负担 250 使所有人的参与资格关闭。仅改家庭准入，原住房对照和亲属协作恢复。在成熟对照中，截至第 60 日有 200 个共同出勤班次，下一月增加 272，形成 8 户，结转 211，失效 21。合计按每户 30 次守恒。 |
+| 旧社会检查按月扣除渠班和公共用工，漏了临时接应 | 从每日已接受的岗位独立累计，不计只有提议的岗位。跨日旅行不重复记作当地当日新聘。 |
+| 联动种子 0 的 18 笔引介在当地已无可用签手时锁住普通银 434 | 有效赈款、未发出到期和已交割回款单列。无钱、无签手或委托未送达不能作为买方已同意。 |
+| 直达订粮已有真实回程，市场无人却登记为收件，之后无人寄拒信 | 在收件单项对照中首例第 94 日未交件，第 114 日原件随原班回家才释放 8 银。回程封路两天则推迟至第 116 日。对照记录含归家前一秒存读，原票不得另占一个新班。 |
+
+先用 `python -B tools/core_check.py core --plan` 查看常规检查。在同版工作树执行下列命令补专项。普通面板、切段与跨期方法沿用[原工作流](DRIVERS.md#复跑与交接)，前后版本各用自己的审计工具，回看失败样本时保留原始失败原因。
+
+```sh
+for group in Household Kin SocialDay GrainBuyer GrainMandate Introduction; do
+  dotnet run -c Release --project "tests/MingMo.${group}Checks" || exit 1
+done
+python -B -m unittest discover -s tests -p 'test_v5_panel.py'
+python -B tools/v6_board.py --check
+```
