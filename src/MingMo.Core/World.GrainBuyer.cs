@@ -143,17 +143,11 @@ namespace MingMo.Core
                 var route=opening.Routes[edge];
                 var next=GrainContact(route);
                 if(next==null || !route.Listed)continue;
-                var factor=Participant(plan,home,"factor",1,day);
                 long wait=old.N("heard_day")-old.N("inquiry_day");
                 long cover=plan.Rows["local/"+home].N("emergency_days");
-                var vote=LocalChoice.Select(Outlook(factor,local,day,0),day,home,"obtain_grain",new[]{
-                    OptionFor("ask","seek_terms",edge,home,Math.Min(4,need)+(cover<wait?1:0),0,risk:1),
-                    OptionFor("wait","keep_silver",home,home,1,0,duty:1)});
+                var vote=InquiryChoice(day,plan,local,next,need,cover,wait);
                 vote.Text["basis"]=old.S("quote");
                 vote.Numbers["heard"]=old.N("heard_day");
-                vote.Numbers["need"]=need;
-                vote.Numbers["cover"]=cover;
-                vote.Numbers["turnaround"]=wait;
                 plan.Rows.Add("grain_reconsider/"+edge,vote);
                 if(vote.S("choice")!="ask")continue;
                 bool sent=RequestGrain(day,closed,plan,room,route,next,book,old);
@@ -161,6 +155,91 @@ namespace MingMo.Core
                 if(!sent)continue;
                 next.Text["inquiry_intent"]=vote.S("intent");
                 next.Text["previous_reply"]=old.S("quote");
+            }
+        }
+
+        private Record InquiryChoice(int day,DomainState plan,Record local,Record contact,
+            long need,long cover,long wait)
+        {
+            string home=contact.S("buyer"),edge=contact.S("out");
+            var factor=Participant(plan,home,"factor",1,day);
+            var vote=LocalChoice.Select(Outlook(factor,local,day,0),day,home,"obtain_grain",new[]{
+                OptionFor("ask","seek_terms",edge,home,Math.Min(4,need)+(cover<wait?1:0),0,risk:1),
+                OptionFor("wait","keep_silver",home,home,1,0,duty:1)});
+            vote.Numbers["need"]=need;
+            vote.Numbers["cover"]=cover;
+            vote.Numbers["turnaround"]=wait;
+            return vote;
+        }
+
+        // A buyer knows when its own letter left and the published service
+        // to the first market. A referral beyond that desk is private.
+        private bool AwaitGrainReply(Record order,int day,long nextReview,long cover)
+        {
+            long sent=order.N("inquiry_day");
+            if(sent==0 || Introduction(order))return false;
+            long heard=order.N("heard_day");
+            if(heard>0)return heard==day;
+            if(sent==day)return true;
+            string outward=ReliefOrder(order)?order.S("local_leg"):order.S("out");
+            long trip=opening.Routes[order.S("back")].TravelDays+1L+opening.Routes[outward].TravelDays;
+            long due=sent+trip;
+            // Include tonight. A reply at the next review can still be
+            // signed the following morning, with cargo due after a meal.
+            return day<=due && due<=nextReview && due+1+trip<=day+cover;
+        }
+
+        // After the first market reports, use the local review to decide
+        // whether waiting for another review would lose a timely purchase.
+        private void SeekLocalGrain(int day,WorldState closed,DomainState plan,
+            System.Collections.Generic.SortedDictionary<string,long> room)
+        {
+            if(!PersonalPurchases || !seasonalProvision || closed.Month==0)return;
+            var review=reviews.Local(closed.Day);
+            if(review.Last!=closed.Day)return;
+            var prior=closed.Domains[DayFrame];
+            foreach(string home in opening.Regions.Keys)
+            {
+                var local=prior.Rows["local/"+home];
+                var meal=plan.Rows["local/"+home];
+                var book=plan.Rows[Pantry+home];
+                var account=closed.Accounts[home];
+                long need=book.N("seek");
+                if(account.People==0 || local.N("house_light_fit")==0 || meal.N("advance_warning")==0 ||
+                    meal.N("harvest_gap")<=book.N("pending") ||
+                    !GrainMarket.Emergency(need,account.Need,book.N("budget")))continue;
+
+                // An overdue reply can justify asking another market. Its
+                // ticket still occupies the original route until resolved.
+                long cover=MandateCover(day,prior,home,account.People,meal);
+                if(WithPrefix(plan,GrainChoice).Any(p=>p.Value.S("place")==home) ||
+                    WithPrefix(plan,"grain_reconsider/").Any(p=>p.Value.S("place")==home) ||
+                    Orders(plan).Any(o=>o.S("buyer")==home &&
+                        (o.N("ordered_day")==day || o.S("stage")=="visible" ||
+                         AwaitGrainReply(o,day,review.Next,cover))))continue;
+
+                var nearest=(from route in opening.Routes.Values
+                             where route.Listed && route.Destination==home &&
+                                 !plan.Rows.ContainsKey(GrainOrder+route.Id)
+                             let contact=GrainContact(route)
+                             where contact!=null
+                             let trip=GrainDays(contact,true)+1L+route.TravelDays
+                             where trip+1<=30
+                             orderby trip
+                             select (route,contact,trip)).FirstOrDefault();
+                if(nearest.contact==null)continue;
+                long ordinary=2*nearest.trip+1; // Inquiry, reply, next-day signature, order and cargo.
+                if(cover<ordinary || cover>=ordinary+review.Next-closed.Day)continue;
+
+                var vote=InquiryChoice(day,plan,local,nearest.contact,need,cover,nearest.trip);
+                vote.Text["basis"]="review/"+home;
+                vote.Numbers["ordinary_days"]=ordinary;
+                vote.Numbers["next_decision"]=review.Next+1;
+                plan.Rows.Add("grain_outreach/"+nearest.route.Id,vote);
+                if(vote.S("choice")!="ask")continue;
+                bool sent=RequestGrain(day,closed,plan,room,nearest.route,nearest.contact,book);
+                vote.Text["result"]=sent?"posted":"no_service";
+                if(sent)nearest.contact.Text["inquiry_intent"]=vote.S("intent");
             }
         }
 

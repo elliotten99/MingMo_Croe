@@ -78,6 +78,15 @@ static void Default()
                 "Unbalanced mandate "+o.S("out"));
             if (o.N("ordered_day")==d && d>30) later++;
         }
+        if (d==52)
+        {
+            var bid=rows[Ticket];
+            var meals=rows["local/"+Buyer];
+            Check(bid.N("ordered_day")==d && bid.N("pending_at_bid")==17 &&
+                meals.N("emergency_days")==0 && bid.N("covered_days")==0 &&
+                rows["granary/"+Buyer].N("pending")==17+bid.N("requested"),
+                "Outstanding orders masked a local meal gap or freed a prior commitment");
+        }
         if (d==1+back)
             Check(rows[Ticket].N("broker_day")==d && rows[Ticket].N("mandate_review_day")==0 &&
                 rows[Ticket].N("seller_floor")==0 && rows[Ticket].N("dispatched_day")==0,"Same-day decision");
@@ -127,17 +136,33 @@ static void Default()
 
 
 
-// Retain the actual route and all seven domains. Isolate one trading pair
-// and vary one unknown seller fact, buyer wallet or calendar at a time.
-static World Pair(string mode)
+// Retain the actual routes and all seven domains. With a second contact,
+// open its service for a new bid on a chosen day of the first order.
+static World Pair(string mode, int food=0, int risk=1, int secondDay=1, int delay=0)
 {
     var options = Game.PrepareNewOptions(new WorldOptions(),Game.WorldBaseline);
+    if (food>0) options.Parameters["v5/member/"+Buyer+"/factor/1"]=new Record {
+        Text={["id"]="meal-agent"}, Numbers={["risk"]=risk} };
     var opening = Geography.Create(options);
     foreach (var region in opening.Regions.Values) region.MarketContacts.Clear();
     var a = opening.Regions[Seller];
     var b = opening.Regions[Buyer];
     a.MarketContacts.Add(Buyer);
     if (mode!="stranger") b.MarketContacts.Add(Seller);
+    if (food>0)
+    {
+        b.Grain=food;
+        b.MarketContacts.Add("liaodong");
+        opening.Regions["liaodong"].MarketContacts.Add(Buyer);
+        if (secondDay>1) options.Parameters["v5/closure/second"]=new Record {
+            Text={ ["corridor"]=opening.Routes["liaodong>"+Buyer].Corridor },
+            Numbers={ ["from"]=1, ["until"]=(secondDay-1)*Day+1 }
+        };
+        if (delay>0) options.Parameters["v5/closure/first"]=new Record {
+            Text={ ["corridor"]=opening.Routes[Edge].Corridor },
+            Numbers={ ["from"]=10*3600+1, ["until"]=delay*Day+1 }
+        };
+    }
     if (mode=="rich") a.Grain=350;
     if (mode=="depleted") a.Grain=80;
     if (mode=="price") b.Silver=30;
@@ -249,6 +274,81 @@ static void MissedService(bool mandate, int closedDays)
     Conserved(closed,opening);
     Console.WriteLine($"PASS signed D{signing}, closed after signing {closedDays} days, {Order(closed).S("stage")} D{through}");
 }
+// Both letters take the same route time. After today's reservation,
+// a cargo arriving after 33 more meals needs all 33 covered locally.
+static void SameDayOrders()
+{
+    foreach (var (food,risk) in new[]{(60,6),(60,1),(61,1)})
+    {
+        var w=Pair("two",food,risk);
+        var opening=w.Conservation();
+        long silver=w.State.Accounts[Buyer].Silver;
+        w.AdvanceTo(1);
+        var rows=w.ReadWorldDay().Rows;
+        var local=rows["local/"+Buyer];
+        var first=rows[Prefix+"liaodong>"+Buyer];
+        var vote=rows["grain_choice/"+Edge];
+        var next=rows[Ticket];
+        var book=rows["granary/"+Buyer];
+        long cover=local.N("emergency_days");
+        Check(first.N("ordered_day")==1 && first.N("requested")==4 && vote.N("days")==33 &&
+            cover==(food==60?32:33),$"Expected adjacent meal horizons, got {cover}");
+        Check(vote.N("cover")== (cover<33?cover:35) && vote.S("choice")=="sign",
+            $"First cargo due after 33 meals, pantry covers {cover}, forecast {vote.N("cover")}, chose {vote.S("choice")}");
+        Check(next.N("pending_at_bid")==first.N("requested") &&
+            book.N("pending")==first.N("requested")+next.N("requested") &&
+            book.N("pending")+book.N("seek")==book.N("need") &&
+            silver-w.State.Accounts[Buyer].Silver==first.N("escrow")+next.N("escrow") &&
+            book.N("purchased")==0,"Reopened a commitment or counted a cargo twice");
+        Conserved(w,opening);
+        Console.WriteLine($"PASS {cover} meals, risk {risk}, forecast {vote.N("cover")}, pending {book.N("pending")}");
+    }
+}
+
+static void PriorOrders()
+{
+    const string other="liaodong>"+Buyer;
+    Record Bid(int day, string mode, int delay, string stage, bool bridge)
+    {
+        var w=Pair(mode,71,secondDay:day,delay:delay);
+        var opening=w.Conservation();
+        w.AdvanceTo(day);
+        var rows=w.ReadWorldDay().Rows;
+        var first=rows[Ticket];
+        var next=rows[Prefix+other];
+        var vote=rows["grain_choice/"+other];
+        long stock=rows["local/"+Buyer].N("emergency_days");
+        long posted=first.N("order_sent_day");
+        long outstanding=first.N("delivered_day")>0 && first.N("delivered_day")<day?0:first.N("requested");
+        Check(first.S("stage")==stage && first.N("ordered_day")==1 && first.N("requested")==4 &&
+            posted==(delay>=day?0:1+delay) && next.N("ordered_day")==day &&
+            next.N("pending_at_bid")==outstanding &&
+            rows["granary/"+Buyer].N("pending")==next.N("requested")+
+                (first.N("delivered_day")==day?0:outstanding),
+            $"Lost a pending order or counted a remittance twice D{day} {mode}");
+        Check(bridge==(posted>0 && posted+33>=day && posted+33<=day+stock) &&
+            vote.N("cover")==next.N("covered_days") &&
+            (bridge ? vote.N("cover")>stock : vote.N("cover")==stock),
+            $"Wrong coverage at D{day} {mode} posted {posted}, pantry {stock}, forecast {vote.N("cover")}");
+        Conserved(w,opening);
+        Console.WriteLine($"PASS D{day} {stage}, posted {posted}, pantry {stock}, forecast {vote.N("cover")}, held {outstanding}");
+        return vote;
+    }
+
+    Bid(2,"rich",2,"await_letter",false);
+    var shipped=Bid(19,"rich",0,"cargo",true);
+    var refused=Bid(19,"depleted",0,"decline",true);
+    Check(shipped.Text.SequenceEqual(refused.Text) && shipped.Numbers.SequenceEqual(refused.Numbers) &&
+        shipped.Refs.SequenceEqual(refused.Refs),"Unheard seller response changed the second buyer decision");
+    Bid(19,"rich",12,"order",false); // Posted too late for an uninterrupted supply.
+    Bid(34,"rich",0,"remit",true);   // Due tonight, still pending at signing.
+    Bid(35,"rich",0,"remit",false);  // Received, only the payment still travels.
+    Bid(35,"late",0,"decline",false); // Overdue. No local receipt or refund yet.
+    Bid(35,"rich",5,"cargo",true);   // Later posting, still within the known schedule.
+}
+
+SameDayOrders();
+PriorOrders();
 Default();
 Constraints();
 MissedService(true,2);
