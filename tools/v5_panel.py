@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from urllib.parse import quote
 
 if __package__:
     from . import v5_atlas as atlas
@@ -999,12 +1000,87 @@ def service_pack(spec, hands, days):
     return -(-parts//(30*spec['People']))
 
 
-def grain_factors(row, previous, counts):
+def light_here(local):
+    return local.get('house_present_light', max(0,local.get('house_light_fit',0)-local.get('journey_workers',0)))
+
+
+def introduced_choice(edge, home, vote, order, old, routes):
+    """Read the offer that was on the buyer's desk before this morning."""
+    n, t = vote['Numbers'], vote['Text']
+    x, s = order['Numbers'], order['Text']
+    via, seller = s['via'], s['seller']
+    legs = dict(back=home+'>'+via,broker_leg=via+'>'+seller,seller_leg=seller+'>'+via,local_leg=via+'>'+home)
+    require(edge=='market_introduction/'+quote(via,safe='')+'/'+str(x['inquiry_day']) and
+            s['buyer']==home and all(s.get(k)==v for k,v in legs.items()) and
+            old and old['Text']['stage']=='visible' and
+            all(old['Text'].get(k)==s.get(k) for k in (*legs,'out','purpose','via','buyer','seller','quote')) and
+            all(old['Numbers'].get(k)==x[k] for k in ('heard_day','unit_price','offered','inquiry_day')) and
+            x['inquiry_day']<x['heard_day']==n['heard'] and s['quote']==t['basis'] and
+            n['requested']<=x['offered'] and n['charge']==n['requested']*x['unit_price'] and
+            not n['blind'] and n['days']==1+sum(routes[k]['TravelDays'] for k in legs.values()) and
+            n['first_meal_day']==n['day']+n['days']+1, 'introduced grain offer '+edge)
+
+
+def sealed_letter(row, previous, edge, order, old, routes, counts):
+    """A personal letter can come back unopened only on its original charter."""
+    day, frame = row['day'], row['frame']
+    n, t = Counter(order['Numbers']), order['Text']
+    pn, pt = old['Numbers'], old['Text']
+    missed, at = n['unpresented_day'], n['unpresented_at']
+    back, ticket = t['back'], 'granary/order/'+edge
+    key = 'homeward/'+quote(ticket,safe='')+'/'+str(at)
+    amount = n['requested']*n.get('max_unit_price',n['unit_price'])
+    # Like freight_clock, these panel arms have no road closures. The two
+    # directions can have different transit and handover times.
+    require(t.get('subscriber') and t.get('purchase_intent') and not t.get('return_courier') and
+            edge==t['seller']+'>'+t['buyer'] and t['edge']==back==t['buyer']+'>'+t['seller'] and
+            0<n['ordered_day']<=n['order_sent_day']==n['leg_start_day']<missed<=day and
+            n['leg_days']==routes[back]['TravelDays']==missed-n['order_sent_day'] and
+            at==n['leg_arrived_at']==missed*86400 and t.get('sealed_homeward')==key and
+            not any(n[k] for k in ('remaining','broker_day','mandate_review_day','declined_day',
+                    'unsent_expired_day','dispatched_day','grain','held_grain','silver','delivered_day',
+                    'return_fee_paid','leg_stopped_seconds')) and not t.get('goods') and not t.get('payment') and
+            amount>0 and all(pn.get(k)==n.get(k) for k in ('order_sent_day','leg_start_day','leg_days',
+                              'requested','unit_price','max_unit_price')), 'sealed order '+edge)
+    charter = dict(Text=dict(charter=back,ticket=ticket),Refs=[edge],Numbers=dict(places=1,left_at=at))
+    if missed==day:
+        require(key not in previous['frame'] and pt['stage']=='order' and pn['remaining']==1 and
+                not light_here(frame['local/'+t['seller']]['Numbers']), 'unpresented letter '+edge)
+        counts['grain_unpresented'] += 1
+    else:
+        require(pt.get('sealed_homeward')==key and pn.get('unpresented_at')==at, 'sealed continuity '+edge)
+    home = at+routes[edge]['TravelDays']*86400
+    due = -(-home//86400)
+    if day<=due:
+        require(pn['held_silver']==pn['escrow']==amount, 'sealed principal '+edge)
+        if day>missed:
+            require(previous['frame'].get(key)==charter, 'lost original charter '+edge)
+    # Distinct legs can share an order id. Only one ticket left at this time.
+    require(not any('homeward/'+name!=key and item['Text']['ticket']==ticket and item['Numbers']['left_at']==at
+                    for name,item in entries(row,'homeward/')), 'duplicate sealed charter '+edge)
+    if day<due:
+        require(t['stage']=='sealed_return' and n['held_silver']==n['escrow']==amount and
+                not (n['refund'] or n['refunded_day'] or n['sealed_home_at']) and
+                frame.get(key)==charter, 'sealed charter '+edge)
+        counts['sealed_return_days'] += 1
+    else:
+        require(t['stage']=='refunded' and n['sealed_home_at']==home and n['refunded_day']==due and
+                n['refund']==amount and n['held_silver']==n['escrow']==0 and key not in frame, 'sealed refund '+edge)
+        if day==due:
+            # The desk reports all places returning on this service together.
+            returned = sum(item['Numbers']['places'] for name,item in entries(previous,'homeward/')
+                           if item['Text']['charter']==back and 'homeward/'+name not in frame)
+            require(frame.get('returned/'+back,{}).get('Numbers',{}).get('places',0)==returned>0,
+                    'sealed return places '+edge)
+
+
+def grain_factors(row, previous, counts, routes, personal=True):
     """Use only the last local receipt when reconstructing a purchase decision."""
     day, frame = row['day'], row['frame']
     prior = previous['frame']
     last = dict(entries(previous, 'grain_memory/'))
     orders = dict(entries(row, 'granary/order/'))
+    former = dict(entries(previous, 'granary/order/'))
     votes = dict(entries(row, 'grain_choice/'))
     memory = dict(entries(row, 'grain_memory/'))
     resolved = set()
@@ -1036,6 +1112,12 @@ def grain_factors(row, previous, counts):
         signed = choice=='sign'
         order = orders.get(edge, {})
         ox = Counter(order.get('Numbers',{}))
+        local = Counter(frame['local/'+home]['Numbers'])
+        require(personal and local['opened_people']>0 and
+                min(light_here(local),local['house_care_pool'])>local['house_care_offered']+local['canal_today'],
+                'grain signer '+edge)
+        if edge.startswith('market_introduction/'):
+            introduced_choice(edge,home,item,order,former.get(edge),routes)
         require(t['actor']==actor['Text']['id'] and t['seat']=='member/'+home+'/factor/1'
                 and t['out']==edge and t['intent'] and n['day']==day and n['heard']<day
                 and n['risk']==risk and n['care']==care and n['learned']==learned<day
@@ -1045,7 +1127,8 @@ def grain_factors(row, previous, counts):
                 and (ox['ordered_day']==day)==signed and 0<n['charge']<=n['budget']
                 and requested>0 and days>0 and n['blind'] in (0,1), 'grain decision '+edge)
         if signed:
-            require(order['Text']['purchase_intent']==t['intent'] and order['Text']['subscriber']==t['actor']
+            require(order['Text'].get('purchase_intent')==t['intent'] and order['Text'].get('subscriber')==t['actor']
+                    and order['Text'].get('purchase_seat')==t['seat'] and order['Text']['buyer']==home
                     and order['Text']['quote']==t['basis'] and ox['escrow']==n['charge']
                     and ox['requested']==requested and ox['heard_day']==n['heard']
                     and ('max_unit_price' in ox)==bool(n['blind']), 'grain signature '+edge)
@@ -1061,19 +1144,58 @@ def grain_factors(row, previous, counts):
             counts['factor_waits'] += 1
         if missed:
             counts['factor_recent_shortfall'] += 1
+    for edge, old in former.items():
+        pt = old['Text']
+        if pt.get('subscriber') and old['Numbers'].get('held_silver',0)>0:
+            require(edge in orders and orders[edge]['Numbers'].get('ordered_day')==old['Numbers']['ordered_day'],
+                    'missing grain letter '+edge)
     for edge, order in orders.items():
         n, t = Counter(order['Numbers']), order['Text']
+        old = former.get(edge)
+        relief = edge.startswith('food_relief/')
+        introduced = edge.startswith('market_introduction/')
+        require(t['out']==edge and relief==(t.get('purpose')=='food_relief') and
+                introduced==(t.get('purpose')=='market_introduction'), 'grain order identity '+edge)
+        if not n['ordered_day']:
+            require(not n['escrow'] and not n['held_silver'] and not t.get('subscriber'),
+                    'unsigned grain order '+edge)
+        if not personal or relief:
+            require(not t.get('subscriber') and not t.get('purchase_intent'), 'unexpected grain signer '+edge)
+        if personal and not relief and n['ordered_day']:
+            require(t.get('subscriber') and t.get('purchase_intent') and t.get('purchase_seat') and
+                    0<n['ordered_day']<=day, 'unsigned grain order '+edge)
+            if n['ordered_day']==day:
+                require(edge in votes, 'missing grain decision '+edge)
+            else:
+                require(old and old['Numbers'].get('ordered_day')==n['ordered_day'] and
+                        all(old['Text'].get(k)==t[k] for k in ('subscriber','purchase_intent','purchase_seat',
+                                                             'quote','seller','buyer','back')),
+                        'grain subscription '+edge)
+        sealed = (n['unpresented_day'] or n['unpresented_at'] or n['sealed_home_at'] or
+                  t.get('sealed_homeward') or t['stage']=='sealed_return')
+        if old and old['Text'].get('subscriber') and not introduced and not relief:
+            pt, pn = old['Text'], old['Numbers']
+            if pt['stage']=='order' and pn['remaining']>1:
+                require(t['stage']=='order' and pn['remaining']==n['remaining']+1, 'grain letter still away '+edge)
+            if pt['stage']=='order' and pn['remaining']==1:
+                present = light_here(frame['local/'+pt['seller']]['Numbers'])>0
+                require((present and t['stage']=='at_market' and n['broker_day']==day and
+                         not any(n[k] for k in ('remaining','mandate_review_day','declined_day','dispatched_day','grain'))) or
+                        (not present and n['unpresented_day']==day), 'grain handoff '+edge)
+            if pt.get('sealed_homeward') and pn['ordered_day']==n['ordered_day']:
+                require(sealed, 'lost sealed letter '+edge)
+        if sealed:
+            require(personal and old and not introduced and not relief, 'sealed source '+edge)
+            sealed_letter(row,previous,edge,order,old,routes,counts)
         if 'subscriber' not in t:
             continue
-        if n['ordered_day']==day:
-            require(edge in votes, 'missing grain decision '+edge)
         landed = n['delivered_day']==day
         if not landed and n['refunded_day']!=day:
             continue
         resolved.add(edge)
         asked, received = n['requested'], n['grain'] if landed else 0
         outcome = ('fulfilled' if received==asked else 'partial') if landed else (
-            'unsent' if n['unsent_expired_day']==day else 'declined')
+            'unsent' if n['unsent_expired_day']==day else 'unpresented' if sealed else 'declined')
         receipt = memory.get(edge)
         require(receipt and receipt['Text']==dict(actor=t['subscriber'],intent=t['purchase_intent'],
                     cause=t['goods'] if landed else t['quote'],outcome=outcome)
@@ -2674,7 +2796,8 @@ def audit(records, days, key=None):
             if day % 30 == 1:
                 offers_at_open = counts['new_offers']
             if previous:
-                grain_factors(r, previous, counts)
+                personal = options['Parameters'].get('v5/autonomy',{}).get('Numbers',{}).get('enabled',1)!=0
+                grain_factors(r, previous, counts, h['routes'], personal)
             holds, debits, credits = custody(r, day, counts)
             charges, refunds = service_accounts(r, previous, h['regions'], counts)
             debits.update(charges)
