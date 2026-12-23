@@ -4,6 +4,16 @@ const string Home="shuntian", Edge="shanxi>shuntian";
 const string Review="grain_choice/", Book="grain_memory/", Order="granary/order/";
 void Need(bool ok,string why) { if(!ok)throw new InvalidOperationException(why); }
 
+// In ordinary runs early deferral can postpone a buying window and a
+// short meal can bar a temporary market. Give these keepers a care priority
+// so current meals take precedence. The factors still decide separately.
+void PrioritizeMeals(WorldOptions options, params string[] sites)
+{
+    foreach(string site in sites)
+        options.Parameters["v5/member/"+site+"/keeper/1"]=new Record {
+            Text={["id"]="keeper-"+site},Numbers={["care"]=20}};
+}
+
 World Start(bool whole, int? risk=null, bool off=false)
 {
     var options=new WorldOptions {StartYear=1627};
@@ -98,6 +108,7 @@ foreach(bool whole in new[]{false,true})
     World Open(int risk, string closed=null)
     {
         var o=new WorldOptions { StartYear=1627,Seed=0 };
+        PrioritizeMeals(o,"later_jin","liaodong");
         o.Parameters["v5/member/liaodong/factor/1"]=new Record {
             Text={["id"]="resupply"},Numbers={["risk"]=risk}};
         if(closed!=null)o.Parameters["v5/closure/no_post"]=new Record {
@@ -160,8 +171,10 @@ foreach(bool whole in new[]{false,true})
              buyer.State.Accounts["liaodong"].Grain-cautious.State.Accounts["liaodong"].Grain==sent,
              "arrival bypassed local receipt or changed an earlier meal");
         buyer.AdvanceTo(55);cautious.AdvanceTo(55);
-        Need(buyer.ReadWorldDay().Rows["local/liaodong"].N("eaten")>
-             cautious.ReadWorldDay().Rows["local/liaodong"].N("eaten"),"no later meal used the purchase");
+        var next=buyer.ReadWorldDay().Rows;
+        Need(next["kitchen/liaodong"].S("choice")=="eat" &&
+             next["local/liaodong"].N("eaten")>cautious.ReadWorldDay().Rows["local/liaodong"].N("eaten"),
+             "no later meal used the purchase");
         buyer.AdvanceTo(62);
         var settled=buyer.ReadWorldDay().Rows[Order+edge];
         Need(settled.N("paid_day")==62 && settled.N("silver")==sent*settled.N("unit_price") &&
@@ -178,13 +191,24 @@ foreach(bool whole in new[]{false,true})
 // before the first uncovered meal. Both regions still decide for themselves.
 {
     const string home="nanjing", edge="jianghuai>nanjing", ask="grain_outreach/"+edge;
+    var map=Game.OpenWorld(new WorldOptions {StartYear=1627}).ReadWorldMap().Rows;
+    const string back=home+">jianghuai";
+    long outbound=map["edge/"+back].N("service_days");
+    long trip=outbound+1+map["edge/"+edge].N("service_days");
+    long ordinary=2*trip+1;
     World Open(int risk,string closed=null)
     {
         var options=new WorldOptions {StartYear=1627};
         options.Parameters["v5/member/"+home+"/factor/1"]=new Record {
             Text={["id"]="price-clerk"},Numbers={["risk"]=risk}};
+        PrioritizeMeals(options,home,"later_jin","suzhou");
+        // Isolate an unavailable return post from unrelated traffic. The
+        // outbound inquiry has arrived before the interruption begins.
+        options.Parameters["v5/closure/answer"]=new Record {
+            Text={["corridor"]=map["edge/"+edge].S("corridor")},
+            Numbers={["from"]=82*World.SecondsPerDay,["until"]=94*World.SecondsPerDay}};
         if(closed!=null)options.Parameters["v5/closure/no_post"]=new Record {
-            Text={["corridor"]=closed},Numbers={["from"]=86*World.SecondsPerDay,["until"]=86*World.SecondsPerDay+1}};
+            Text={["corridor"]=closed},Numbers={["from"]=76*World.SecondsPerDay,["until"]=76*World.SecondsPerDay+1}};
         return Game.OpenWorld(options);
     }
     var buyer=Open(1);
@@ -205,10 +229,59 @@ foreach(bool whole in new[]{false,true})
         first["grain_outreach/"+other].N("need")==Math.Max(books.N("seek"),books.N("bridge_seek")) &&
         first[Order+other].N("inquiry_day")==67 && first[Order+other].N("escrow")==0,
         "a new inquiry lost or doubled outstanding purchases");
+    long Window(Record review) => review.N("through")+1-review.N("starts");
+    Need(first["kitchen/later_jin"].S("choice")=="eat" && first["kitchen/"+home].S("choice")=="eat" &&
+        first["local/"+home].N("emergency_days")>=ordinary+Window(first["review/"+home]) && !first.ContainsKey(ask) &&
+        !first.ContainsKey(Order+edge),"asked while another review could still precede supply");
+    buyer.AdvanceToSecond(76*World.SecondsPerDay-1);
+    Need(!buyer.ReadWorldTime().Rows.ContainsKey("route/granary/"+edge),"inquiry left before booking");
+    var copy=Game.Restore(buyer.Save());
     buyer.AdvanceTo(76);
-    var early=buyer.ReadWorldDay().Rows;
-    Need(early["local/"+home].N("emergency_days")==36 && !early.ContainsKey(ask) &&
-        !early.ContainsKey(Order+edge),"asked while another review could still precede supply");
+    var f=buyer.ReadWorldDay().Rows;
+    var local=f["local/"+home];
+    var book=f["granary/"+home];
+    var review=f["review/"+home];
+    Need(local.N("advance_warning")==1 && local.N("emergency_days")>=ordinary &&
+        local.N("emergency_days")<ordinary+Window(review) && review.N("starts")==76 &&
+        book.N("pending")==0 && book.N("seek")>0 && book.N("budget")>0,"lost the ordinary short-route opportunity");
+    Need(f.ContainsKey(ask),"a known short service could not be asked before the local meal gap");
+    var vote=f[ask];
+    var letter=f[Order+edge];
+    Need(vote.S("choice")=="ask" && vote.S("basis")=="review/"+home &&
+        vote.N("cover")==local.N("emergency_days") && vote.N("ordinary_days")==ordinary && vote.N("turnaround")==trip &&
+        vote.N("next_decision")==review.N("through")+1 && vote.N("next_decision")==86 && vote.S("result")=="posted" &&
+        letter.S("stage")=="inquiry" && letter.N("inquiry_day")==76 &&
+        letter.S("back")==back && letter.N("remaining")==outbound &&
+        letter.N("escrow")==0 && letter.S("inquiry_intent")==vote.S("intent") &&
+        letter.S("quote")=="" && letter.N("offered")==0 && letter.N("unit_price")==0 &&
+        f.Keys.Count(k=>k.StartsWith("grain_outreach/") && k.EndsWith(">"+home))==1,
+        "inquiry skipped a route, decision or escrow boundary");
+    copy.AdvanceTo(76);
+    Need(copy.StateHash()==buyer.StateHash(),"restoring just before the inquiry changed the posting");
+    string road="road/"+letter.S("back");
+    var cautious=Open(20);
+    cautious.AdvanceTo(76);
+    var waited=cautious.ReadWorldDay().Rows;
+    Need(waited[ask].S("actor")==vote.S("actor") && waited[ask].S("choice")=="wait" &&
+        waited[ask].N("cover")==vote.N("cover") && !waited.ContainsKey(Order+edge) &&
+        f[road].N("new_load")==1 && !waited.ContainsKey(road) &&
+        cautious.State.Accounts[home].Silver==buyer.State.Accounts[home].Silver,
+        "waiting did not preserve a courier slot with the same purchasing power");
+
+    var stopped=Open(1,map["edge/"+letter.S("back")].S("corridor"));
+    stopped.AdvanceTo(76);
+    var delayed=stopped.ReadWorldDay().Rows;
+    Need(delayed[ask].S("choice")=="ask" && delayed[ask].S("result")=="no_service" &&
+        !delayed.ContainsKey(Order+edge) && delayed["granary/"+home].N("budget")==book.N("budget") &&
+        delayed[ask].S("intent")==vote.S("intent"),
+        "a blocked posting spent money or created a claim");
+    stopped.AdvanceTo(77);
+    Need(!stopped.ReadWorldDay().Rows.ContainsKey(ask),"retried without a new local review");
+    stopped.AdvanceTo(86);
+    var late=stopped.ReadWorldDay().Rows;
+    Need(late["local/"+home].N("emergency_days")<ordinary && !late.ContainsKey(ask) &&
+        !late.ContainsKey(Order+edge),"booked a round trip after the timely window closed");
+
     buyer.AdvanceTo(83);
     var light=buyer.ReadWorldDay().Rows;
     Need(light["local/"+Home].N("house_work_cap")==0 &&
@@ -223,58 +296,37 @@ foreach(bool whole in new[]{false,true})
         settled.N("refunded_day")==84 && settled.N("refund")>0 && settled.N("escrow")==0,
         "care did not block a new mandate or prevented an earlier refund");
     Console.WriteLine("PASS D83 light inquiry and D84 care reservation blocked a new mandate");
-    buyer.AdvanceToSecond(86*World.SecondsPerDay-1);
-    Need(!buyer.ReadWorldTime().Rows.ContainsKey("route/granary/"+edge),"inquiry left before booking");
-    var copy=Game.Restore(buyer.Save());
     buyer.AdvanceTo(86);
     InquiryWindows.Outstanding(buyer);
-    var f=buyer.ReadWorldDay().Rows;
-    var local=f["local/"+home];
-    var book=f["granary/"+home];
-    Need(local.N("advance_warning")==1 && local.N("emergency_days")==30 &&
-        book.N("pending")==0 && book.N("seek")>0 && book.N("budget")>0 &&
-        f["review/"+home].N("starts")==86,"lost the ordinary short-route opportunity");
-    Need(f.ContainsKey(ask),"a known short service could not be asked before the local meal gap");
-    var vote=f[ask];
-    var letter=f[Order+edge];
-    var map=buyer.ReadWorldMap().Rows;
-    long trip=map["edge/"+edge].N("service_days")+1+map["edge/"+letter.S("back")].N("service_days");
-    Need(vote.S("choice")=="ask" && vote.S("basis")=="review/"+home &&
-        vote.N("cover")==30 && vote.N("ordinary_days")==2*trip+1 && vote.N("turnaround")==trip &&
-        vote.N("next_decision")==96 && vote.S("result")=="posted" &&
-        letter.S("stage")=="inquiry" && letter.N("inquiry_day")==86 && letter.N("remaining")==5 &&
-        letter.N("escrow")==0 && letter.S("inquiry_intent")==vote.S("intent") &&
-        letter.S("quote")=="" && letter.N("offered")==0 && letter.N("unit_price")==0 &&
-        f.Keys.Count(k=>k.StartsWith("grain_outreach/") && k.EndsWith(">"+home))==1,
-        "inquiry skipped a route, decision or escrow boundary");
-    copy.AdvanceTo(86);
-    Need(copy.StateHash()==buyer.StateHash(),"restoring just before the inquiry changed the posting");
-    string road="road/"+letter.S("back");
-    var cautious=Open(20);
-    cautious.AdvanceTo(86);
-    var waited=cautious.ReadWorldDay().Rows;
-    Need(waited[ask].S("actor")==vote.S("actor") && waited[ask].S("choice")=="wait" &&
-        waited[ask].N("cover")==vote.N("cover") && !waited.ContainsKey(Order+edge) &&
-        f[road].N("new_load")==1 && !waited.ContainsKey(road) &&
-        cautious.State.Accounts[home].Silver==buyer.State.Accounts[home].Silver,
-        "waiting did not preserve a courier slot with the same purchasing power");
-
-    var stopped=Open(1,map["edge/"+letter.S("back")].S("corridor"));
-    stopped.AdvanceTo(86);
-    var delayed=stopped.ReadWorldDay().Rows;
-    Need(delayed[ask].S("choice")=="ask" && delayed[ask].S("result")=="no_service" &&
-        !delayed.ContainsKey(Order+edge) && delayed["granary/"+home].N("budget")==book.N("budget") &&
-        delayed[ask].S("intent")==vote.S("intent"),
-        "a blocked posting spent money or created a claim");
-    stopped.AdvanceTo(87);
-    Need(!stopped.ReadWorldDay().Rows.ContainsKey(ask),"retried without a new local review");
-    stopped.AdvanceTo(96);
-    var late=stopped.ReadWorldDay().Rows;
-    Need(late["local/"+home].N("emergency_days")<2*trip+1 && !late.ContainsKey(ask) &&
-        !late.ContainsKey(Order+edge),"booked a round trip after the timely window closed");
-
-    // A return courier is unavailable at the nominal answer cut. The
-    // next review cannot replace the unanswered inquiry or see the verdict.
+    var unanswered=buyer.ReadWorldDay().Rows;
+    Need(unanswered[Order+edge].S("stage")=="inbox" && !unanswered.ContainsKey(Review+edge) &&
+        !unanswered.Keys.Any(k=>k.StartsWith("grain_outreach/") && k.EndsWith(">"+home)),
+        "the next review replaced an unanswered inquiry");
+    // The published return is still possible through D88. On D89
+    // neither the seller's verdict nor the actual arrival is known.
+    const string alternative="suzhou>"+home;
+    buyer.AdvanceTo(88);
+    var due=buyer.ReadWorldDay().Rows;
+    Need(76+trip==88 && due[Order+edge].N("heard_day")==0 &&
+        !due.ContainsKey(Order+alternative),"treated a reply due tonight as late");
+    long signature=88*World.SecondsPerDay+10*3600;
+    buyer.AdvanceToSecond(signature-1);
+    long cash=buyer.State.Accounts[home].Silver;
+    var before=buyer.Conservation();
+    buyer.AdvanceToSecond(signature);
+    long charge=buyer.ReadWorldTime().Rows["route/granary/"+alternative].N("escrow");
+    Need(charge>0 && cash-buyer.State.Accounts[home].Silver==charge,
+        "the overdue letter did not lead to a funded alternative at signing");
+    buyer.AdvanceTo(89);
+    var after=buyer.ReadWorldDay().Rows;
+    var reroute=after[Review+alternative];
+    var bid=after[Order+alternative];
+    Need(reroute.S("alternative_to")==letter.S("basis") && reroute.S("choice")=="sign" &&
+        reroute.N("days")<=reroute.N("cover") && reroute.N("cover")<bid.N("ordinary_days") &&
+        after[Order+edge].N("inquiry_day")==76 && after[Order+edge].N("heard_day")==0 &&
+        bid.N("order_sent_day")==89 && bid.N("requested")*bid.N("max_unit_price")==charge &&
+        bid.N("pending_at_bid")==0 && after["granary/"+home].N("pending")==bid.N("requested") &&
+        after["granary/"+home].N("purchased")==0,"used an unseen reply or spent the inquiry as food");
     buyer.AdvanceTo(93);
     Need(buyer.ReadWorldDay().Rows[Order+edge].S("stage")=="inbox","answer travelled before booking");
     buyer.AdvanceTo(96);
@@ -283,48 +335,29 @@ foreach(bool whole in new[]{false,true})
         !pending.ContainsKey(Review+edge) && !pending.ContainsKey(Book+edge) &&
         !pending.Keys.Any(k=>k.StartsWith("grain_outreach/") && k.EndsWith(">"+home)),
         "unheard reply changed local decisions or memory");
-    // The published return is still possible through D98. On D99
-    // neither the seller's verdict nor the actual arrival is known.
-    const string alternative="suzhou>"+home;
-    buyer.AdvanceTo(98);
-    var due=buyer.ReadWorldDay().Rows;
-    Need(86+trip==98 && due[Order+edge].N("heard_day")==0 &&
-        !due.ContainsKey(Order+alternative),"treated a reply due tonight as late");
-    long signature=98*World.SecondsPerDay+10*3600;
-    buyer.AdvanceToSecond(signature-1);
-    long cash=buyer.State.Accounts[home].Silver;
-    var before=buyer.Conservation();
-    buyer.AdvanceToSecond(signature);
-    long charge=buyer.ReadWorldTime().Rows["route/granary/"+alternative].N("escrow");
-    Need(charge>0 && cash-buyer.State.Accounts[home].Silver==charge,
-        "the overdue letter did not lead to a funded alternative at signing");
-    buyer.AdvanceTo(99);
-    var after=buyer.ReadWorldDay().Rows;
-    var reroute=after[Review+alternative];
-    var bid=after[Order+alternative];
-    Need(reroute.S("alternative_to")==letter.S("basis") && reroute.S("choice")=="sign" &&
-        reroute.N("days")<=reroute.N("cover") && reroute.N("cover")<bid.N("ordinary_days") &&
-        after[Order+edge].N("inquiry_day")==86 && after[Order+edge].N("heard_day")==0 &&
-        bid.N("order_sent_day")==99 && bid.N("requested")*bid.N("max_unit_price")==charge &&
-        bid.N("pending_at_bid")==0 && after["granary/"+home].N("pending")==bid.N("requested") &&
-        after["granary/"+home].N("purchased")==0,"used an unseen reply or spent the inquiry as food");
-    buyer.AdvanceTo(101);
-    copy.AdvanceTo(101);
+    // Reopening permits posting. A competing courier can still hold the
+    // route, so date the receipt from the verified departure.
+    long quoted=pending[Order+edge].N("quoted_day");
+    Need(quoted>=94 && quoted<=96,"quote travelled during closure or before booking");
+    int heard=checked((int)(quoted+map["edge/"+edge].N("service_days")));
+    buyer.AdvanceTo(heard);
+    copy.AdvanceTo(heard);
     Need(copy.StateHash()==buyer.StateHash(),"reply diverged after replaying the inquiry");
     var refusal=buyer.ReadWorldDay().Rows[Order+edge];
-    Need(refusal.N("inquiry_received")==91 && refusal.N("quoted_day")==94 &&
-        refusal.N("heard_day")==94+map["edge/"+edge].N("service_days") && refusal.S("stage")=="unavailable" &&
+    Need(refusal.N("inquiry_received")==76+outbound && refusal.N("quoted_day")==quoted &&
+        refusal.N("heard_day")==heard && refusal.S("stage")=="unavailable" &&
         refusal.N("ordered_day")==0 && refusal.N("escrow")==0,"unheard or negative reply became a purchase");
-    buyer.AdvanceTo(108);
+    int refundDay=checked((int)(bid.N("order_sent_day")+reroute.N("days")));
+    buyer.AdvanceTo(refundDay-1);
     var rejected=buyer.ReadWorldDay().Rows;
     Need(rejected[Order+alternative].S("mandate_refusal")=="stock" &&
         rejected[Order+alternative].N("escrow")==charge && !rejected.ContainsKey(Book+alternative),
         "the distant refusal prematurely released the second order");
-    buyer.AdvanceTo(116);
+    buyer.AdvanceTo(refundDay);
     var returned=buyer.ReadWorldDay().Rows;
-    Need(returned[Order+alternative].N("refunded_day")==116 &&
-        returned[Order+alternative].N("refund")==charge && returned[Book+alternative].N("learned")==116 &&
+    Need(returned[Order+alternative].N("refunded_day")==refundDay &&
+        returned[Order+alternative].N("refund")==charge && returned[Book+alternative].N("learned")==refundDay &&
         returned["granary/"+home].N("pending")==0 && buyer.Conservation().N("silver")==before.N("silver"),
         "failed to reconcile the alternative on receipt");
-    Console.WriteLine($"PASS D86 inquiry, D99 funded alternative {charge}, D100 first refusal, D116 refund");
+    Console.WriteLine($"PASS D76 inquiry, D89 funded alternative {charge}, D{heard} first refusal, D{refundDay} refund");
 }
