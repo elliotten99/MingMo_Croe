@@ -32,6 +32,11 @@ foreach(bool whole in new[]{true,false})
     var b=wait.ReadWorldDay().Rows;
     var ar=a[Review+Edge];
     var br=b[Review+Edge];
+    var first=a[Review+"liaodong>"+Home];
+    Need(first.S("actor")==ar.S("actor") && first.S("choice")=="sign" &&
+        first.N("budget")-first.N("charge")==ar.N("budget") &&
+        first.N("pending")+first.N("requested")==ar.N("pending"),
+        "same factor did not account for the earlier purchase in this sitting");
     Need(ar.S("actor")==br.S("actor") && ar.S("choice")=="sign" && br.S("choice")=="wait" &&
          ar.N("requested")==br.N("requested") && a[Order+Edge].N("escrow")>0 && b[Order+Edge].N("escrow")==0 &&
          wait.State.Accounts[Home].Silver==prior && sign.State.Accounts[Home].Silver<prior,"changing just risk did not change a real purchase");
@@ -107,6 +112,7 @@ foreach(bool whole in new[]{false,true})
     Need(refusal.S("stage")=="unavailable" && refusal.N("heard_day")==18 &&
         refusal.N("urgent_need")<refusal.N("local_need")/2 && !prior.ContainsKey(retry),
         "expected a non-urgent refusal at the close, no premature reply");
+    InquiryWindows.Letters(buyer,edge);
     buyer.AdvanceToSecond(19*World.SecondsPerDay-1);
     var copy=Game.Restore(buyer.Save());
     buyer.AdvanceTo(19);copy.AdvanceTo(19);cautious.AdvanceTo(19);
@@ -203,6 +209,17 @@ foreach(bool whole in new[]{false,true})
     var early=buyer.ReadWorldDay().Rows;
     Need(early["local/"+home].N("emergency_days")==36 && !early.ContainsKey(ask) &&
         !early.ContainsKey(Order+edge),"asked while another review could still precede supply");
+    buyer.AdvanceTo(83);
+    var light=buyer.ReadWorldDay().Rows;
+    Need(light["local/"+Home].N("house_work_cap")==0 &&
+        light[Review+"steppe>"+Home].S("choice")=="ask","lost a light-duty inquiry without a full shift");
+    buyer.AdvanceTo(84);
+    var held=buyer.ReadWorldDay().Rows;
+    var roster=held["local/"+Home];
+    Need(roster.N("house_care_pool")>0 && roster.N("house_care_offered")==roster.N("house_care_pool") &&
+        held["granary/"+Home].S("stage")=="no_signer" && !held.ContainsKey(Review+"liaodong>"+Home) &&
+        !held.ContainsKey(Order+"liaodong>"+Home),"all hands reserved for care, yet a purchase was authorized");
+    Console.WriteLine("PASS D83 light inquiry and D84 care reservation blocked a new mandate");
     buyer.AdvanceToSecond(86*World.SecondsPerDay-1);
     Need(!buyer.ReadWorldTime().Rows.ContainsKey("route/granary/"+edge),"inquiry left before booking");
     var copy=Game.Restore(buyer.Save());

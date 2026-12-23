@@ -68,7 +68,7 @@ namespace MingMo.Core
                     // Protect local meals until the earliest ordinary resupply.
                     // A desk without a signer cannot count on placing an order.
                     long wait = local.N("harvest_meals");
-                    if (!PersonalPurchases || HouseholdClock.LightHere(local) > 0)
+                    if (!PersonalPurchases || GrainBuyerAvailable(local))
                     {
                         foreach (var edge in opening.Routes.Values)
                         {
@@ -187,6 +187,7 @@ namespace MingMo.Core
                 var book = plan.Rows[Pantry+buyer];
                 if (GrainMarket.Demand(book,0) == 0 || book.N("budget") == 0 || !route.Listed ||
                     plan.Rows.ContainsKey(GrainOrder+route.Id)) continue;
+                if (PersonalPurchases && !GrainBuyerAvailable(plan.Rows["local/"+buyer])) continue;
                 var row = GrainContact(route);
                 if (row == null) continue;
                 if (book.N("seek") == 0)
