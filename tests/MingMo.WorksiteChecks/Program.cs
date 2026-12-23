@@ -139,6 +139,7 @@ internal static partial class Program
         if (args.Length != 0 && args[0] == "panel") { Panel(int.Parse(args[1])); return; }
         if (args.Length == 0 || args.Contains("renewal")) Renewal();
         if (args.Length == 0 || args.Contains("windows")) Windows();
+        if (args.Length == 0 || args.Contains("stage")) StageCapacity();
         if (args.Length == 0 || args.Contains("trial")) Trial();
         if (args.Length == 0 || args.Contains("legacy")) Legacy();
         if (args.Length == 0 || args.Contains("seasons")) Seasons();

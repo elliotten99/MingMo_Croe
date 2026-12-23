@@ -70,6 +70,38 @@ namespace MingMo.Core.Continuity
             return RoundUp(row.N("prod_target_seconds"), shift);
         }
 
+        // Each settled stage bounds this crop's yield. Work already done
+        // this period counts against that bound, not against the next crop.
+        // In a measured stand the settlement uses full-area intensity, not
+        // the smaller roster or a second multiplication by planted area.
+        private static long StageRoom(Record old, Record row, int elapsed, ref long cap, ref long target)
+        {
+            bool observed = row.Numbers.ContainsKey("prod_standing");
+            string key = observed ? "prod_cycle_intensity" : "prod_cycle_limit";
+            if (!old.Numbers.TryGetValue(key, out long limit)) return cap;
+            long crew = row.N("prod_sowing_crew");
+            if (old.N("prod_cycle_area", row.N("prod_area")) == 0) limit = 0;
+            long worked = elapsed == 0 ? 0 : observed ? old.N("prod_intensity_seconds") : Seconds(old, "prod_farm");
+            long left = Math.Max(0, checked(limit * Period * Shift - worked));
+            row.Numbers["prod_stage_left_seconds"] = left;
+
+            // Spare hands can work ahead against interruptions. When a
+            // workshop actually competes, protect the pace still needed on
+            // the remaining days. Today's weather has not happened yet.
+            long shifts = RoundUp(left, Shift);
+            long pace = RoundUp(left, (Period - elapsed) * Shift);
+            long useful = observed
+                ? RoundUp((BigInteger)shifts * (row.N("prod_standing") + crew), row.N("prod_area"))
+                : shifts;
+            cap = Math.Min(cap, Math.Max(crew, useful));
+            long reserve = Math.Max(crew, pace);
+            if (observed) reserve = Math.Min(cap, reserve);
+            target = Math.Min(target, reserve);
+            row.Numbers["prod_target_seconds"] = Math.Min(row.N("prod_target_seconds"), checked(reserve * Shift));
+            row.Numbers["prod_stage_pace"] = pace;
+            return Math.Min(cap, reserve);
+        }
+
         internal static void Plan(int day, Opening opening, WorldOptions options, WorldState closed, DomainState frame,
             Func<string,long> sowingCrew) =>
             PlanShifts(day, opening, options, closed, frame, sowingCrew, null);
@@ -174,6 +206,9 @@ namespace MingMo.Core.Continuity
                     row.Numbers["prod_target_seconds"] = Math.Min(cap * Shift,
                         Math.Max(crew * Shift, row.N("prod_target_seconds")));
                 }
+                long competing = active && !newCrop && grain > 0
+                    ? StageRoom(old, row, elapsed, ref cap, ref target)
+                    : cap;
                 var workshop = closed.Domains["nonfarm"].Rows[id];
                 long wanted = workshop.N("labor_requested");
                 long offer = Math.Min(wanted, Math.Max(0, net - target));
@@ -193,7 +228,7 @@ namespace MingMo.Core.Continuity
                     supply.SectorStock["timber"] = stock-row.N("timber_held");
                 }
                 long assigned = Workshops(cut, r, supply, workshop, old, row, elapsed, ref offer, picking, cutting,
-                    net - cap, keepForField);
+                    net - competing, keepForField);
                 long farm = Math.Min(cap, net - assigned);
                 if (observed)
                 {
