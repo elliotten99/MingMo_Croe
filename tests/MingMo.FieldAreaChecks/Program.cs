@@ -185,6 +185,7 @@ internal static class FieldAreaChecks
     static void Main()
     {
         Check(Map.Regions.Count == 19, "missing region");
+        LandMealChecks.Run(Map);
         Disabled();
         var control = Scenario(null);
         var partial = Scenario(15);
