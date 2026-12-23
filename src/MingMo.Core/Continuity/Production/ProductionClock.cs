@@ -267,14 +267,19 @@ namespace MingMo.Core.Continuity
                         throw new InvalidOperationException("Overcommitted workshop timber for "+id);
                     supply.SectorStock["timber"] = stock-row.N("timber_held");
                 }
+                // Preserve both actual field shifts and the work intensity
+                // on sparse stands before offering idle time to a second task.
+                long served = planted + crew;
+                long protectedWork = cap;
+                if (observed && served > 0)
+                    protectedWork = Math.Max(cap, (long)BigInteger.Min(net, ((BigInteger)cap * grain + served - 1) / served));
                 long assigned = Workshops(cut, r, supply, workshop, old, row, elapsed, ref offer, picking, cutting,
-                    net - competing, keepForField);
+                    net - competing, net - protectedWork, keepForField);
                 long farm = Math.Min(cap, net - assigned);
                 if (observed)
                 {
                     // Yield already multiplies by planted area. Measure work
                     // intensity on that share, never post it as extra shifts.
-                    long served = planted + crew;
                     long worked = Shift - row.N("weather_farm_lost");
                     long intensity = served == 0 ? 0 : (long)BigInteger.Min(
                         (BigInteger)(net - assigned) * worked, (BigInteger)farm * worked * grain / served);
