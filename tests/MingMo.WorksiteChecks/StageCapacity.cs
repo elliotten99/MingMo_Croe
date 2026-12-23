@@ -2,8 +2,43 @@ using MingMo.Core;
 
 internal static partial class Program
 {
+    delegate long AllocateField(Record window, long workers, long requested, long area, string id,
+        int day, int month, List<EnvironmentFact> facts, out long grainWorkers);
+
+    static void PartialStage()
+    {
+        var allocate = Clock<AllocateField>("Allocate");
+        foreach (int fraction in new[] { 2, 4 })
+        foreach (long finalFiber in new[] { 40, 14, 0 })
+        {
+            var plot = new Sample(5);
+            plot.Local.Grain = 0;
+            long area = plot.Spec.N("land_units");
+            long planted = area / fraction;
+            long crew = (6 * planted + area - 1) / area;
+            plot.Row.Numbers["prod_cycle_intensity"] = 6;
+            plot.Row.Numbers["prod_cycle_limit"] = crew;
+            plot.Row.Numbers["prod_cycle_area"] = planted;
+            plot.Row.Text["prod_stage"] = "growing";
+            for (int d = 1; d <= 30; d++)
+            {
+                if (d == 30) plot.Local.Fiber = finalFiber;
+                plot.Step(20, standing: planted);
+            }
+            var row = plot.Row;
+            long grant = allocate(row, 20 - row.N("prod_land_days") / 30, 40, area, plot.Spec.Id,
+                30, 1, new List<EnvironmentFact>(), out long intensity);
+            Check(intensity == 6 && grant <= row.N("prod_industry_days") / 30 &&
+                row.N("prod_industry") == Math.Min(finalFiber, 14) && row.N("prod_farm") == crew &&
+                row.N("prod_farm_short_days") == 0,
+                $"partial stand lost intensity to shop slots: planted={planted} fiber={finalFiber} intensity={intensity}");
+        }
+        Console.WriteLine("PASS measured stands retain intensity through workshop competition and settlement");
+    }
+
     static void StageCapacity()
     {
+        PartialStage();
         const int shift = 8 * 3600;
         Sample Hungry(long? earlier)
         {

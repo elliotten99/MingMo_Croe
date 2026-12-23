@@ -39,12 +39,13 @@ internal static partial class Program
         }
 
         internal Record Step(long workers = 40, long held = 0, long duty = 0, long lost = 0,
-            Func<string, string, long, bool> preferField = null)
+            Func<string, string, long, bool> preferField = null, long? standing = null)
         {
             var frame = new DomainState();
             var local = frame.Row("local/" + Id);
             local.Numbers["day"] = closed.Day + 1;
             local.Numbers["house_work_cap"] = workers;
+            if (standing.HasValue) local.Numbers["standing_grain"] = standing.Value;
             local.Numbers["public_today"] = duty;
             if (lost > 0) local.Numbers["weather_farm_lost"] = lost;
             local.Numbers["canal_today"] = held;
