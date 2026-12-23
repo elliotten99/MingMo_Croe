@@ -30,7 +30,10 @@ namespace MingMo.Core
 
         private bool ChooseGrainOrder(int day,DomainState plan,Record order,Record book,long quantity)
         {
-            if(!PersonalPurchases || ReliefOrder(order) || IndirectGrain(order))return true;
+            // A broker may introduce a seller. Spending the buyer's own
+            // silver still requires a local signature on the received terms.
+            // Relief alone carries a separate grant and spending authority.
+            if(!PersonalPurchases || ReliefOrder(order))return true;
             string home=order.S("buyer"),edge=order.S("out");
             var prior=state.Domains[DayFrame].Rows["local/"+home];
             if(state.Accounts[home].People==0 || !GrainBuyerAvailable(plan.Rows["local/"+home]))
