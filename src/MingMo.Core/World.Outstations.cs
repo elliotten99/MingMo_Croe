@@ -94,7 +94,11 @@ namespace MingMo.Core
                 if(previous.S("phase")=="on_site")
                 {
                     long duration=r.N("seconds_per_worker");
-                    for(int i=0;i<hands;i++)
+                    // Once on postal standby the charter stays occupied,
+                    // but this is neither a second job nor handling practice.
+                    bool standby=previous.N("desk_opened")>0;
+                    if(standby)Add(r,"desk_days",1);
+                    for(int i=0;!standby && i<hands;i++)
                     {
                         var member=frame.Rows[r.S("member/"+Number(i))];
                         long help=ServeQueue(frame,day,r,HandlingCost.Effective(member,duration),"assisted");
@@ -103,10 +107,14 @@ namespace MingMo.Core
                         Add(r,"helped_today",help);
                     }
                     Add(r,"helped",r.N("helped_today"));
-                    bool needed=WaitingHere(frame,r,CloseAt(day)).Any();
+                    bool needed=!standby && WaitingHere(frame,r,CloseAt(day)).Any();
+                    string goods=r.S("desk_goods");
+                    if(goods!="" && frame.Rows.TryGetValue(FreightLine+goods,out var delivery) &&
+                        delivery.N("arrived_day")==day)r.Numbers["desk_received"]=day;
                     long returnDays=DaysRequired(StationPassage(r,true,CloseAt(day),CloseAt(day)).Remaining);
                     long left=checked(r.N("stock")*r.N("scale")-r.N("fraction"));
                     long reserve=checked(returnDays*hands*MealPerHead(opening.Regions[home],true));
+                    if(!needed && AwaitReply(day,frame,r,returnDays,left-reserve))continue;
                     if(!needed || left<=reserve || duration==0 && r.N("served_parts_today")==0)
                     {
                         r.Text["reason_home"]=!needed?"released":"protect_return_food";
@@ -296,6 +304,7 @@ namespace MingMo.Core
                 bool active=r.S("phase")!="home";
                 CheckCompanions(frame,r,CloseAt(state.Day));
                 CheckReturnPost(frame,r);
+                CheckReplyWindow(r);
                 if(active)away.Add(region,r.N("hands"));
                 var crew=new HashSet<string>(StringComparer.Ordinal);
                 long wages=0,services=0;

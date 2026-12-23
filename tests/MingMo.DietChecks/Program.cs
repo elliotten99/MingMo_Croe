@@ -44,6 +44,7 @@ internal static class DietChecks
             Numbers = { ["from"]=10*Hour+17, ["until"]=14*Hour, ["rain_per_hour"]=0 }
         };
         if (mode=="stored") site.NeedPerMonth=0;
+        if (mode=="uneven") site.NeedPerMonth=45;
         if (mode=="summer") opening.StartMonth=6;
         if (mode=="closed") opening.Polities[site.Controller].Active=false;
         return save==null ? new World(opening,options,Rules()) : World.Load(save,opening,options,Rules());
@@ -150,6 +151,27 @@ internal static class DietChecks
         Conserved(w,initial);
     }
 
+    static void Tomorrow()
+    {
+        // One portion today, two tomorrow. Work cannot backfill the noon meal.
+        var w = Open(0,stock:3,grain:2,mode:"uneven");
+        var enough = Open(0,stock:3,grain:3,mode:"uneven");
+        var initial=w.Conservation();
+        w.AdvanceToSecond(17*Hour-1);
+        Check(Now(w).N("meat")==0,"advance preparation posted before completion");
+        var copy=Open(0,stock:3,grain:2,mode:"uneven",save:w.Save());
+        w.AdvanceTo(1); enough.AdvanceTo(1);
+        Check(Family(w).N("need")==1 && Family(w).N("grain_after_ration")==1 &&
+              Diet(w).N("dress_workers")==1 && Diet(w).N("dressed")==1 &&
+              Diet(enough).N("dress_workers")==0,"kitchen did not distinguish the next meal from today's");
+        w.AdvanceTo(2); copy.AdvanceTo(2);
+        Check(w.StateHash()==copy.StateHash() && Family(w).N("need")==2 &&
+              Family(w).N("eaten")==2 && Diet(w).N("livestock_eaten")==1 &&
+              w.State.Accounts[Site].SectorStock["livestock"]==2,"tomorrow's supply or custody diverged");
+        Conserved(w,initial);
+        Console.WriteLine("PASS one portion today, two tomorrow, prepared once before the second meal");
+    }
+
     static void Storage()
     {
         var w = Open(8,salt:1,grain:200,mode:"stored");
@@ -247,6 +269,7 @@ internal static class DietChecks
     static void Main(string[] args)
     {
         if(args.Contains("probe")) { Integrated(180,args.Contains("1627")?1627:1640); return; }
+        Tomorrow();
         Meal();
         Preparation();
         Herd();

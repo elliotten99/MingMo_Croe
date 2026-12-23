@@ -81,4 +81,60 @@ static class InquiryWindows
         Compare("same service awaiting relief","jianghuai",day-1,false,"food_relief");
         Console.WriteLine("PASS local inquiry deadlines, occupied service, private introductions and relief referrals");
     }
+
+    // Change just the factor's last local receipt on a copy of the D86
+    // desk. A late projection cannot void an existing paid subscription.
+    public static void Outstanding(World world)
+    {
+        const string home="nanjing", prior="jianghuai>"+home, next="suzhou>"+home;
+        const string prefix="granary/order/";
+        var forecast=typeof(World).GetMethod("ExpectedPurchase",BindingFlags.Instance|BindingFlags.NonPublic)
+            .CreateDelegate<Func<int,DomainState,Record,(long due,long quantity)>>(world);
+        var decide=typeof(World).GetMethod("SeekGrainMandates",BindingFlags.Instance|BindingFlags.NonPublic)
+            .CreateDelegate<Action<int,WorldState,DomainState>>(world);
+        void Compare(int cycle, int learned, bool otherActor, int budget, int cover, bool sign)
+        {
+            var frame=world.ReadWorldDay();
+            foreach(string id in world.State.Accounts.Keys)
+                if (frame.Rows.TryGetValue("granary/"+id,out var pantry))pantry.Numbers["budget"]=0;
+            var book=frame.Rows["granary/"+home];
+            book.Numbers["budget"]=budget;
+            book.Numbers["pending"]=4;
+            book.Numbers["seek"]-=4;
+            book.Numbers["bridge_seek"]-=4;
+            long gap=book.N("bridge_seek");
+            frame.Rows["local/"+home].Numbers["emergency_days"]=cover;
+            string actor=frame.Rows["member/"+home+"/factor/1"].S("id");
+            var old=frame.Rows[prefix+prior]=new Record {
+                Text={ ["out"]=prior,["back"]=home+">jianghuai",["quote"]="old",["subscriber"]=actor,
+                    ["buyer"]=home,["seller"]="jianghuai",["stage"]="order" },
+                Numbers={ ["ordered_day"]=82,["order_sent_day"]=83,["requested"]=4,
+                    ["escrow"]=8,["held_silver"]=8 } };
+            var memory=frame.Row("grain_memory/"+prior);
+            memory.Text["actor"]=otherActor?"other":actor;
+            memory.Text["outcome"]="partial";
+            memory.Numbers["learned"]=learned;
+            memory.Numbers["turnaround"]=cycle;
+            memory.Numbers["asked"]=4;
+            memory.Numbers["received"]=2;
+            bool fresh=!otherActor && 82-learned<=cycle;
+            var estimate=forecast(87,frame,old);
+            if (estimate.due!=(fresh?Math.Max(95,82+cycle):95) || estimate.quantity!=(fresh?2:4))
+                throw new InvalidOperationException("Wrong local delay, double-counted posting wait or stale partial shipment");
+            decide(87,world.State,frame);
+            var bid=frame.Rows.GetValueOrDefault(prefix+next);
+            long quantity=sign?4:0;
+            if (sign!=(bid!=null) || sign && (bid.N("pending_at_bid")!=4 || bid.S("alternative_to")!="old") ||
+                book.N("pending")!=4+quantity || book.N("bridge_seek")!=gap-quantity ||
+                book.N("budget")!=budget-2*quantity || old.N("escrow")!=8 || frame.Rows[prefix+prior]!=old)
+                throw new InvalidOperationException("Lost or doubled a pending commitment on a late route");
+        }
+        Compare(12,72,false,8,17,false); // Same partial fill, timely.
+        Compare(25,72,false,8,17,true);
+        Compare(25,72,true,8,17,false);
+        Compare(25,56,false,8,17,false);
+        Compare(25,72,false,0,17,false);
+        Compare(25,72,false,8,16,false); // Even the substitute misses.
+        Console.WriteLine("PASS local partial delivery, late route, stale and other-person receipts, prior escrow");
+    }
 }

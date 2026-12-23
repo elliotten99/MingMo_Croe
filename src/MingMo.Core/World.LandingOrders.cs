@@ -189,6 +189,7 @@ namespace MingMo.Core
                 docket.Text["reason"]=chosen.S("reason");
                 if(!offersById.TryGetValue(chosen.S("choice"),out var offer))continue;
                 offer.Text["decision"]=chosen.S("intent");
+                AuthorizeReplyWindow(day,actor,offer);
                 if(offer.N("escrow")>FreePrivateCash(state,home) || offer.N("pack")>FreePack(home,local))
                     throw new InvalidOperationException("Unaffordable rescue");
                 account.Silver-=offer.N("escrow");

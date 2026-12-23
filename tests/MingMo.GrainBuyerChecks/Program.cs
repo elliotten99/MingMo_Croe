@@ -207,6 +207,7 @@ foreach(bool whole in new[]{false,true})
     Need(!buyer.ReadWorldTime().Rows.ContainsKey("route/granary/"+edge),"inquiry left before booking");
     var copy=Game.Restore(buyer.Save());
     buyer.AdvanceTo(86);
+    InquiryWindows.Outstanding(buyer);
     var f=buyer.ReadWorldDay().Rows;
     var local=f["local/"+home];
     var book=f["granary/"+home];
@@ -262,6 +263,31 @@ foreach(bool whole in new[]{false,true})
         !pending.ContainsKey(Review+edge) && !pending.ContainsKey(Book+edge) &&
         !pending.Keys.Any(k=>k.StartsWith("grain_outreach/") && k.EndsWith(">"+home)),
         "unheard reply changed local decisions or memory");
+    // The published return is still possible through D98. On D99
+    // neither the seller's verdict nor the actual arrival is known.
+    const string alternative="suzhou>"+home;
+    buyer.AdvanceTo(98);
+    var due=buyer.ReadWorldDay().Rows;
+    Need(86+trip==98 && due[Order+edge].N("heard_day")==0 &&
+        !due.ContainsKey(Order+alternative),"treated a reply due tonight as late");
+    long signature=98*World.SecondsPerDay+10*3600;
+    buyer.AdvanceToSecond(signature-1);
+    long cash=buyer.State.Accounts[home].Silver;
+    var before=buyer.Conservation();
+    buyer.AdvanceToSecond(signature);
+    long charge=buyer.ReadWorldTime().Rows["route/granary/"+alternative].N("escrow");
+    Need(charge>0 && cash-buyer.State.Accounts[home].Silver==charge,
+        "the overdue letter did not lead to a funded alternative at signing");
+    buyer.AdvanceTo(99);
+    var after=buyer.ReadWorldDay().Rows;
+    var reroute=after[Review+alternative];
+    var bid=after[Order+alternative];
+    Need(reroute.S("alternative_to")==letter.S("basis") && reroute.S("choice")=="sign" &&
+        reroute.N("days")<=reroute.N("cover") && reroute.N("cover")<bid.N("ordinary_days") &&
+        after[Order+edge].N("inquiry_day")==86 && after[Order+edge].N("heard_day")==0 &&
+        bid.N("order_sent_day")==99 && bid.N("requested")*bid.N("max_unit_price")==charge &&
+        bid.N("pending_at_bid")==0 && after["granary/"+home].N("pending")==bid.N("requested") &&
+        after["granary/"+home].N("purchased")==0,"used an unseen reply or spent the inquiry as food");
     buyer.AdvanceTo(101);
     copy.AdvanceTo(101);
     Need(copy.StateHash()==buyer.StateHash(),"reply diverged after replaying the inquiry");
@@ -269,5 +295,16 @@ foreach(bool whole in new[]{false,true})
     Need(refusal.N("inquiry_received")==91 && refusal.N("quoted_day")==94 &&
         refusal.N("heard_day")==94+map["edge/"+edge].N("service_days") && refusal.S("stage")=="unavailable" &&
         refusal.N("ordered_day")==0 && refusal.N("escrow")==0,"unheard or negative reply became a purchase");
-    Console.WriteLine("PASS D86 local review, short inquiry, actual D100 refusal without prepayment");
+    buyer.AdvanceTo(108);
+    var rejected=buyer.ReadWorldDay().Rows;
+    Need(rejected[Order+alternative].S("mandate_refusal")=="stock" &&
+        rejected[Order+alternative].N("escrow")==charge && !rejected.ContainsKey(Book+alternative),
+        "the distant refusal prematurely released the second order");
+    buyer.AdvanceTo(116);
+    var returned=buyer.ReadWorldDay().Rows;
+    Need(returned[Order+alternative].N("refunded_day")==116 &&
+        returned[Order+alternative].N("refund")==charge && returned[Book+alternative].N("learned")==116 &&
+        returned["granary/"+home].N("pending")==0 && buyer.Conservation().N("silver")==before.N("silver"),
+        "failed to reconcile the alternative on receipt");
+    Console.WriteLine($"PASS D86 inquiry, D99 funded alternative {charge}, D100 first refusal, D116 refund");
 }

@@ -105,6 +105,8 @@ void Escort(long at, long halt)
     Console.WriteLine($"PASS departure={depart} interruption={halt} actual={served} wage={wage} food_parts={food} home={home}");
 }
 
+ReplyWindow.Check();
+if(args.Contains("reply"))return;
 LongJourney.Check();
 if(args.Contains("long"))return;
 ReturnedOrder.Check();

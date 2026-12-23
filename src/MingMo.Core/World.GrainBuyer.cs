@@ -37,7 +37,7 @@ namespace MingMo.Core
             long outlay=checked(quantity*order.N("unit_price"));
             if(outlay<=0 || cash<outlay)throw new InvalidOperationException("Unfunded grain choice");
             bool blind=GrainMandate(order);
-            long trip=checked(GrainDays(order,true)+1L+GrainDays(order,false));
+            long trip=PurchaseForecast(day,plan,order).lead;
             long cover=blind ? order.N("covered_days") :
                 seasonalProvision ? MandateCover(day,plan,home,state.Accounts[home].People,food) : 0;
             var last=plan.Rows.TryGetValue(GrainMemory+edge,out var r) && r.S("actor")==person.S("id")?r:null;
@@ -66,6 +66,7 @@ namespace MingMo.Core
             ballot.Text["seat"]=person.S("seat");
             ballot.Text["out"]=edge;
             ballot.Text["basis"]=order.S("quote");
+            if(order.S("alternative_to")!="")ballot.Text["alternative_to"]=order.S("alternative_to");
             ballot.Text["prior"]=last?.S("cause")??"";
             var n=ballot.Numbers;
             n["heard"]=order.N("heard_day");
@@ -178,7 +179,7 @@ namespace MingMo.Core
 
         // A buyer knows when its own letter left and the published service
         // to the first market. A referral beyond that desk is private.
-        private bool AwaitGrainReply(Record order,int day,long nextReview,long cover)
+        private bool AwaitGrainReply(DomainState plan,Record order,int day,long nextReview,long cover)
         {
             long sent=order.N("inquiry_day");
             if(sent==0 || Introduction(order))return false;
@@ -190,7 +191,8 @@ namespace MingMo.Core
             long due=sent+trip;
             // Include tonight. A reply at the next review can still be
             // signed the following morning, with cargo due after a meal.
-            return day<=due && due<=nextReview && due+1+trip<=day+cover;
+            long cargo=ReliefOrder(order)?trip:PurchaseForecast(day,plan,order).lead;
+            return day<=due && due<=nextReview && due+1+cargo<=day+cover;
         }
 
         // After the first market reports, use the local review to decide
@@ -219,7 +221,7 @@ namespace MingMo.Core
                     WithPrefix(plan,"grain_reconsider/").Any(p=>p.Value.S("place")==home) ||
                     Orders(plan).Any(o=>o.S("buyer")==home &&
                         (o.N("ordered_day")==day || o.S("stage")=="visible" ||
-                         AwaitGrainReply(o,day,review.Next,cover))))continue;
+                         AwaitGrainReply(plan,o,day,review.Next,cover))))continue;
 
                 var nearest=(from route in opening.Routes.Values
                              where route.Listed && route.Destination==home &&

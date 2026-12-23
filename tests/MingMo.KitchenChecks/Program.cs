@@ -69,6 +69,33 @@ foreach(bool whole in new[]{false,true})
         break;
     }
     Need(held>saw,"no actual decision-backed deferral");
+    // The same landed lot can be saved by one keeper or used by a
+    // household that has chosen to stretch its common cereal store.
+    var lots=Start(whole);
+    bool used=false;
+    for(int d=1; d<=30 && !used; d++)
+    {
+        lots.AdvanceTo(d);
+        var frame=lots.ReadWorldDay().Rows;
+        foreach(var line in frame.Where(kv=>kv.Key.StartsWith("kitchen/",StringComparison.Ordinal)))
+        {
+            string home=line.Key.Substring("kitchen/".Length);
+            var diet=frame["diet/"+home];
+            if(line.Value.S("choice")!="stretch" || line.Value.N("starts")!=d+1 ||
+               diet.N("salted")==0 || diet.N("fresh")+diet.N("meat")!=0 ||
+               lots.State.Accounts[home].Grain==0)continue;
+            lots.AdvanceTo(d+1);
+            var next=lots.ReadWorldDay().Rows;
+            var meal=next["local/"+home];
+            var eaten=next["diet/"+home].N("salted_eaten");
+            Need(meal.N("need")>0 && eaten==Math.Min(diet.N("salted"),meal.N("need")) &&
+                 eaten<=meal.N("eaten") && meal.N("paced_grain")<=meal.N("need")-meal.N("eaten"),
+                 "elected to stretch grain but left usable preserved food idle");
+            used=true;
+            break;
+        }
+    }
+    Need(used,"ordinary opening did not exercise the prepared reserve");
     natural.AdvanceTo(90);
     var final=natural.Conservation();
     var who=natural.ReadWorldDay().Rows["member/"+Region+"/keeper/1"];

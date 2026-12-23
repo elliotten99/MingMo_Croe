@@ -38,18 +38,23 @@ internal static partial class Program
             closed.Domains[World.DayFrame].Row("local/" + Id);
         }
 
-        internal Record Step(long workers = 40, long held = 0, long duty = 0)
+        internal Record Step(long workers = 40, long held = 0, long duty = 0, long lost = 0,
+            Func<string, string, long, bool> preferField = null, long? standing = null)
         {
             var frame = new DomainState();
             var local = frame.Row("local/" + Id);
             local.Numbers["day"] = closed.Day + 1;
             local.Numbers["house_work_cap"] = workers;
+            if (standing.HasValue) local.Numbers["standing_grain"] = standing.Value;
             local.Numbers["public_today"] = duty;
+            if (lost > 0) local.Numbers["weather_farm_lost"] = lost;
             local.Numbers["canal_today"] = held;
             local.Numbers["canal_workers"] = (closed.Day % 30 == 0 ? 0 : Row.N("canal_workers")) + held;
             var previous = Row;
             long before = Local.Fiber;
-            plan(closed.Day + 1, opening, options, closed, frame, _ => 0);
+            if (preferField == null) plan(closed.Day + 1, opening, options, closed, frame, _ => 0);
+            else Clock<Action<int, Opening, WorldOptions, WorldState, DomainState, Func<string, long>,
+                Func<string, string, long, bool>>>("PlanShifts")(closed.Day + 1, opening, options, closed, frame, _ => 0, preferField);
             Check(previous.N("day") == closed.Day && Local.Fiber == before, "mutated a closed day");
             Check(local.N("prod_farm") + local.N("prod_industry") + held + duty <= workers, "labor overbooked");
             closed.Day++;

@@ -90,7 +90,7 @@ namespace MingMo.Core
             }
         }
 
-        private static long ServeQueue(DomainState frame,int day,Record work,long capacity,string channel)
+        private long ServeQueue(DomainState frame,int day,Record work,long capacity,string channel)
         {
             if(capacity==0)return 0;
             long left=capacity,before=work.N("handled_today");
@@ -104,7 +104,11 @@ namespace MingMo.Core
                 Add(r,channel,helped);
                 Add(r,"served_today",helped);
                 r.Text["assisted_by"]=work.S("manager");
-                if(r.N("waiting")==0)r.Numbers["released_at"]=CloseAt(day);
+                if(r.N("waiting")==0)
+                {
+                    r.Numbers["released_at"]=CloseAt(day);
+                    ObserveGrainRelease(day,frame,work,r);
+                }
                 var desk=frame.Rows[StationBook+r.S("region")];
                 Add(desk,"unserved",-helped);
                 Add(desk,channel,helped);

@@ -21,8 +21,14 @@ namespace MingMo.Core
             }
         }
 
-        private long PrepareDietMeal(Account a,RationPosting meal,int day,long need,long grain) =>
-            DietClock.Serve(state.Domains[DayFrame].Rows[Diet+a.Id],day,need,grain,meal.Quantities);
+        private long PrepareDietMeal(Account a,RationPosting meal,int day,long need,long grain)
+        {
+            // A keeper who elected to stretch staple stores can use already
+            // cured food first. No claim on unprocessed fish or future work.
+            bool stretch=HouseholdDeliberation && HouseholdCeiling(a.Id,day)>0;
+            return DietClock.Serve(state.Domains[DayFrame].Rows[Diet+a.Id],day,need,
+                stretch ? 0 : grain,meal.Quantities);
+        }
 
         private static void TakeSector(Account a,string kind,long quantity)
         {
@@ -78,10 +84,16 @@ namespace MingMo.Core
                 // Existing household food remains edible through a change
                 // of control. New communal processing needs local authority.
                 long live = n["opening_livestock"]-old.N("meat");
-                long next = checked(local.N("grain_after_ration")+local.N("relief_after_ration")+
-                    DietClock.Quantity(row,DietClock.Fresh)+DietClock.Quantity(row,DietClock.Meat)+
-                    DietClock.Quantity(row,DietClock.Salted));
-                bool dress = live > 1 && next < local.N("need");
+                // A completed shift first feeds the following meal. Use
+                // today's home roster and carry, without predicting returns,
+                // departures, purchases or the outcome of today's work.
+                long present = a.People - closed.Domains[DayFrame].Rows["local/"+id].N("crew_away");
+                n["next_roster"] = present;
+                n["next_need"] = HouseholdPortions(site.Value,present,meals[id].Quantities[Remainder],out _);
+                n["kept_food"] = DietClock.KeptOvernight(row,day,life);
+                n["next_stock"] = checked(local.N("grain_after_ration")+local.N("relief_after_ration")+
+                    local.N("garden_after_ration")+n["kept_food"]);
+                bool dress = live > 1 && n["next_stock"] < n["next_need"];
                 bool cure = n["opening_salt"] > 0 && DietClock.Quantity(row,DietClock.Fresh) > 0;
                 n["reserve"] = Math.Min(1,live);
                 n["dress_workers"] = allowed && dress && room > 0 ? 1 : 0;
