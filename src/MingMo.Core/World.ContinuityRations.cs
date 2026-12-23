@@ -25,6 +25,19 @@ namespace MingMo.Core
                 throw new ArgumentException("Ration pacing requires a crop horizon and max_defer_bp in 0..10000.");
         }
 
+        // Shared by the household's conditional estimate and the noon debit.
+        // Only a fractional entitlement carries. A whole unit that would
+        // empty today's meal cannot be moved into a later day's allowance.
+        private static (long rate,long prior,long remainder,long kept) DeferredPortions(
+            long ordinary,long need,long demand,long gap,long ceiling,long fraction)
+        {
+            long rate=gap>0 && ceiling>0 ? Math.Min(ceiling,(long)((BigInteger)gap*10000/demand)) : 0;
+            long prior=rate>0 ? fraction : 0;
+            if(prior<0 || prior>=10000)throw new InvalidOperationException("Invalid ration fraction.");
+            long amount=(long)BigInteger.DivRem((BigInteger)ordinary*rate+prior,10000,out var remainder);
+            return (rate,prior,(long)remainder,Math.Min(amount,Math.Max(0,need-1)));
+        }
+
         // At the instant the meal is planned, only today's privately covered
         // portion, stores in hand and the crop calendar are known. An expected
         // harvest, an offer or a shipment cannot feed anybody here.
@@ -39,12 +52,9 @@ namespace MingMo.Core
                 a.N(GardenClock.Stock) == 0 && available > 0 && available >= ordinary;
             // Round cumulative fractions of a grain unit, never debt in grain.
             // Stop at the last meal, when supply recovers or relief takes over.
-            long rate = protect ? Math.Min(ceiling,(long)((BigInteger)gap*10000/demand)) : 0;
-            long prior = rate > 0 && a.N("pace_until") == forecast.cut ? a.N("pace_carry") : 0;
-            if (prior < 0 || prior >= 10000) throw new InvalidOperationException("Invalid ration fraction.");
-            long amount = (long)BigInteger.DivRem((BigInteger)ordinary*rate + prior,10000,out var remainder);
+            var (rate,prior,remainder,kept)=DeferredPortions(ordinary,need,demand,gap,
+                protect?ceiling:0,a.N("pace_until")==forecast.cut?a.N("pace_carry"):0);
             long eligible = Math.Min(ordinary,available);
-            long kept = Math.Min(amount,Math.Max(0,need-1)); // never cause an empty meal
             var q=meal.Quantities;
             q["pace_source_day"]=day-1;
             q["pace_until"]=forecast.cut;
@@ -54,7 +64,7 @@ namespace MingMo.Core
             q["pace_eligible"]=eligible;
             q["pace_rate_bp"]=rate;
             q["pace_prior"]=prior;
-            q["pace_carry"]=(long)remainder;
+            q["pace_carry"]=remainder;
             q["paced_grain"]=kept;
             q["paced_total"]=checked(a.N("paced_total")+kept);
             return eligible-kept;

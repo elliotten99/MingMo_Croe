@@ -2301,14 +2301,24 @@ def kitchen(row, prior, site, spec, counts):
     def due(d):
         return (rate*(d-day)+local['meal_carry'])//scale
     def possible(after):
-        # Omit both the review meal and the last (non-deferrable) meal.
-        span = cut-after-1
-        if span <= 0 or rate <= scale:
+        # Rebuild each meal separately. Disallowed whole units cannot
+        # be banked and the final meal cannot be reduced voluntarily.
+        if after>=cut-1 or rate<=scale:
             return 0
-        units = due(cut-1)-due(after)
-        carry = local['pace_carry'] if after==day and local['pace_until']==cut else 0
+        stock, kept = grain, 0
+        fraction = local['pace_carry'] if local['pace_until']==cut else 0
         cap = 2000 if local['house_care_gap'] else 3333
-        return min(units-span, (carry+cap*units)//10000)
+        for on in range(day+1,cut):
+            need = due(on)-due(on-1)
+            outstanding = due(cut)-due(on-1)
+            if stock<need or outstanding<=stock:
+                break
+            bp = min(cap,(outstanding-stock)*10000//outstanding) if on>after else 0
+            units, fraction = divmod(need*bp+(fraction if bp else 0),10000)
+            held = min(need-1,units)
+            kept += held
+            stock -= need-held
+        return kept
     demand = due(cut)
     current, wait = possible(day), possible(review['through'])
     cured = frame['diet/'+site]['Numbers']['salted']

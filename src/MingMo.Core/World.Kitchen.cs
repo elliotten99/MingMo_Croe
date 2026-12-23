@@ -12,23 +12,31 @@ namespace MingMo.Core
             !options.Parameters.ContainsKey(RationPacing) &&
             (!options.Parameters.TryGetValue("v5/autonomy",out var mode) || mode.N("enabled",1)!=0);
 
-        // Compare two local opportunities, not the monthly migration queue.
-        // This is an optimistic bound under today's mouths and care load.
-        // No future production, deliveries or private meals are assumed.
+        // Compare acting now and after the next local review on the same
+        // resident basis as UntilHarvest. Hold today's register and care
+        // fixed. No future travel, deliveries, private food or yields.
         private long PantryCapacity(string home,Account a,int day,long cut,long after,long ceiling)
         {
-            // The last meal precedes posting and DrawStaple cannot defer it.
-            long days=cut-1-after;
-            if(days<=0)return 0;
+            if(after>=cut-1)return 0;
             var region=opening.Regions[home];
             BigInteger daily=(BigInteger)a.People*region.NeedPerMonth;
-            BigInteger scale=30L*region.People;
-            if(daily<=scale)return 0; // every meal needs at most one indivisible unit
-            BigInteger Meals(long end)=>(daily*(end-day)+a.N(Remainder))/scale;
-            var portions=Meals(cut-1)-Meals(after);
-            // Eating normally until the next decision clears the pacing fraction.
-            long fraction=after==day && a.N("pace_until")==cut ? a.N("pace_carry") : 0;
-            return checked((long)BigInteger.Min(portions-days,(portions*ceiling+fraction)/10000));
+            long scale=checked(30L*region.People);
+            if(daily<=scale)return 0;
+            long carry=a.N(Remainder),stock=a.Grain,kept=0;
+            long demand=checked((long)((daily*(cut-day)+carry)/scale));
+            long fraction=a.N("pace_until")==cut?a.N("pace_carry"):0;
+            // The cut day's meal is due but may not be deferred.
+            for(long at=day+1;at<cut && stock>0 && demand>stock;at++)
+            {
+                long need=HouseholdPortions(region,a.People,carry,out carry);
+                if(stock<need)break;
+                var part=DeferredPortions(need,need,demand,demand-stock,at>after?ceiling:0,fraction);
+                fraction=part.remainder;
+                stock-=need-part.kept;
+                kept=checked(kept+part.kept);
+                demand-=need;
+            }
+            return kept;
         }
 
         // A review is a new choice over the common portion only. The prior

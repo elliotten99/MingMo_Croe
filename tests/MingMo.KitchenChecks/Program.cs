@@ -18,6 +18,25 @@ World Start(bool whole=false,int? care=null,bool off=false,bool manual=false)
     return whole ? Game.OpenWorld(o) : Game.OpenNew(o,Game.WorldBaseline);
 }
 
+// A monthly fraction is not an executable saving. Compare both start
+// dates with unchanged mouths, the meal carry and no other food.
+var pantry=Start(true);
+var forecast=typeof(World).GetMethod("PantryCapacity",
+    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+void CheckProjection(string site,int day,long cut,long next,long stock,long carry,long startNow,long delayed)
+{
+    var a=pantry.State.Accounts[site];
+    a.Grain=stock;
+    a.Numbers["daily_household_remainder"]=carry;
+    long Preview(long after)=>(long)forecast.Invoke(pantry,new object[]{site,a,day,cut,after,3333L});
+    Need(Preview(day)==startNow && Preview(next)==delayed && Preview(cut-1)==0,
+        "pantry forecast lost the individual meal limit in "+site);
+    Need(a.Grain==stock && a.N("daily_household_remainder")==carry,"forecast consumed real stock");
+}
+CheckProjection("southeast",56,120,66,80,4032,21,18);
+CheckProjection("suzhou",66,150,75,107,0,29,30);
+Console.WriteLine("PASS indivisible meals, delay in both directions, no retrospective stock");
+
 foreach(bool whole in new[]{false,true})
 {
     var natural=Start(whole);
