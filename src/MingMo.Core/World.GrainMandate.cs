@@ -13,6 +13,39 @@ namespace MingMo.Core
 
         private static bool GrainMandate(Record order) => order.Numbers.ContainsKey("max_unit_price");
 
+        // Keep the lesson with the factor for one observed cycle. Evaluate
+        // its age at signature so a purchase does not speed up in transit
+        // when the memory of a slow delivery grows older.
+        private (long scheduled,long lead,long quantity) PurchaseForecast(long signing, DomainState frame, Record order)
+        {
+            long scheduled = GrainDays(order,true) + 1L + GrainDays(order,false);
+            long quantity = order.N("requested");
+            if (!PersonalPurchases || IndirectGrain(order) ||
+                !frame.Rows.TryGetValue(GrainMemory+order.S("out"),out var last) ||
+                !frame.Rows.TryGetValue(Member+Key(order.S("buyer"),"factor","1"),out var factor) ||
+                last.S("actor") != factor.S("id") || last.N("learned") >= signing ||
+                signing-last.N("learned") > Math.Max(scheduled,last.N("turnaround")))
+                return (scheduled,scheduled,quantity);
+
+            // A new quote revises terms, not the return journey. Without it
+            // credit at most the last partial load, nothing after a refusal.
+            if (last.N("received") < last.N("asked") &&
+                (order.N("heard_day") <= last.N("learned") || last.S("outcome") == "unsent"))
+                quantity = Math.Min(quantity,last.N("received"));
+            long lead = last.N("received") > 0 ? Math.Max(scheduled,last.N("turnaround")) : scheduled;
+            return (scheduled,lead,quantity);
+        }
+
+        private (long due,long quantity) ExpectedPurchase(int day, DomainState frame, Record order)
+        {
+            long signed = order.N("ordered_day");
+            long posted = signed == day ? day : order.N("order_sent_day");
+            if (posted == 0) return default;
+            // The observed cycle already includes the wait for the post.
+            var (scheduled,lead,quantity) = PurchaseForecast(signed,frame,order);
+            return (checked(Math.Max(signed+lead,posted+scheduled)),quantity);
+        }
+
         // Forecast uninterrupted meals, not inventory. A new signature assumes
         // tonight's post. After close only a known departure can date a return.
         // An overdue letter still ties up the full quantity and escrow.
@@ -23,12 +56,10 @@ namespace MingMo.Core
             var expected = from order in Orders(plan)
                            where order.S("buyer") == buyer && order.N("ordered_day") > 0 &&
                                order.N("delivered_day") == 0 && order.N("refunded_day") == 0
-                           let posted = order.N("ordered_day") == day ? day : order.N("order_sent_day")
-                           where posted > 0
-                           let due = checked(posted + GrainDays(order,true) + 1L + GrainDays(order,false))
-                           where due >= day
-                           orderby due
-                           select (due, quantity: order.N("requested"));
+                           let receipt = ExpectedPurchase(day,plan,order)
+                           where receipt.due >= day && receipt.quantity > 0
+                           orderby receipt.due
+                           select receipt;
             foreach (var (due,quantity) in expected)
             {
                 // The cargo arrives after the meal on its due day. Later
@@ -40,8 +71,32 @@ namespace MingMo.Core
             return covered;
         }
 
-        // A funded letter bypasses a round trip only on services whose quote
-        // and signed return would take longer than a normal 30-day offer.
+        // A direct inquiry can be overdue, or even an on-time answer can
+        // leave too little time to sign and receive. The sender knows neither
+        // the remote verdict nor the current whereabouts of a posted order.
+        private string MissedGrainWindow(int day, DomainState plan, string buyer, long covered)
+        {
+            string basis = "";
+            foreach (var order in Orders(plan).Where(o => o.S("buyer") == buyer && !IndirectGrain(o)))
+            {
+                if (order.N("ordered_day") > 0)
+                {
+                    if (order.N("delivered_day") > 0 || order.N("refunded_day") > 0) continue;
+                    var (due,quantity) = ExpectedPurchase(day,plan,order);
+                    if (quantity > 0 && due >= day && due <= day+covered) return "";
+                    basis = order.S("quote");
+                }
+                else if (order.N("inquiry_day") > 0 && order.N("heard_day") == 0)
+                {
+                    if (AwaitGrainReply(plan,order,day,day+covered,covered)) return "";
+                    basis = order.S("basis");
+                }
+                else if (order.S("stage") == "unavailable" && order.N("heard_day") > 0 &&
+                    order.N("heard_day") < day) basis = order.S("quote");
+            }
+            return basis;
+        }
+
         private void SeekGrainMandates(int day, WorldState closed, DomainState plan)
         {
             if (atlas == null || !seasonalProvision || !GrainRule("grain_mandates_enabled")) return;
@@ -54,26 +109,42 @@ namespace MingMo.Core
                     local.N("harvest_gap") <= book.N("pending")) continue;
 
                 long covered = MandateCover(day,plan,buyer,account.People,local);
+                // A short route normally waits for a price. Reopen at most
+                // one such option when earlier attempts cannot bridge the gap,
+                // no ordinary resupply fits, and the direct bid still can.
+                string missed = PersonalPurchases && covered > 0 && covered < book.N("replacement_days") &&
+                    GrainMarket.Emergency(book.N("seek"),account.Need,book.N("budget"))
+                    ? MissedGrainWindow(day,plan,buyer,covered) : "";
                 var contacts = from edge in opening.Routes.Values
                                where edge.Destination == buyer && edge.Listed &&
                                    !plan.Rows.ContainsKey(GrainOrder+edge.Id)
                                let row = GrainContact(edge)
                                where row != null && !IsClosed(row.S("back"),CloseAt(day-1)+GrainSigning)
                                let back = GrainDays(row,true)
-                               let lead = back + 1L + edge.TravelDays
-                               where lead+1 > 30 && covered < 2*lead+1 && lead < local.N("harvest_meals")
+                               let forecast = PurchaseForecast(day,plan,row)
+                               let scheduled = forecast.scheduled
+                               let lead = forecast.lead
+                               let nearby = scheduled+1 <= 30
+                               where (!nearby || missed != "" && lead <= covered) &&
+                                   covered < scheduled+1+lead && lead < local.N("harvest_meals")
                                orderby lead
-                               select (row,back,lead);
+                               select (row,back,scheduled,lead,nearby);
                 // Try to land before the uncovered meal. If even the nearest
                 // market is late, bind cash only for that earliest service.
                 var routes = contacts.ToArray();
                 if (routes.Length == 0) continue;
                 long latest = Math.Max(covered,routes[0].lead);
-                foreach (var (row,back,lead) in routes)
+                foreach (var (row,back,scheduled,lead,nearby) in routes)
                 {
                     if (lead > latest) break;
                     long gap = book.N("bridge_seek");
-                    if (covered >= 2*lead+1 || PendingPurchase(day,plan,buyer,row.S("seller"))) continue;
+                    if (covered >= scheduled+1+lead || PendingPurchase(day,plan,buyer,row.S("seller"))) continue;
+                    if (nearby)
+                    {
+                        if (missed == "") continue;
+                        row.Text["alternative_to"] = missed;
+                        missed = "";
+                    }
                     row.Numbers["food_need"] = gap;
                     row.Numbers["urgent_need"] = Math.Min(book.N("seek"),gap);
                     row.Numbers["local_need"] = account.Need;
@@ -88,7 +159,7 @@ namespace MingMo.Core
                     var (quantity,limit) = GrainMarket.Bid(row);
                     row.Text["basis"] = row.Text["quote"] = Key("grain_mandate",row.S("out"),Number(day));
                     row.Numbers["max_unit_price"] = row.Numbers["unit_price"] = limit;
-                    row.Numbers["ordinary_days"] = 2*lead+1;
+                    row.Numbers["ordinary_days"] = scheduled+1+lead;
                     row.Numbers["covered_days"] = covered;
                     row.Numbers["harvest_cut"] = local.N("harvest_cut");
                     row.Numbers["harvest_gap"] = local.N("harvest_gap");

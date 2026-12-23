@@ -328,7 +328,7 @@ namespace MingMo.Core
         {
             string buyer = row.S("buyer");
             var book = plan.Rows[Pantry+buyer];
-            long lead = GrainDays(row,true) + 1L + GrainDays(row,false);
+            long lead = PurchaseForecast(day,plan,row).lead;
             long demand = IndirectGrain(row) ? book.N("seek") : GrainMarket.Demand(book,lead);
             if (demand == 0 || !IndirectGrain(row) && PendingPurchase(day,plan,buyer,row.S("seller"))) return;
             if (!CompactAuthorized(state,day,row,"buyer")) { row.Text["stage"]="expired"; return; }
