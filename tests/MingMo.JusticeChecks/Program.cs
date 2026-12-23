@@ -54,7 +54,10 @@ internal static class JusticeChecks
         }
         if(mode=="queue" && (i.Month==6 || i.Month==7))
         {
-            long occupied=i.Accounts[R].QualifiedServiceWorkers-(i.Month==7?2:0);
+            // The monthly projection already excludes canal duty. Leave room for
+            // market registration here, then check the next day's actual roster.
+            long leave=i.Month==7?i.Options.Parameters["justice_checks"].N("leave"):0;
+            long occupied=i.Accounts[R].QualifiedServiceWorkers-leave;
             Check(p.OfficeHoursUsed[R]<=occupied,"Old docket already consumed the test office");
             p.OfficeHoursUsed[R]=occupied;
         }
@@ -95,9 +98,10 @@ internal static class JusticeChecks
         return o;
     }
 
-    static World Fixture(string mode="normal",string save=null)
+    static World Fixture(string mode="normal",string save=null,int queueSeats=2)
     {
         var options=Options(mode);
+        if(mode=="queue")options.Parameters["justice_checks"].Numbers["leave"]=queueSeats;
         var opening=Geography.Create(options);
         opening.Regions[R].Silver=1000;
         opening.Regions[R].Grain=3000;
@@ -237,9 +241,9 @@ internal static class JusticeChecks
         Console.WriteLine("PASS new tenure, unpaid write-down, signed order, next-cut inspection, custody, real freight and returned recovery");
     }
 
-    static void Queue()
+    static void Queue(int seats)
     {
-        var w=Fixture("queue");
+        var w=Fixture("queue",queueSeats:seats);
         var route=w.ReadMapRoute("jianghuai",R);
         Check(w.ReadWorldMap().Rows["map"].N("enabled")==1 && route.N("metres")>0 &&
               route.N("service_days")>w.ReadMapRoute("suzhou",R).N("service_days"),"Missing distinct atlas journeys");
@@ -259,16 +263,35 @@ internal static class JusticeChecks
               Closed(w).S("waiting_for")=="office_shift" && Closed(w,tail).S("waiting_for")=="office_shift" &&
               w.State.Domains["public"].Rows[R].N("justice_credits")==6,"A paid session created its own worker");
         w.AdvanceTo(210);
-        Check(Closed(w,Board).N("justice_today")==0 && Closed(w).S("waiting_for")=="review_cut","Double use of month close");
-        w.AdvanceTo(211);
-        var desk=Closed(w,Board);
-        Check(desk.N("free")==1 && desk.N("extra_today")==1 && desk.N("justice_today")==1 &&
-              desk.N("extra_person_seconds")==Work && Closed(w).S("stage")=="accepted" &&
-              Closed(w,tail).S("waiting_for")=="office_shift","One shift admitted two cases or skipped the older one");
-        w.AdvanceTo(212);
-        Check(Closed(w,tail).S("stage")=="accepted" && Closed(w).N("shifts")==0 &&
-              w.State.Domains["public"].Rows[R].N("justice_spent")==2,"No independent second intake");
-        Console.WriteLine("PASS genuine concurrent claims, monthly reservation, office shortage, age priority and one seat");
+        var close=Closed(w,Board);
+        var batch=w.State.Batches[7];
+        Check(close.N("present")==6 && close.N("canal")==1 && close.N("docket_shifts")==0 &&
+              close.N("justice_today")==0 && Closed(w).S("waiting_for")=="review_cut" &&
+              Closed(w,tail).S("waiting_for")=="review_cut","Double use of month close");
+        Check(batch.OfficeHoursUsed[R]==5-seats && batch.EconomyOfficeHoursUsed[R]==1,
+              "D210 public and market bookings must respect canal duty");
+
+        for(int day=211;day<=213;day++)
+        {
+            w.AdvanceTo(day);
+            var desk=Closed(w,Board);
+            var first=Closed(w);
+            var second=Closed(w,tail);
+            var office=w.State.Domains["public"].Rows[R];
+            int used=day==211?seats:day==212?2-seats:0;
+            int total=day==211?seats:2;
+            Check(desk.N("present")==6 && desk.N("canal")==0 && desk.N("civic")==5-seats &&
+                  desk.N("market")==1 && desk.N("free")==seats,"Unexpected intake capacity D"+day);
+            Check(desk.N("extra_today")==used && desk.N("justice_today")==used &&
+                  desk.N("extra_person_seconds")==used*Work && first.N("shifts")+second.N("shifts")==used,
+                  "Wrong intake hours D"+day);
+            Check(first.S("stage")=="accepted" && first.N("shifts")==(day==211?1:0) &&
+                  second.S("stage")==(total==2?"accepted":"filed") &&
+                  (total==2 || second.S("waiting_for")=="office_shift"),"Wrong filing priority D"+day);
+            Check(office.N("justice_spent")==total && office.N("justice_credits")==6-total,
+                  "Missing or repeated intake fee D"+day);
+        }
+        Console.WriteLine($"PASS concurrent claims, {seats} free seats, D211-D213 hours and two distinct fees");
     }
 
     static void Forged()
@@ -321,7 +344,7 @@ internal static class JusticeChecks
     {
         if(args.Length==0 || args.Contains("normal"))Judgment();
         if(args.Length==0 || args.Contains("paid"))Paid();
-        if(args.Length==0 || args.Contains("queue"))Queue();
+        if(args.Length==0 || args.Contains("queue")){Queue(1);Queue(2);}
         if(args.Length==0 || args.Contains("forged"))Forged();
     }
 }

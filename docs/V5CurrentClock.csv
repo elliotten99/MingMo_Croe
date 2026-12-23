@@ -28,7 +28,7 @@ R04.estate,身后财债冻结与代管,08:25,World.ContinuityEstate.cs#FreezeEst
 R04.title,继承裁准与地权过户,08:25,LandTenure.cs#Warrant,mixed,收证后核令，日结落实产权,申请方与审理机关,仍依赖登记、文书与期级核验,World.ContinuityEstate.cs#ApplyEstateTitle,MingMo.BequestChecks,换任中过户查旧令有效性
 R05.ration,日常分食与断粮,09:57,World.DailyHouseholdFood.cs#PrepareHouseholdRations,event,日初预留，12时扣粮,家户与详细居民共用余粮,同区共用餐点，日内新粮难追补,World.DailyHouseholdFood.cs#ApplyHouseholdRations,MingMo.RationChecks,午餐前后一秒核扣粮
 R05.reserve,家庭存粮与应急复盘,09:61,World.Kitchen.cs#CloseHouseholdReviews,cadence,旬审后次日执行至下次复盘,管粮者比较正常与节食,需图网及季节供粮等条件,World.Kitchen.cs#HouseholdCeiling,MingMo.KitchenChecks,同库存改先前饥饿经历
-R05.wallet,工资与分户支取,09:55,World.PrivateEmployment.cs#SettlePrivateWork,mixed,经营期结薪，工资信可另行送达,工组及受益人,付款、知情和逐户提现范围不同,World.WagePaymentMail.cs#PublishDailyWagePayments,MingMo.PrivatePayChecks,发薪未收信查续工决策
+R05.wallet,工资与分户支取,09:55,World.PrivateEmployment.cs#SettlePrivateWork,mixed,经营期结薪，工资信可另行送达,工组及受益人,付款、知情和逐户提现范围不同。V1 工资信对照，未核逐户提现,World.WagePaymentMail.cs#PublishDailyWagePayments,MingMo.PeopleCoreChecks --daily-wage-payment,发薪未收信查续工决策
 R05.restock,购粮与家庭补库,09:80,World.WageGroupDecision.cs#ChooseWorkerGroupFood,mixed,据既收工资和货讯择购，结算后补库,工组选择粮份,采购机会受经营期和受益组限制,World.WorkerFood.cs#SettleWorkerFood,MingMo.WorkerFoodChoiceChecks,迟到报价能否改变已购份额
 R05.durable,衣被磨耗和住所服务,09:59,World.ContinuityWear.cs#PlanWear,mixed,逐日耗用，期末补发,地区家户共享衣被,迁徙不自动携带个人所有权,World.ContinuityWear.cs#CloseWear,MingMo.WearChecks,迁出后核旧衣余寿归属
 R05.domestic,备餐取水与燃料,09:53,Continuity/Households/HouseholdClock.cs#Choose,gap,逐日分配照护和工作,家户留照护者,备餐、饮水与燃料未共用完整工账,World.ContinuityProduction.cs#PlanProductionDay,MingMo.HouseholdChecks,缺柴时可否照常进餐
@@ -59,8 +59,8 @@ R09.clerk,文书训练与资格转类,13:114,World.ContinuityTeaching.cs#Profess
 R09.spread,工艺传闻与试做,13:104,World.ContinuityCraft.cs#PlanCraftKnowledge,mixed,昨日实收报价或口碑入闻，后续期试做,织户听闻并选样,尚限织品消息渠道,World.ContinuityCraft.cs#ProjectCraft,MingMo.CraftChecks blind,仅传闻能否直接获得新品
 R09.master,师徒传授与技能流失,13:108,World.ContinuityCraft.cs#CloseCraftSite,gap,连续缺产按期记中断,以作坊为主体,未见具名师徒传授及个人技能衰退,World.ContinuityCraft.cs#ProjectCraft,MingMo.CraftChecks withdrawal,师傅离场后查工艺延续
 R09.repeat,无名工艺复现与传承,13:124,World.ContinuityCraft.cs#RememberWord,mixed,按到信逐次记复述，生产连续性按期核,使用者和织户经反馈相识,名称复述不能证明异地工艺传承,World.ContinuityCraft.cs#CloseCraftSite,MingMo.CraftChecks receipt,同批复述查独立样本数
-R10.offer,招募邀约与答复,14:144,World.WageRecruitment.cs#AdvertiseShifts,day,招贴和答复分日递送,工组据可见邀约选班,受同经营期和班日限制,World.WageRecruitment.cs#ChooseShift,MingMo.PrivateEmploymentChecks,迟到邀约查接受资格
-R10.work,试工验工与发薪,14:152,World.EmploymentMarket.cs#StageTrialContact,mixed,日间往返信件，试工核薪在整期提交,迁入者提试工份额，雇主选工,试工履约与支付集中期末,World.PrivateEmployment.cs#SettlePrivateWork,MingMo.PrivatePayChecks,回函晚于工日查工资债
+R10.offer,招募邀约与答复,14:144,World.WageRecruitment.cs#AdvertiseShifts,day,招贴和答复分日递送,工组据可见邀约选班,受同经营期和班日限制。V1 扣信对照，未核 V5 迟到邀约,World.WageRecruitment.cs#ChooseShift,MingMo.PeopleCoreChecks --regional-shift,迟到邀约查接受资格
+R10.work,试工验工与发薪,14:152,World.EmploymentMarket.cs#StageTrialContact,mixed,日间往返信件，试工核薪在整期提交,迁入者提试工份额，雇主选工,试工履约与支付集中期末。V3 期末试工核薪，未核迟到回函,World.PrivateEmployment.cs#SettlePrivateWork,MingMo.PeopleCoreChecks --employment-world,回函晚于工日查工资债
 R10.canal,修渠雇工赴返,14:160,World.ContinuityCanal.cs#ContinueCanalJourney,mixed,赴返按路程，逐班累工，回款有延迟,受雇者与替护人共同占班,在途、验工和支付跨不同结点,World.OutdoorWork.cs#PlanCanalShift,MingMo.CanalChecks journey,中途封路查现场人数
 R10.exam,应试与取得功名,14:154,Continuity/Appointment/AppointmentBook.cs#Select,mixed,期审发考召，送达后日排考,差役席位与考生共占办公时,资格对应职席，个人科举路径有限,World.ContinuityAppointments.cs#PlanAppointmentDay,MingMo.OfficeholderChecks,迟到考召查当日能否应试
 R10.seat,候任赴任与行权,14:166,World.ContinuityAppointments.cs#PlanAppointmentDay,mixed,收令后分程报到，按班核任职,候任席位受机关与任期约束,任命不等于具名个人持续履历,World.ContinuityAppointments.cs#LimitCivilAuthority,MingMo.OfficeholderChecks,交接前核旧任与新任权限
@@ -90,7 +90,7 @@ R14.special,盐铁专运与漕粮交仓,18:151,World.SectorAccounts.cs#PostSecto
 R15.hours,衙署排班与共用工时,19:5,World.ContinuityAdministration.cs#PlanAdministrationDay,mixed,日排班并扣工时，期末留给期级事务,书吏与各事务争用同一席位,末日保留规则限制连续办事,Continuity/Appointment/OfficeShift.cs#Reserve,MingMo.AdministrationChecks,同班审案和借调查超额
 R15.seal,委任文书与印信查验,19:7,World.ContinuityAppointments.cs#AppointmentMail,mixed,按收令次日验资格，换任重核,任职者和授权机关,署印资格与实物印信保管分离,World.ContinuityAppointments.cs#PlanAppointmentDay,MingMo.OfficeholderChecks,旧令迟到查可否履新
 R15.court,立案审理与复议,19:9,World.ContinuityJustice.cs#PlanJusticeDay,mixed,按日分案，收班记受理听审复议,承办者须有权限和班次,期末有停办门控，案件类型受限,World.ContinuityJustice.cs#ScheduleJustice,MingMo.JusticeChecks,末日收状核首个可办时刻
-R15.enforce,欠薪执行与追偿,19:17,World.WageJustice.cs#ExecuteWageOrders,batch,经营期依据先前裁令追偿,工人申诉，雇主余额制约执行,核令和执行仍按批次,World.WageJustice.cs#PublishWageDisputes,MingMo.PrivatePayChecks,欠薪部分支付查旧令余款
+R15.enforce,欠薪执行与追偿,19:17,World.WageJustice.cs#ExecuteWageOrders,batch,经营期依据先前裁令追偿,工人申诉，雇主余额制约执行,核令和执行仍按批次。V3 受控部分欠付，未核自然组执行,World.WageJustice.cs#PublishWageDisputes,MingMo.PeopleCoreChecks --employment-justice,欠薪部分支付查旧令余款
 R15.inspect,渠务授权与验工监督,19:11,World.ContinuityCanal.cs#ReviewCanal,mixed,资格或资源变化重审，部分不足每十日复核,地方官审人手、预算与备料,十日重试与民历旬未必同步,Continuity/Office/CanalOrders.cs#Review,MingMo.CanalChecks retry,第九日补料查复核时刻
 R15.permit,地方许可与册误更正,19:23,MarketRegistration.cs#MarketAdministration,batch,按期核市场登记和成交回执,地方登记方据资格与旧账办理,日间更正与许可即时撤销有限,MarketRegistration.cs#DescribeMarket,MingMo.MarketDayChecks,过期许可能否在途续用
 R16.assess,税册核定与应征,20:43,Economy.cs#Assess,batch,经营期按人口及实收货款起征,属地机关读取已知销售,固定税率与批量核册,Economy.cs#Publish,MingMo.AdministrationChecks,账期前后各一笔回款查计征

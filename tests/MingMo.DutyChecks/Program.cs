@@ -33,6 +33,47 @@ internal static class DutyChecks
         return days;
     }
 
+    static void ContestedDispatch()
+    {
+        var w=Provisioned(new WorldOptions(),cautious:false);
+        var initial=w.Conservation();
+        w.AdvanceTo(89);
+        var outbound=w.State.FlowPools.Values.Single(x=>x.Kind=="trade" && x.Origin=="jianghuai" &&
+            x.Destination=="central_plains" && x.Status=="in_transit");
+        Check(outbound.Load>0 && outbound.Grain>0,"Missing competing grain charter");
+        w.AdvanceTo(90);
+        var state=w.State;
+        var relay=w.ReadWorldMap().Rows["relay/jianghuai"];
+        var cargo=state.FlowPools[outbound.Id];
+        var payment=state.FlowPools.Values.Single(x=>x.Kind=="payment" && x.Basis==outbound.Id);
+        var freight=state.FlowPools.Values.Where(x=>x.Kind=="fiber_trade" && x.Origin=="jianghuai" &&
+            x.Status=="in_transit").Sum(x=>x.Load);
+        Check(cargo.Status=="settled" && payment.Status=="in_transit" &&
+              payment.UnderlyingGrain==cargo.Grain && payment.Silver==cargo.Silver &&
+              payment.Load<cargo.Load,"Delivery must leave exactly one return remittance");
+        // Payment keeps the original charter. Its smaller packet is not another hire.
+        Check(freight>0 && freight+cargo.Load==relay.N("reserved_at_close") &&
+              relay.N("booking_limit")==relay.N("reserved_at_close") &&
+              relay.N("free_at_close")==0 && relay.N("overhang")==0,"Bad occupancy at the origin relay");
+        Check(state.Batches[3].Facts["carrier_requests"].Single(x=>x.Topic=="carrier_refused" &&
+              x.Subject=="jianghuai" && x.Basis=="provision/ming/jianghuai/shuntian").N("attempted")>0 &&
+              !state.ServiceAccounts.Values.Any(s=>s.StartMonth==3 && s.Region=="jianghuai" && s.Target=="shuntian"),
+              "A funded request bypassed the shared relay or disappeared without a refusal");
+        // Check this service, since unrelated departures can occupy the relay
+        // on the very day this charter returns.
+        string edge="edge/"+cargo.Route[0];
+        w.AdvanceTo(101);
+        Check(w.State.FlowPools[payment.Id].Status=="in_transit" &&
+              w.ReadWorldMap().Rows[edge].N("reserved_at_close")==cargo.Load,
+              "Home released the charter before the payment arrived");
+        w.AdvanceTo(102);
+        Check(w.State.FlowPools[payment.Id].Status=="settled" &&
+              w.ReadWorldMap().Rows[edge].N("reserved_at_close")==0,
+              "Settled grain remittance retained the original charter");
+        Conserved(w,initial);
+        Console.WriteLine("PASS grain remittance keeps its charter, competing fiber and duty cannot book it again");
+    }
+
     static void RealShift()
     {
         var options=new WorldOptions();
@@ -136,8 +177,12 @@ internal static class DutyChecks
         return plan;
     }
 
-    static World Provisioned(WorldOptions request,string saved=null)
+    static World Provisioned(WorldOptions request,string saved=null,bool cautious=true)
     {
+        // Control a buyer's risk preference, never the outcome of a dispatch.
+        // The same corridor must also be tested with the competing purchase.
+        request.Parameters["v5/member/central_plains/factor/1"]=new Record {
+            Text={["id"]="meal-agent"}, Numbers={["risk"]=cautious?20:1} };
         var options=Game.PrepareNewOptions(request,Game.WorldBaseline);
         var opening=Geography.Create(options);
         // Keep the home region and capital corridor supplied. The full
@@ -305,7 +350,7 @@ internal static class DutyChecks
 
     static void Main(string[] args)
     {
-        var tests=new Dictionary<string,Action>{{"shift",RealShift},{"stop",Interruptions},{"return",LateAndReturn},{"renewal",Renewal},{"long",LongTrip}};
+        var tests=new Dictionary<string,Action>{{"contested",ContestedDispatch},{"shift",RealShift},{"stop",Interruptions},{"return",LateAndReturn},{"renewal",Renewal},{"long",LongTrip}};
         foreach(string key in args.Length>0?args:tests.Keys.ToArray())tests[key]();
     }
 }

@@ -9,8 +9,12 @@ internal static class Program
 {
     private static int count;
     private static void Check(bool ok,string why){if(!ok)throw new Exception(why);count++;}
-    private static void Reject(Action action,string why)
-    {try{action();}catch(InvalidOperationException){count++;return;}throw new Exception("accepted "+why);}
+    private static void Reject<T>(Action action,string reason) where T:Exception
+    {
+        try { action(); }
+        catch(T error) when (error.GetType()==typeof(T) && error.Message==reason) { count++;return; }
+        throw new Exception("expected rejection: "+reason);
+    }
     private static MonthInput Input()
     {
         var i=new MonthInput{Month=4};
@@ -73,9 +77,9 @@ internal static class Program
         Check(Amount(Plan(exit),"worker_food_bid")==0&&Amount(Plan(exit),"worker_food_use")==0,"uncertain remaining group gives zero, not an assigned migrant identity");
         var died=Input();died.Accounts["r"].Deaths=1;Check(Choice(Plan(died)).N("present_paid_workers_lower_bound")==0,"death bound is conservative rather than an immortal paid group");
         var cashOnly=Input();Purse(cashOnly).Text.Clear();Purse(cashOnly).Numbers.Clear();Check(Amount(Plan(cashOnly),"worker_food_bid")==0,"cash without actual wage authority is no food group");
-        var future=Input();Purse(future).Numbers["last_wage_month"]=4;Reject(()=>Plan(future),"current/future pay anchor");
-        var backwards=Input();Purse(backwards).Numbers["last_wage_deaths"]=1;Reject(()=>Plan(backwards),"counter reversal");
-        var futureRisk=Input();futureRisk.State.Rows["region/r"].Numbers["last_month"]=4;Reject(()=>Plan(futureRisk),"current unpublished risk");
+        var future=Input();Purse(future).Numbers["last_wage_month"]=4;Reject<ArgumentException>(()=>Plan(future),"Invalid completed wage anchor.");
+        var backwards=Input();Purse(backwards).Numbers["last_wage_deaths"]=1;Reject<ArgumentException>(()=>Plan(backwards),"Invalid completed wage anchor.");
+        var futureRisk=Input();futureRisk.State.Rows["region/r"].Numbers["last_month"]=4;Reject<InvalidOperationException>(()=>Plan(futureRisk),"Wage livelihood: local food risk is not prior observed nature");
         var oldRisk=Input();oldRisk.State.Rows["region/r"].Numbers["hunger_shortfall"]=0;oldRisk.State.Rows["wage-choice/r"].Numbers["food_risk_month"]=1;oldRisk.State.Rows["wage-choice/r"].Numbers["food_risk_shortfall"]=2;
         Check(Amount(Plan(oldRisk),"worker_food_bid")==1,"a known risk can remain for at most three prior months");
         var stale=Input();stale.Month=5;stale.State.Rows["wage-choice/r"].Numbers["month"]=4;stale.State.Rows["wage-choice/r"].Numbers["food_risk_month"]=1;stale.State.Rows["wage-choice/r"].Numbers["food_risk_shortfall"]=2;stale.State.Rows["region/r"].Numbers["last_month"]=4;stale.State.Rows["region/r"].Numbers["hunger_shortfall"]=0;
