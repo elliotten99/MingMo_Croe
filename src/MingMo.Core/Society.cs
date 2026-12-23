@@ -204,9 +204,11 @@ namespace MingMo.Core
             foreach (long n in new[] { state.ObservedPeople, state.SeenBirths, state.SeenDeaths, state.SeenMigrationIn, state.SeenMigrationOut, state.Dependents, state.Qualified, state.CareWaiting, state.CareRemainder, state.LastMonth, state.HouseholdUnits, state.PendingAdults }) Require(n >= 0, "Negative social subset");
             Require(state.ClericalQualified>=0 && state.ClericalQualified<=state.Qualified && (state.CompositionEnabled==0||state.CompositionEnabled==1) && state.CompositionClosedMonth>=0 && state.CompositionClosedMonth<=state.LastMonth && new[]{state.SeenClericalIn,state.SeenOtherQualifiedIn,state.SeenOtherResidentsIn,state.SeenClericalOut,state.SeenOtherQualifiedOut,state.SeenOtherResidentsOut}.All(n=>n>=0) && state.SeenClericalTrainingMonth>=0 && state.SeenClericalTrainingMonth<=state.LastMonth && state.Dependents+state.Qualified <= state.ObservedPeople && state.CareRemainder < Bp && state.HouseholdUnits <= state.ObservedPeople && state.PendingAdults <= state.ObservedPeople-state.Dependents, "Invalid resident subset");
             var ids = new HashSet<string>(StringComparer.Ordinal); long trainees = 0;
+            var ageOrders = new HashSet<string>(StringComparer.Ordinal);
             foreach (var c in state.DependentCohorts)
                 Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && ids.Add("age/"+c.Id) &&
-                    (c.ArrivalOrder == null || ids.Add("age_order/"+c.ArrivalOrder)) && c.Count > 0 && c.OriginMonth >= 0 && c.OriginMonth <= state.LastMonth && c.DueMonth > state.LastMonth &&
+                    !string.IsNullOrWhiteSpace(c.LocalOrder) && ageOrders.Add(c.LocalOrder) &&
+                    c.Count > 0 && c.OriginMonth >= 0 && c.OriginMonth <= state.LastMonth && c.DueMonth > state.LastMonth &&
                     (c.AgeBasis == "synthetic_uniform_opening" || c.AgeBasis == "observed_birth" || c.AgeBasis == "unknown_arrival_conservative_wait"),"Invalid dependent age provenance");
             Require(state.DependentCohorts.Sum(c => c.Count) == state.Dependents,"Age cohorts do not match the resident dependent subset");
             foreach (var c in state.Training) { Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && ids.Add(c.Id) && c.Count > 0 && c.Remaining > 0 && c.StartedMonth > 0 && c.StartedMonth <= state.LastMonth, "Invalid training cohort"); trainees = checked(trainees+c.Count); }

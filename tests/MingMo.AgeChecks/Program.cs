@@ -340,6 +340,28 @@ internal static class AgeChecks
         Console.WriteLine("PASS mortality, split journeys, recurring local migration, lineage and save replay");
     }
 
+    static void ValidateLocalOrder()
+    {
+        var census = SocietyRules.InitialState(2, new SocietyProfile { DependentShareBp = 10000, MaturityMonths = 2 });
+        var child = census.DependentCohorts[1];
+        child.Id = "arrival/receipt";
+        var field = typeof(DependentCohort).GetField("ArrivalOrder",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        // Absence preserves the existing fallback. Explicit blanks and
+        // collisions with a native cohort must fail before any allocation.
+        SocietyRules.ValidateState(census);
+        foreach (var invalid in new[] { "", "  ", census.DependentCohorts[0].Id })
+        {
+            field.SetValue(child, invalid);
+            try { SocietyRules.ValidateState(census); }
+            catch (ArgumentException) { continue; }
+            throw new InvalidOperationException("Accepted blank or colliding dependent order [" + invalid + "]");
+        }
+        field.SetValue(child, "arrival/local");
+        SocietyRules.ValidateState(census);
+        Console.WriteLine("PASS absent, blank, conflicting and distinct local age orders");
+    }
+
     static void Legacy()
     {
         foreach (string mode in new[] { Game.LegacyBaseline, Game.CurrentBaseline, Game.QualificationBaseline, Game.EmploymentBaseline })
@@ -356,6 +378,8 @@ internal static class AgeChecks
     static void Main(string[] args)
     {
         if (args.Contains("legacy")) { Legacy(); return; }
+        ValidateLocalOrder();
+        if (args.Contains("order")) return;
         LocalSelection();
         if (args.Contains("local")) return;
         MoveDated();
