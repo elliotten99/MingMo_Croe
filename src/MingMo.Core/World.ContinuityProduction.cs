@@ -31,7 +31,7 @@ namespace MingMo.Core
                     (local.S("prod_stage") == "harvest" ? 1 : 0) + (old.N("window_gap") > 0 ? 1 : 0) +
                     (old.N("prod_farm_short_days") > 0 ? 1 : 0);
                 long unmet = local.N("prod_grain_gap") - local.N("prod_protected_gap");
-                if (unmet > 0 && old.N("prod_last_cut") > 0 && old.N("prod_last_workers") > 0)
+                if (unmet > 0 && old.N("prod_last_cut") > 0)
                     field += 1;
                 long shopValue = 4 + Math.Min(2, shop.N("cloth_unmet")) + (paid > 0 ? 1 : 0) +
                     (old.N("prod_unfilled_days") > 0 ? 1 : 0);

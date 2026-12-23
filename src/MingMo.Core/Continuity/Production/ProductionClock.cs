@@ -44,14 +44,13 @@ namespace MingMo.Core.Continuity
             }
             long gap = Math.Max(0, bridge - Math.Max(0, stock - until));
             row.Numbers["prod_grain_gap"] = gap;
-            // A long-range deficit is not an order to displace every
-            // workshop. Beyond the near reserve, protect only a volume
-            // this district has demonstrated it can actually produce.
-            // Unknown opening history and a failed harvest both leave the
-            // near floor in force. Keep the uncapped gap for the actor.
+            // Past production is already in stock. Count it once, as food
+            // above the current crop's requirements. Using the same posted
+            // yield to raise the compulsory floor would reward a good crop
+            // with extra work and reduce the target after a total crop loss.
+            // The rest of the next interval competes for discretionary time.
             long near = RoundUp(daily * Math.Min(next-due, r.SaleReserveMonths), r.People);
-            long attainable = old.N("prod_last_cut") > 0 ? old.N("prod_last_yield") : 0;
-            long protectedNeed = Math.Min(bridge,Math.Max(near,attainable));
+            long protectedNeed = Math.Min(bridge,near);
             gap = Math.Max(0,protectedNeed-Math.Max(0,stock-until));
             row.Numbers["prod_protected_gap"] = gap;
             long reference = r.People - (long)((BigInteger)r.People * r.N("dependent_share_bp") / 10000);

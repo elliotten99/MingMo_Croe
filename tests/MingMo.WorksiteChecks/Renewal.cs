@@ -8,8 +8,8 @@ internal static partial class Program
         var options = new WorldOptions { StartYear = 1627, Shock = false };
         var opening = Geography.Create(Game.PrepareNewOptions(options, Game.WorldBaseline));
         var world = Game.OpenNew(options, Game.WorldBaseline);
-        int audited = 0, longer = 0;
-        foreach (int day in new[] { 1, 179, 211, 269, 291, 335 })
+        int audited = 0, longer = 0, surplus = 0;
+        foreach (int day in new[] { 1, 121, 179, 211, 269, 291, 335 })
         {
             world.AdvanceTo(day);
             var rows = world.ReadWorldDay().Rows;
@@ -27,11 +27,16 @@ internal static partial class Program
                 long gap = Math.Max(0,need-Math.Max(0,supply-row.N("harvest_need")));
                 Check(row.N("prod_bridge_need")==need && row.N("prod_grain_gap")==gap,
                     $"following crop was planned from a sales floor or unposted supply {day}/{id}");
+                long reserve = (daily*Math.Min((next-cut)/30,r.SaleReserveMonths)+r.People-1)/r.People;
+                long free = Math.Max(0,supply-row.N("harvest_need"));
+                Check(row.N("prod_protected_gap")==Math.Max(0,Math.Min(need,reserve)-free) &&
+                    row.N("prod_protected_gap")<=gap, "last yield raised protected demand "+id);
+                if (last>0 && row.N("prod_last_yield")>reserve && free>0) surplus++;
                 if (next-cut > 30*r.SaleReserveMonths && gap > 0) longer++;
                 audited++;
             }
         }
-        Check(audited > 0 && longer > 0, "no extended production deadline");
+        Check(audited > 0 && longer > 0 && surplus > 0, "no extended production deadline");
         Console.WriteLine($"PASS crop windows {audited} extended deficits {longer}");
     }
 }
