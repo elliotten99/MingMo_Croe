@@ -192,10 +192,73 @@ static class DeskCalendarChecks
         Console.WriteLine("PASS D209 filing, D210 local choice and paid intake 1/0, removal, transfer and later summons");
     }
 
-    static void Main()
+    static void MonthlyAttendance(bool trace=false)
     {
+        var w=Game.OpenNew(new WorldOptions{StartYear=1640,Seed=0},Game.WorldBaseline);
+        int shortAttendance=0,canalBookings=0,observed=0;
+        int through=trace?240:180;
+        var failures=new List<string>();
+        for(int day=30;day<=through;day+=30)
+        {
+            w.AdvanceTo(day);
+            var s=w.State;
+            var batch=s.Batches[day/30];
+            var rows=w.ReadWorldDay().Rows;
+            foreach(var (id,region) in batch.Regions)
+            {
+                var desk=rows["administration/"+id];
+                long docket=desk.N("docket_shifts");
+                observed++;
+
+                // Compare the two rosters at review, before closing movements.
+                // Building damage can only lower this upper bound.
+                long prior=batch.OpeningBalances[id].QualifiedServiceWorkers;
+                long qualified=region.QualifiedServiceWorkers, added=Math.Max(0,qualified-prior);
+                long present=desk.Numbers["present"], canal=desk.Numbers["canal"];
+                long available=Math.Min(qualified,present+added);
+                long limit=Math.Max(0,available-canal-docket);
+                if(docket==0 && available<qualified && canal==0)shortAttendance++;
+                if(docket==0 && available==qualified && limit<available)canalBookings++;
+
+                // Tax staffing is net of market work. Arrival reviews are
+                // charged to the public ledger only after tax assessment.
+                var tax=s.Domains["economy"].Rows["tax/"+id];
+                long staffed=tax.Numbers["qualified_service_workers"], market=tax.Numbers["market_office_hours"];
+                long civil=batch.OfficeHoursUsed.GetValueOrDefault(id);
+                if(batch.Facts.TryGetValue("arrival_status_review_performed",out var reviews))
+                    civil-=reviews.Where(r=>r.Subject==id).Sum(r=>r.N("office_hours"));
+                long performed=batch.OfficeHoursUsed.GetValueOrDefault(id)+batch.EconomyOfficeHoursUsed.GetValueOrDefault(id);
+                if(trace)
+                {
+                    var reports=s.SignalPools.Values.Where(o=>o.Topic=="regional_return" && o.Source=="region:"+id && o.SourceMonth==batch.Month);
+                    var known=s.Known.Values.Where(o=>o.Topic=="regional_return" && o.Source=="region:"+id &&
+                        o.Recipient.StartsWith("polity:",StringComparison.Ordinal));
+                    var orders=batch.Policies.Where(p=>p.Kind=="tax" && p.Region==id);
+                    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
+                        day,id,prior,qualified,present,canal,docket,limit,civil,market,staffed,performed,
+                        collectible=tax.N("collectible"),remitted=s.Accounts[id].TaxRemitted,
+                        sent=reports.Select(o=>new{o.Recipient,o.DueMonth,amount=o.Values.N("available_silver")}),
+                        received=known.Select(o=>new{o.Recipient,o.SourceMonth,o.ReceivedMonth,amount=o.Values.N("available_silver")}),
+                        orders=orders.Select(p=>new{p.Polity,p.Basis,p.Limit})
+                    }));
+                }
+                if(civil<0 || staffed+market+civil>limit || performed>limit)
+                    failures.Add($"D{day} {id} qualified={prior}->{qualified} present={present} canal={canal} "+
+                        $"docket={docket} tax={staffed} market={market} civil={civil} performed={performed} limit={limit}");
+            }
+        }
+        Check(failures.Count==0,"Overbooked monthly office\n"+string.Join("\n",failures));
+        Check(shortAttendance>0 && canalBookings>0,"Missing independent attendance or canal constraint");
+        Console.Error.WriteLine($"PASS {observed} district months, zero docket constrained by attendance {shortAttendance}, canal {canalBookings}");
+    }
+
+    static void Main(string[] args)
+    {
+        if(args.SequenceEqual(new[]{"--audit"})){MonthlyAttendance(true);return;}
+        if(args.Length!=0)throw new ArgumentException("Usage: DeskCalendarChecks [--audit]");
         var seat=new Record{Numbers={["day"]=30,["free"]=1}};
         Check(!OfficeShift.Reserve(seat,"justice") && !OfficeShift.Reserve(seat,"selection"),"Unwitnessed slot");
+        MonthlyAttendance();
         LevyService();
         Court();
     }
