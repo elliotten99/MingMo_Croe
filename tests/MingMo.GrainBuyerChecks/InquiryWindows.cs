@@ -95,7 +95,8 @@ static class InquiryWindows
         void Compare(int cycle, int learned, bool otherActor, int budget, int cover, bool sign)
         {
             var frame=world.ReadWorldDay();
-            foreach(string id in world.State.Accounts.Keys)frame.Rows["granary/"+id].Numbers["budget"]=0;
+            foreach(string id in world.State.Accounts.Keys)
+                if (frame.Rows.TryGetValue("granary/"+id,out var pantry))pantry.Numbers["budget"]=0;
             var book=frame.Rows["granary/"+home];
             book.Numbers["budget"]=budget;
             book.Numbers["pending"]=4;
