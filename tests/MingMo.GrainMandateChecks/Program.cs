@@ -434,6 +434,8 @@ static void SellerProtection()
     Console.WriteLine("PASS supplier reserve, opposing subscription held until local refund");
 }
 
+Presentation.CheckReturn();
+if (args.Contains("presentation")) return;
 Seasonal();
 SellerProtection();
 SameDayOrders();

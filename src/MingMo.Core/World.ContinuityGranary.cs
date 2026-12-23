@@ -107,7 +107,10 @@ namespace MingMo.Core
             if (!DailyGrainMarket) return;
             foreach (var row in Orders(plan).ToArray())
             {
-                if (row.N("remaining") > 0 && TravelTradeLeg(day, plan, row))
+                if (row.S("stage") == "sealed_return")
+                    CheckInOriginal(day, closed.Domains[DayFrame], plan, row);
+                else if (row.N("remaining") > 0 && TravelTradeLeg(day, plan, row) &&
+                    !RetainOriginal(day, plan, row))
                     ReceiveGrainLetter(day, row);
                 if (row.S("stage") == "await_letter" && row.N("ordered_day") < day)
                     PostSignedOrder(day,plan,room,row);

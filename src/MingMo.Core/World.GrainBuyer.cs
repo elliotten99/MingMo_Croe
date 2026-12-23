@@ -278,7 +278,8 @@ namespace MingMo.Core
             trace.Text["actor"]=actor;
             trace.Text["cause"]=cause;
             trace.Text["intent"]=order.S("purchase_intent");
-            trace.Text["outcome"]=arrived?(asked==received?"fulfilled":"partial"):unsent?"unsent":"declined";
+            trace.Text["outcome"]=arrived?(asked==received?"fulfilled":"partial"):unsent?"unsent":
+                order.N("unpresented_day")>0?"unpresented":"declined";
             trace.Numbers["asked"]=asked;
             trace.Numbers["received"]=received;
             trace.Numbers["learned"]=day;
