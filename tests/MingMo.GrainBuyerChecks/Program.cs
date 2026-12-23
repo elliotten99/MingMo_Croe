@@ -216,9 +216,12 @@ foreach(bool whole in new[]{false,true})
     buyer.AdvanceTo(84);
     var held=buyer.ReadWorldDay().Rows;
     var roster=held["local/"+Home];
+    // A separate refund arrives at the close, after morning signatures.
+    var settled=held[Order+"north_china>"+Home];
     Need(roster.N("house_care_pool")>0 && roster.N("house_care_offered")==roster.N("house_care_pool") &&
-        held["granary/"+Home].S("stage")=="no_signer" && !held.ContainsKey(Review+"liaodong>"+Home) &&
-        !held.ContainsKey(Order+"liaodong>"+Home),"all hands reserved for care, yet a purchase was authorized");
+        !held.ContainsKey(Review+"liaodong>"+Home) && !held.ContainsKey(Order+"liaodong>"+Home) &&
+        settled.N("refunded_day")==84 && settled.N("refund")>0 && settled.N("escrow")==0,
+        "care did not block a new mandate or prevented an earlier refund");
     Console.WriteLine("PASS D83 light inquiry and D84 care reservation blocked a new mandate");
     buyer.AdvanceToSecond(86*World.SecondsPerDay-1);
     Need(!buyer.ReadWorldTime().Rows.ContainsKey("route/granary/"+edge),"inquiry left before booking");
