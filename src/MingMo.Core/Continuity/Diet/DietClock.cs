@@ -31,6 +31,11 @@ namespace MingMo.Core.Continuity
         private static bool LastDay(string key,int day,int life) =>
             day-Origin(key) >= (key.StartsWith(Salted,StringComparison.Ordinal) ? ProductionClock.Period : life);
 
+        // The next meal is after tonight's discard. Today's unfinished
+        // preservation work and tomorrow's possible landings are not supply.
+        internal static long KeptOvernight(Record row,int day,int life) =>
+            Kinds.SelectMany(kind => Lots(row,kind)).Where(p => !LastDay(p.Key,day,life)).Sum(p => p.Value);
+
         internal static int Life(Opening opening,int day)
         {
             int? month = HistoricalCalendar.Read(opening,(day-1L)*World.SecondsPerDay).Gregorian?.Month;

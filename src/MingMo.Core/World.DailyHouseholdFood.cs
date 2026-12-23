@@ -66,6 +66,16 @@ namespace MingMo.Core
         private void SettleDailyHouseholdFood(SortedDictionary<string,Account> accounts,int day) =>
             ApplyHouseholdRations(accounts,PrepareHouseholdRations(accounts,day));
 
+        // Planners may project another issue using the same fractional rule.
+        // Only settlement brings in returning travellers' accrued fractions.
+        private static long HouseholdPortions(RegionSpec profile,long present,BigInteger carry,out long remainder)
+        {
+            var units=(BigInteger)profile.NeedPerMonth*present+carry;
+            var count=BigInteger.DivRem(units,checked(30L*profile.People),out var fraction);
+            remainder=(long)fraction;
+            return (long)count;
+        }
+
         private SortedDictionary<string,RationPosting> PrepareHouseholdRations(
             SortedDictionary<string,Account> accounts,int day)
         {
@@ -87,9 +97,9 @@ namespace MingMo.Core
                     throw new InvalidOperationException("Daily household settlement needs consecutive, valid custody");
                 long away=atlas==null?0:state.Domains[DayFrame].Rows["local/"+entry.Key].N("crew_away");
                 if(away<0 || away>account.People)throw new InvalidOperationException("Invalid absent population");
-                var numerator=(BigInteger)profile.NeedPerMonth*(account.People-away)+priorCarry+account.N(CrewCarry);
-                if(UsesWorldDay)numerator+=account.N(Continuity.TravelFood.Next);
-                long need=(long)BigInteger.DivRem(numerator,denominator,out var carry);
+                var accrued=(BigInteger)priorCarry+account.N(CrewCarry);
+                if(UsesWorldDay)accrued+=account.N(Continuity.TravelFood.Next);
+                long need=HouseholdPortions(profile,account.People-away,accrued,out long carry);
                 var posting=new RationPosting();
                 long privateGrain=0, presence=0;
                 if(EarnedLivelihood)
@@ -110,7 +120,7 @@ namespace MingMo.Core
                 long other=UsesWorldDay?PrepareDietMeal(account,posting,day,need-privateGrain-trialGrain,account.Grain-sold):0;
                 long publicGrain=Math.Min(account.Grain-sold,need-privateGrain-trialGrain-other);
                 if(UsesWorldDay && (deferLimit>0 || HouseholdDeliberation))
-                    publicGrain=DrawStaple(account,posting,day,need,(long)carry,need-privateGrain-trialGrain-other,account.Grain-sold);
+                    publicGrain=DrawStaple(account,posting,day,need,carry,need-privateGrain-trialGrain-other,account.Grain-sold);
                 long used=checked(publicGrain+privateGrain+trialGrain+other);
                 long garden=PrepareGardenMeal(account,posting,need-used);
                 used=checked(used+garden);
@@ -124,7 +134,7 @@ namespace MingMo.Core
                 posting.Quantities[RationUsed]=used;
                 posting.Quantities[MonthNeed]=checked((firstDay?0:account.N(MonthNeed))+need);
                 posting.Quantities[MonthUsed]=checked((firstDay?0:account.N(MonthUsed))+used);
-                posting.Quantities[Remainder]=(long)carry;
+                posting.Quantities[Remainder]=carry;
                 if(UsesWorldDay && account.N(Continuity.TravelFood.Next)>0)
                     posting.Quantities[Continuity.TravelFood.Next]=0;
                 if(EarnedLivelihood)
