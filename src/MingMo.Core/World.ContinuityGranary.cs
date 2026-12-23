@@ -61,8 +61,28 @@ namespace MingMo.Core
                     held[id].Sum(o => o.N("requested") - o.N("held_grain"));
                 long capacity = closed.Assets.TryGetValue(id + "/granary", out var store) ?
                     store.UsableCapacity : long.MaxValue;
-                GrainMarket.Review(opening.Regions[id], closed.Accounts[id], plan.Rows["local/"+id],
-                    book, incoming[id].Sum(f => f.People), committed, capacity);
+                var local = plan.Rows["local/"+id];
+                long replacement = 0;
+                if (local.N("harvest_need") > 0 && local.N("grain_after_ration") > 0)
+                {
+                    // Protect local meals until the earliest ordinary resupply.
+                    // A desk without a signer cannot count on placing an order.
+                    long wait = local.N("harvest_meals");
+                    if (!PersonalPurchases || HouseholdClock.LightHere(local) > 0)
+                    {
+                        foreach (var edge in opening.Routes.Values)
+                        {
+                            if (!edge.Listed || edge.Destination != id) continue;
+                            var contact = GrainContact(edge);
+                            if (contact != null)
+                                wait = Math.Min(wait, 2L * (GrainDays(contact,true) + 1L + edge.TravelDays) + 1);
+                        }
+                    }
+                    book.Numbers["replacement_days"] = wait;
+                    replacement = StapleRequirement(id,closed.Accounts[id].People,wait);
+                }
+                GrainMarket.Review(opening.Regions[id], closed.Accounts[id], local,
+                    book, incoming[id].Sum(f => f.People), committed, capacity, replacement);
             }
         }
 
@@ -165,10 +185,17 @@ namespace MingMo.Core
             {
                 string buyer = route.Destination;
                 var book = plan.Rows[Pantry+buyer];
-                if (book.N("seek") == 0 || book.N("budget") == 0 || !route.Listed ||
+                if (GrainMarket.Demand(book,0) == 0 || book.N("budget") == 0 || !route.Listed ||
                     plan.Rows.ContainsKey(GrainOrder+route.Id)) continue;
                 var row = GrainContact(route);
-                if (row != null) RequestGrain(day,closed,plan,room,route,row,book);
+                if (row == null) continue;
+                if (book.N("seek") == 0)
+                {
+                    long ordinary = 2L * (GrainDays(row,true) + 1L + GrainDays(row,false)) + 1;
+                    long cover = MandateCover(day,plan,buyer,closed.Accounts[buyer].People,plan.Rows["local/"+buyer]);
+                    if (cover < ordinary || cover >= ordinary + reviews.Local(closed.Day).Next - closed.Day) continue;
+                }
+                RequestGrain(day,closed,plan,room,route,row,book);
             }
         }
 
@@ -206,6 +233,17 @@ namespace MingMo.Core
             if (CompactOrder(row)) QuoteCompact(closed,day,row);
         }
 
+        // A seller knows its own unsettled subscriptions, including those
+        // whose outcome is still in the post. Never inspect the far desk's
+        // decision or cancel the original escrow to avoid a round trip.
+        private static bool PendingPurchase(int day, DomainState plan, string buyer, string seller) =>
+            Orders(plan).Any(o => !IndirectGrain(o) && o.S("buyer") == buyer &&
+                o.S("seller") == seller && o.N("ordered_day") > 0 &&
+                // A receipt in tonight's route pass must not release an
+                // obligation for later keys in the same pass.
+                (o.N("delivered_day") == 0 || o.N("delivered_day") >= day) &&
+                (o.N("refunded_day") == 0 || o.N("refunded_day") >= day));
+
         private Record GrainTerms(int day, WorldState closed, DomainState plan, Record row)
         {
             string seller = row.S("seller");
@@ -237,6 +275,11 @@ namespace MingMo.Core
                 offer = GrainMarket.TemporaryStock(offer, row);
             }
             else offer = 0;
+            if (offer > 0 && !IndirectGrain(row) && PendingPurchase(day,plan,seller,row.S("buyer")))
+            {
+                row.Text["sale_refusal"] = "reverse_purchase";
+                offer = 0;
+            }
             terms.Numbers["grain"] = offer;
             return terms;
         }
@@ -285,12 +328,14 @@ namespace MingMo.Core
         {
             string buyer = row.S("buyer");
             var book = plan.Rows[Pantry+buyer];
-            if (book.N("seek") == 0) return;
+            long lead = GrainDays(row,true) + 1L + GrainDays(row,false);
+            long demand = IndirectGrain(row) ? book.N("seek") : GrainMarket.Demand(book,lead);
+            if (demand == 0 || !IndirectGrain(row) && PendingPurchase(day,plan,buyer,row.S("seller"))) return;
             if (!CompactAuthorized(state,day,row,"buyer")) { row.Text["stage"]="expired"; return; }
             bool relief = ReliefOrder(row);
             if (!plan.Rows.TryGetValue(Fund+buyer, out var fund) && relief) return;
             long budget = relief ? fund.N("available") : book.N("budget");
-            long requested = Math.Min(row.N("offered"), Math.Min(book.N("seek"), budget / row.N("unit_price")));
+            long requested = Math.Min(row.N("offered"), Math.Min(demand, budget / row.N("unit_price")));
             if (requested == 0) { book.Text["stage"] = "no_cash"; return; }
             long deadline = row.N("expires");
             if (row.S("channel") == "licensed_market") deadline = Math.Min(deadline, 30L*row.N("market_valid_until"));
@@ -322,8 +367,7 @@ namespace MingMo.Core
                 Add(plan.Rows["local/"+row.S("buyer")], "available_cash", -charge);
                 Add(book, "budget", -charge);
             }
-            Add(book, "seek", -requested);
-            Add(book, "pending", requested);
+            GrainMarket.Commit(book,requested);
             book.Text["stage"] = "ordered";
             if (atlas == null) return;
             row.Numbers["last_send_day"] = deadline - GrainDays(row,true) - 1;

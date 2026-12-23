@@ -105,7 +105,7 @@ foreach(bool whole in new[]{false,true})
     var prior=buyer.ReadWorldDay().Rows;
     var refusal=prior[Order+edge];
     Need(refusal.S("stage")=="unavailable" && refusal.N("heard_day")==18 &&
-        refusal.N("food_need")<refusal.N("local_need")/2 && !prior.ContainsKey(retry),
+        refusal.N("urgent_need")<refusal.N("local_need")/2 && !prior.ContainsKey(retry),
         "expected a non-urgent refusal at the close, no premature reply");
     buyer.AdvanceToSecond(19*World.SecondsPerDay-1);
     var copy=Game.Restore(buyer.Save());
@@ -117,7 +117,7 @@ foreach(bool whole in new[]{false,true})
     Need(ballot.S("choice")=="ask" && ballot.S("basis")==refusal.S("quote") &&
         ballot.N("heard")==18 && ballot.S("result")=="posted" && inquiry.S("stage")=="inquiry" &&
         inquiry.N("inquiry_day")==19 && inquiry.N("remaining")>0 &&
-        inquiry.N("food_need")>=inquiry.N("local_need")/2 && inquiry.N("escrow")==0 &&
+        inquiry.N("urgent_need")>=inquiry.N("local_need")/2 && inquiry.N("escrow")==0 &&
         inquiry.S("inquiry_intent")==ballot.S("intent"),"new inquiry bypassed delivery, urgency or custody");
     var alt=cautious.ReadWorldDay().Rows;
     Need(alt[retry].S("choice")=="wait" && alt[retry].N("need")==ballot.N("need") &&
@@ -182,17 +182,21 @@ foreach(bool whole in new[]{false,true})
         return Game.OpenWorld(options);
     }
     var buyer=Open(1);
-    // Another buyer still has a gap after allowing for two earlier orders.
-    // A request for a price must neither erase nor duplicate those claims.
+    // The earlier distant inquiry occupies its own service without escrow.
+    // Only the funded order can offset the gap in either buying window.
     buyer.AdvanceTo(67);
     var first=buyer.ReadWorldDay().Rows;
     const string other="liaodong>later_jin";
     var books=first["granary/later_jin"];
     var claims=first.Where(p=>p.Key.StartsWith(Order) && p.Value.S("buyer")=="later_jin" &&
         p.Value.S("stage")=="order").Select(p=>p.Value).ToArray();
-    Need(claims.Length==2 && claims.All(o=>o.N("ordered_day")<67 && o.N("escrow")>0) &&
-        claims.Sum(o=>o.N("requested"))==books.N("pending") &&
-        first["grain_outreach/"+other].N("need")==books.N("need")-books.N("pending") &&
+    var earlier=first[Order+"joseon>later_jin"];
+    Need(earlier.S("stage")=="inquiry" && earlier.N("inquiry_day")<67 &&
+        earlier.N("ordered_day")==0 && earlier.N("escrow")==0 &&
+        claims.Length==1 && claims[0].N("ordered_day")<67 && claims[0].N("escrow")>0 &&
+        claims[0].N("requested")==books.N("pending") &&
+        books.N("bridge_need")==books.N("pending")+books.N("bridge_seek") &&
+        first["grain_outreach/"+other].N("need")==Math.Max(books.N("seek"),books.N("bridge_seek")) &&
         first[Order+other].N("inquiry_day")==67 && first[Order+other].N("escrow")==0,
         "a new inquiry lost or doubled outstanding purchases");
     buyer.AdvanceTo(76);
@@ -250,7 +254,7 @@ foreach(bool whole in new[]{false,true})
 
     // A return courier is unavailable at the nominal answer cut. The
     // next review cannot replace the unanswered inquiry or see the verdict.
-    buyer.AdvanceTo(94);
+    buyer.AdvanceTo(93);
     Need(buyer.ReadWorldDay().Rows[Order+edge].S("stage")=="inbox","answer travelled before booking");
     buyer.AdvanceTo(96);
     var pending=buyer.ReadWorldDay().Rows;
@@ -262,8 +266,8 @@ foreach(bool whole in new[]{false,true})
     copy.AdvanceTo(101);
     Need(copy.StateHash()==buyer.StateHash(),"reply diverged after replaying the inquiry");
     var refusal=buyer.ReadWorldDay().Rows[Order+edge];
-    Need(refusal.N("inquiry_received")==91 && refusal.N("quoted_day")==95 &&
-        refusal.N("heard_day")==101 && refusal.S("stage")=="unavailable" &&
+    Need(refusal.N("inquiry_received")==91 && refusal.N("quoted_day")==94 &&
+        refusal.N("heard_day")==94+map["edge/"+edge].N("service_days") && refusal.S("stage")=="unavailable" &&
         refusal.N("ordered_day")==0 && refusal.N("escrow")==0,"unheard or negative reply became a purchase");
-    Console.WriteLine("PASS D86 local review, short inquiry, actual D101 refusal without prepayment");
+    Console.WriteLine("PASS D86 local review, short inquiry, actual D100 refusal without prepayment");
 }

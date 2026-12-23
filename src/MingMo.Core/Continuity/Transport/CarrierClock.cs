@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace MingMo.Core.Continuity
 {
@@ -56,9 +57,14 @@ namespace MingMo.Core.Continuity
             return r;
         }
 
+        // A still live queue can sustain the target as memory fades. It
+        // cannot be capitalized again on each day of the same refusal.
+        internal static long InvestmentDemand(Record r) =>
+            Math.Max(r.N("investment_memory",r.N("pressure")),r.N("grain_backlog"));
+
         internal static long Shortage(Record r)
         {
-            long target=r.N("pressure")/Math.Max(3,r.N("wear_unit")/3);
+            long target=InvestmentDemand(r)/Math.Max(3,r.N("wear_unit")/3);
             long built=checked(r.N("teams")+3*r.N("equipment"));
             return built+r.N("self_carry")<r.N("hands")?Math.Max(0,target-built):0;
         }
@@ -137,8 +143,32 @@ namespace MingMo.Core.Continuity
         internal static long Remember(long before,long signal) =>
             checked(before-(before+6)/7+signal);
 
-        internal static void Observe(Record r,Record traffic,int day)
+        // The seller has the funded order in hand. Maintain a high-water
+        // mark per order, never per route or per buyer.
+        internal static void Refused(Record order,int day,long missing)
         {
+            long peak=order.N("refusal_peak");
+            var n=order.Numbers;
+            n["refusal_days"]=order.N("refusal_day")==day-1?order.N("refusal_days")+1:1;
+            n["refusal_day"]=day;
+            n["refusal_units"]=missing;
+            n["refusal_peak"]=Math.Max(peak,missing);
+            n["refusal_new"]=Math.Max(0,missing-peak);
+        }
+
+        internal static void Observe(Record r,Record traffic,int day,IEnumerable<Record> orders)
+        {
+            long fresh=0,repeat=0,backlog=0,age=0;
+            foreach(var order in orders)
+            {
+                fresh=checked(fresh+order.N("refusal_new"));
+                repeat=checked(repeat+order.N("refusal_units")-order.N("refusal_new"));
+                // Partial shipment ends this contract. Its unfilled portion
+                // still counts in today's refusal ledger but is no longer live.
+                if(order.S("stage")!="at_market" || order.N("expires")<=day)continue;
+                backlog=checked(backlog+order.N("refusal_units"));
+                age=Math.Max(age,order.N("refusal_days"));
+            }
             long passed=0;
             foreach(string key in new[]{"outbound","through","inbound","denied"})
             {
@@ -151,6 +181,12 @@ namespace MingMo.Core.Continuity
             long signal=checked(passed+r.N("denied"));
             var n=r.Numbers;
             n["day"]=day;
+            if(fresh+repeat>r.N("denied"))throw new InvalidOperationException("Unrecorded grain refusal");
+            n["grain_new"]=fresh;
+            n["grain_repeat"]=repeat;
+            n["grain_backlog"]=backlog;
+            n["grain_wait_days"]=age;
+            n["investment_memory"]=Remember(r.N("investment_memory",r.N("pressure")),signal-repeat);
             n["pressure"]=Remember(r.N("pressure"),signal);
             n["idle_days"]=signal==0?r.N("idle_days")+1:0;
             n["wear"]=checked(r.N("wear")+passed);

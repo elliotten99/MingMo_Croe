@@ -110,7 +110,75 @@ def traffic(row, paths):
     return totals, lines
 
 
-def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, enabled):
+def investment_queue(row, prior):
+    """Trace seller refusals to a received, funded order and its own history."""
+    queue = defaultdict(Counter)
+    refusals = Counter()
+    day = row['day']
+    fields = ('refusal_units', 'refusal_day', 'refusal_peak', 'refusal_days', 'refusal_new')
+    for route, order in entries(row, 'granary/order/'):
+        n, t = order['Numbers'], order['Text']
+        old = prior['frame'].get('granary/order/'+route, {})
+        last = old.get('Numbers', {})
+        if old.get('Text', {}).get('quote') != t.get('quote') or last.get('ordered_day') != n.get('ordered_day'):
+            last = {}
+        if n.get('refusal_day') != day:
+            require(all(n.get(k)==last.get(k) for k in fields), 'refusal carry '+route)
+            continue
+        units = n['refusal_units']
+        site = t['seller']
+        edge = t['seller_leg'] if t.get('via') else t.get('local_leg', route)
+        refusals[edge] += units
+        peak = last.get('refusal_peak', 0)
+        age = last['refusal_days']+1 if last.get('refusal_day')==day-1 else 1
+        fresh = max(0, units-peak)
+        require(all(type(n[k]) is int for k in fields) and
+                old['Text']['stage']=='at_market' and 0 < last['broker_day'] < day <= n['expires'] and
+                0 < units <= min(n['unclaimed'], last['escrow']//last['unit_price']) and
+                edge.startswith(site+'>') and refusals[edge]<=row['frame']['traffic_edge/'+edge]['Numbers']['denied/'+site]
+                and (n['refusal_days'],n['refusal_peak'],n['refusal_new'])==(age,max(peak,units),fresh),
+                'order refusal '+route)
+        receipt = queue[site]
+        receipt['grain_new'] += fresh
+        receipt['grain_repeat'] += units-fresh
+        if t['stage']=='at_market' and day<n['expires']:
+            receipt['grain_backlog'] += units
+            receipt['grain_wait_days'] = max(receipt['grain_wait_days'],age)
+    return queue
+
+
+def timber_risk(prior, site, timber):
+    """Identify the marginal workpiece losing an input to the cart."""
+    local = prior['frame']['local/'+site]['Numbers']
+    ore = prior['accounts'][site]['SectorStock'].get('ore',0)
+    pieces = []
+    for key, count in local.items():
+        if not key.endswith(('/practice', '/iron_tools')):
+            continue
+        if key.startswith('prod_ready/') and prior['day']%30:
+            age = SHIFT*30
+        elif key.startswith('prod_wip/'):
+            days, _, part = key.split('/')[1].partition('~')
+            age = int(days)*SHIFT + int(part or 0)
+        else:
+            continue
+        # Completed jobs use ascending keys; unfinished cohorts resume
+        # oldest first, in reverse key order for ties.
+        iron = key.endswith('/iron_tools')
+        pieces.append((age,iron if age==SHIFT*30 else not iron,iron,count))
+    tools = 0
+    for age, _, iron, count in sorted(pieces, reverse=True):
+        if iron:
+            count = min(ore,count)
+            ore -= count
+            tools += min(timber,count)
+        timber -= count
+        if timber<=0:
+            return age,tools,0
+    return 0,tools,timber
+
+
+def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, enabled, policy):
     """Rebuild each feasible local task and compare the steward's actual choice."""
     key = 'judgment/'+site+'/relay'
     choice = row['frame'].get(key)
@@ -129,6 +197,28 @@ def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, en
     unit = old['wear_unit']
     loss, denied = old['wear']//unit, min(3, old['denied'])
     reserve = 1+min(2,local['window_gap'])+int(free==1)
+    basis = {}
+    loss_cost = 0
+    if policy is not None:
+        previous = Counter(prior['frame']['local/'+site]['Numbers'])
+        competing = previous['prod_prep']+previous['prod_target']+previous['prod_industry']
+        reserve += int(free<=competing)
+        denied = min(3,old['denied']-old['grain_repeat']+old['grain_wait_days'])
+        lost = tools = kit = 0
+        if n['teams'] and gap>=3 and stock:
+            lost, tools, spare = timber_risk(prior, site, stock)
+            canal = prior['frame'].get('canal/'+site, {})
+            case = Counter(canal.get('Numbers', {}))
+            tags_before = canal.get('Text', {})
+            sector = prior['accounts'][site]['SectorStock']
+            if (spare==1 and tools and not sector.get('iron_tools') and
+                tags_before.get('stage')=='Registered' and tags_before.get('reason')=='ShortStock' and
+                case['pledged']==1 and case['reviewed_day']>case['registered_day'] and
+                row['day']<=case['pledge_through'] and previous['available_cash']>=case['wage']):
+                kit = 2
+            loss_cost = (lost+SHIFT-1)//SHIFT+kit
+        basis.update(competing_shifts=competing,work_at_risk_seconds=lost,backed_tools=tools,kit_cost=kit,
+                     investment_demand=max(old['investment_memory'],old['grain_backlog']),waiting_value=denied)
     def remaining(action):
         return (DURATIONS[action]-old['progress/'+action]+SHIFT-1)//SHIFT
     scores = {'keep':reserve+care}
@@ -138,9 +228,9 @@ def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, en
         proven = not n['teams'] and not denied and old['wear']>=max(3,unit//3)
         scores['organization'] = 4+min(3,gap)+denied+confidence-remaining('organization')-risk*int(not proven)
     if n['teams'] and gap>=3 and stock:
-        scores['equipment'] = 10+denied+confidence-remaining('equipment')-2*risk
+        scores['equipment'] = 10+denied+confidence-remaining('equipment')-2*risk-loss_cost
     best = min(scores,key=lambda k:(-scores[k],k))
-    basis = dict(day=row['day'],observed_day=prior['day'],pressure=old['pressure'],denied=old['denied'],
+    basis.update(day=row['day'],observed_day=prior['day'],pressure=old['pressure'],denied=old['denied'],
                  loss=loss,shortage=gap,free_shifts=free,free_timber=stock,duty=duty,confidence=confidence,
                  risk=risk,care=care,reserve_value=reserve,score=scores[best])
     require(tags['actor']==manager['Text']['id'] and tags['seat']==seat and tags['intent']
@@ -149,7 +239,7 @@ def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, en
     return '' if best=='keep' else best
 
 
-def shift(site, row, prior, old, local, room, enabled):
+def shift(site, row, prior, old, local, room, enabled, policy=None):
     n = old.copy()
     if old['teams'] > old['teams_away'] and old['idle_days'] and old['idle_days'] % 30 == 0:
         n['teams'] -= 1
@@ -159,7 +249,8 @@ def shift(site, row, prior, old, local, room, enabled):
               canal.get('Numbers', {}).get('released_day') == row['day'])
     stock = prior['accounts'][site]['SectorStock'].get('timber', 0)
     unit = old['wear_unit']
-    gap = old['pressure']//max(3, unit//3) - n['teams'] - 3*n['equipment']
+    demand = old['pressure'] if policy is None else max(old['investment_memory'],old['grain_backlog'])
+    gap = demand//max(3, unit//3) - n['teams'] - 3*n['equipment']
     if old['self_carry'] + n['teams'] + 3*n['equipment'] >= old['hands']:
         gap = 0
     gap = max(gap,0)
@@ -169,7 +260,7 @@ def shift(site, row, prior, old, local, room, enabled):
     elif gap > 0 and old['self_carry'] + n['teams'] + 3*n['equipment'] < old['hands']:
         task = 'equipment' if n['teams'] and gap >= 3 and stock > pledge else 'organization'
     free = room-local['diet_workers']-local['initiative_workers']
-    task = relay_decision(site,row,prior,old,n,local,free,stock-pledge,gap,task,enabled)
+    task = relay_decision(site,row,prior,old,n,local,free,stock-pledge,gap,task,enabled,policy)
     workers = int(bool(task) and free>0)
     used = sum(local[k] for k in ('diet_workers', 'initiative_workers', 'tender_workers', 'moving_today', 'warning_today',
                                    'garden_workers', 'prod_prep', 'prod_farm', 'prod_industry'))
@@ -209,7 +300,9 @@ def shift(site, row, prior, old, local, room, enabled):
     return n, dict(assignment=task, completed=done, hold=hold)
 
 
-def carriers(row, prior, paths, regions, counts, enabled):
+def carriers(row, prior, paths, regions, counts, enabled, policy=None):
+    if prior and policy is not None:
+        queue = investment_queue(row, prior)
     totals, lines = traffic(row, paths)
     require({k for k, _ in entries(row, 'carrier/')} == set(regions), 'carrier coverage')
     for site in regions:
@@ -221,12 +314,21 @@ def carriers(row, prior, paths, regions, counts, enabled):
             hands = people-row['census'][site]['dependents']
         else:
             old = Counter(prior['frame'][key]['Numbers'])
+            if policy is not None and 'canal/'+site in row['frame']:
+                order = row['frame']['canal/'+site]
+                case = Counter(order['Numbers'])
+                grant = policy.get('v5/canal/'+site, {}).get('Numbers', {})
+                through = 0
+                if (order['Text'].get('reason')=='ShortStock' and case['pledged']==1 and
+                        grant.get('stock_limit',1)>0):
+                    through = min(case['reviewed_day']//10*10+10, grant.get('last_day',2**31-1))
+                require(case['pledge_through']==through, 'canal review '+site)
             local = Counter(row['frame']['local/'+site]['Numbers'])
             room = local['house_work_cap']-sum(local[k] for k in ('canal_today', 'public_today', 'service_today'))
             require(type(local['initiative_workers']) is int and 0 <= local['initiative_workers'] <= room,
                     'initiative shifts '+site)
             hands, homes = min(people, room-local['initiative_workers']), row['frame']['kin/'+site]['Numbers']['units_closed']
-            n, tags = shift(site, row, prior, old, local, room, enabled)
+            n, tags = shift(site, row, prior, old, local, room, enabled, policy)
             decision = row['frame'].get('judgment/'+site+'/relay')
             if decision:
                 counts['steward_'+decision['Text']['choice']] += 1
@@ -235,6 +337,10 @@ def carriers(row, prior, paths, regions, counts, enabled):
             passed = signal-totals[site]['denied']
             n['idle_days'] = 0 if signal else old['idle_days']+1
             n['pressure'] = old['pressure']*6//7+signal
+            if policy is not None:
+                for field in ('grain_new', 'grain_repeat', 'grain_backlog', 'grain_wait_days'):
+                    n[field] = queue[site][field]
+                n['investment_memory'] = old['investment_memory']*6//7+signal-n['grain_repeat']
             for k in {k for k in old if k.startswith('service/')} | lines[site].keys():
                 n[k] = old[k]*6//7+lines[site][k]
             n['wear'] += passed
@@ -263,6 +369,10 @@ def carriers(row, prior, paths, regions, counts, enabled):
         required = {'places', 'hands', 'households', 'self_carry', 'wear_unit', 'wear_loss', 'specialist_places'}
         if prior:
             required.update((*KINDS, 'worked_today', 'stopped_today', 'timber_today', 'workers', 'day', 'wear'))
+        if policy is not None:
+            required.add('investment_memory')
+            if prior:
+                required.update(('grain_new','grain_repeat','grain_backlog','grain_wait_days'))
         require(required <= numbers.keys(), 'missing receipt '+site)
         for k in n.keys() | numbers.keys():
             value = numbers.get(k, 0)
@@ -761,6 +871,8 @@ class RelayAudit:
         if day == 0:
             self.header = row['header']
             self.paths, self.contacts = network(self.header)
+            self.policy = row['options']['Parameters'] if any(
+                'investment_memory' in r['Numbers'] for _,r in entries(row,'carrier/')) else None
             self.enabled = row['options']['Parameters'].get('v5/autonomy',{}).get('Numbers',{}).get('enabled',1)
             require(not row['pending'] and not any(k.startswith(('road/','waiting/','handling/','outstation/','work_offer/',
                     'homeward/','returned/')) for k in row['frame']), 'opening reservations')
@@ -771,7 +883,7 @@ class RelayAudit:
             self.counts['overhang_pool_days'] += check_room(self.paths, limits, held, fresh)
             if day % 30 == 0:
                 upkeep(row, prior, self.works, self.calls, self.paths)
-        carriers(row, prior, self.paths, self.header['regions'], self.counts, self.enabled)
+        carriers(row, prior, self.paths, self.header['regions'], self.counts, self.enabled, self.policy)
         # Evening offers may use today's completed work and physical returns.
         offered = offers(row)
         if offered:

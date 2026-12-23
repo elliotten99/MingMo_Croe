@@ -63,6 +63,12 @@ internal static class Program
                 ["house_qualified_present"] = skill, ["public_today"] = relief, ["public_care_today"] = relief } };
             return TreatmentClock.Plan(checked((int)old.N("day") + 1), region, old, proposal, 30, 0, stock, aid);
         }
+        var home = new Record { Numbers = {
+            ["day"]=1, ["house_care_pool"]=9, ["house_qualified_present"]=10,
+            ["house_occupied"]=1, ["journey_workers"]=1, ["house_light_fit"]=9,
+            ["house_full_fit"]=9, ["house_present_light"]=9, ["house_present_full"]=9 } };
+        var eligible = TreatmentClock.Plan(1,region,new Record(),home,10,0,1,0);
+        Check(eligible.N("eligible")==9,"the absent worker also cost a present caregiver");
         var first = Next(new Record());
         region.Numbers["care_need_bp"] = 0;
         Check(first.N("waiting") == 1 && first.N("served") == 0, "Incorrect daily arrivals");

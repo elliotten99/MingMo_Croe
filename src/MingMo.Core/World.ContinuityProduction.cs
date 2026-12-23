@@ -30,6 +30,9 @@ namespace MingMo.Core
                 long field = 1 + (gap > 0 ? 1 : 0) + (gap > need / 2 ? 1 : 0) +
                     (local.S("prod_stage") == "harvest" ? 1 : 0) + (old.N("window_gap") > 0 ? 1 : 0) +
                     (old.N("prod_farm_short_days") > 0 ? 1 : 0);
+                long unmet = local.N("prod_grain_gap") - local.N("prod_protected_gap");
+                if (unmet > 0 && old.N("prod_last_cut") > 0)
+                    field += 1;
                 long shopValue = 4 + Math.Min(2, shop.N("cloth_unmet")) + (paid > 0 ? 1 : 0) +
                     (old.N("prod_unfilled_days") > 0 ? 1 : 0);
                 long cost = shop.N("labor_used") < shop.N("labor_granted") ? 1 : 0;
@@ -41,6 +44,7 @@ namespace MingMo.Core
                 choice.Numbers["paid_present"] = paid;
                 choice.Numbers["harvest_gap"] = gap;
                 choice.Numbers["harvest_need"] = need;
+                choice.Numbers["next_unprotected"] = unmet;
                 choice.Numbers["cloth_unmet"] = shop.N("cloth_unmet");
                 choice.Numbers["farm_short_days"] = old.N("prod_farm_short_days");
                 choice.Numbers["unfilled_days"] = old.N("prod_unfilled_days");
@@ -105,6 +109,7 @@ namespace MingMo.Core
                 }
                 if (row.S("prod_stage") == "harvest")
                 {
+                    row.Numbers["prod_last_cut"] = day;
                     row.Numbers["prod_last_yield"] = batch.Regions[id].Produced;
                     row.Numbers["prod_last_workers"] = result.N("cycle_intensity", result.N("cycle_limit"));
                 }

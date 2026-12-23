@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.Core.Continuity;
 
 namespace MingMo.Core
 {
@@ -63,6 +64,11 @@ namespace MingMo.Core
             if (!SendGrainLetter(day, plan, room, row, row.S("back"), "inquiry")) return false;
             row.Numbers["inquiry_day"] = day;
             row.Numbers["food_need"] = book.N("seek");
+            if (book.N("bridge_seek") > 0)
+            {
+                row.Numbers["urgent_need"] = book.N("seek");
+                row.Numbers["food_need"] = GrainMarket.Demand(book,2L*(GrainDays(row,true)+1L+GrainDays(row,false))+1);
+            }
             row.Numbers["local_need"] = w.Accounts[buyer].Need;
             row.Numbers["buying_budget"] = book.N("budget");
             row.Text["basis"] = Key("grain_inquiry",buyer,route.Origin,Number(day));

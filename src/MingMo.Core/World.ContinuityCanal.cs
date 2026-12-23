@@ -299,6 +299,13 @@ namespace MingMo.Core
                 recovery && office.S("controller") == authority &&
                 order.N("controller_since") == closed.Jurisdictions[site].ControllerSince);
             order.Text["reason"] = decision.Reason.ToString();
+            // A funded shortage review is evidence of a competing use, never
+            // a claim on stock. Reconsider at the next ten-day desk review or
+            // on expiry of the received mandate, whichever comes first.
+            order.Numbers.Remove("pledge_through");
+            if (decision.Reason == OfficeReason.ShortStock && order.N("pledged") == 1 &&
+                probe.N("stock_limit", 1) > 0)
+                order.Numbers["pledge_through"] = Math.Min(day + 10L - day % 10, probe.N("last_day", int.MaxValue));
             if (decision.SendReturn)
             {
                 BookCrew(plan, site, "office");

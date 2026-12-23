@@ -11,18 +11,20 @@ static void Check(bool ok,string why)
 }
 
 static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control=false,
-                  bool timber=false,int stop=0,string save=null,bool? split=null)
+                  bool timber=false,int stop=0,string save=null,bool? split=null,
+                  int wood=1,int ore=0,int tools=0,int damage=0,int debt=1,int limit=1)
 {
     var o=new WorldOptions {StartYear=1627};
     if(control)o.Parameters["v5/autonomy"]=new Record {Numbers={["enabled"]=0}};
     o.Parameters["v5/"+Seat]=new Record {
         Text={["id"]="subscriber"},Numbers={["risk"]=risk,["care"]=care,["duty"]=duty}};
+    if(damage>0)o.Parameters["v5/canal/"+Home]=new Record {Numbers={["damage"]=damage,["stock_limit"]=limit}};
     for(int i=0;i<42;i++)
     {
         string claim="bulk"+i.ToString("D2");
         o.Parameters["v5/debt/"+claim]=new Record {
             Text={["route"]=Edge,["from"]=Home,["to"]=Destination,["claim"]=claim},
-            Numbers={["due_day"]=1,["silver"]=1,["start_second"]=123}};
+            Numbers={["due_day"]=debt,["silver"]=1,["start_second"]=123}};
     }
     if(stop>0)o.Parameters["v5/weather/pause"]=new Record {
         Text={["region"]=Home,["kind"]="rain"},
@@ -37,7 +39,11 @@ static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control
     if(!timber)return whole?Game.OpenWorld(o):Game.OpenNew(o,Game.WorldBaseline);
     var options=Game.PrepareNewOptions(o,Game.WorldBaseline);
     var opening=Geography.Create(options);
-    opening.Regions[Home].SectorStock["timber"]=1;
+    var district=opening.Regions[Home];
+    district.SectorStock["timber"]=wood;
+    district.SectorStock["iron_tools"]=tools;
+    district.SectorStock["ore"]=ore;
+    if(ore>0)district.Numbers["local_iron_skill"]=1;
     var rules=(IEnumerable<DomainRule>)typeof(Game).GetMethod("Rules",BindingFlags.Static|BindingFlags.NonPublic)!
         .Invoke(null,null)!;
     return save==null?new World(opening,options,rules):World.Load(save,opening,options,rules);
@@ -48,6 +54,55 @@ static long Stock(World w)=>w.State.Accounts[Home].SectorStock.GetValueOrDefault
 static bool Same(Record a,Record b)=>a.Numbers.SequenceEqual(b.Numbers) && a.Text.SequenceEqual(b.Text) &&
     a.Refs.SequenceEqual(b.Refs);
 
+{
+    // Each kit takes one tool and one *additional* timber. The two workshops
+    // see the same prior work, cash and load. Only kit issue is disabled.
+    var project=Open(timber:true,damage:20,wood:2,ore:1,debt:31);
+    var blocked=Open(timber:true,damage:20,wood:2,ore:1,debt:31,limit:0);
+    foreach(var w in new[]{project,blocked})
+    {
+        w.AdvanceTo(34);
+        Check(Row(w,"local/"+Home).N("prod_wip/04/iron_tools")==1 && Stock(w)==2 &&
+            Row(w,"canal/"+Home).S("reason")=="ShortStock","missing live material conflict");
+        w.AdvanceTo(35);
+        Console.WriteLine($"D35 {Row(w).S("assignment")} cart {Row(w,Choice).N("score:equipment")} crew {Row(w,Choice).N("score:organization")}");
+    }
+    Check(Row(project).S("assignment")=="organization" && Row(blocked).S("assignment")=="equipment",
+        "same cart investment despite a feasible repair competing for the last kit");
+    Check(Row(project,Choice).N("kit_cost")==2 && Row(blocked,Choice).N("kit_cost")==0 &&
+        Row(project,Choice).N("backed_tools")==1 && Row(project,Choice).N("free_timber")==2 &&
+        Row(project,"local/"+Home).N("timber_held")==0,"public interest pre-empted stock");
+    foreach(var w in new[]{project,blocked})w.AdvanceTo(38);
+    Check(Row(project).N("timber_used")==0 && Row(blocked).N("timber_used")==1 &&
+        Row(blocked,Choice).N("work_at_risk_seconds")==7*Shift && Row(blocked).S("assignment")=="organization",
+        "second cart ignored the actual loss of seven shifts");
+    foreach(var w in new[]{project,blocked})
+    {
+        w.AdvanceTo(60);
+        var metal=w.State.Batches[2].Industry[Home];
+        Check(metal.SectorProduced.GetValueOrDefault("iron_tools")==1 &&
+            metal.SectorUsed.GetValueOrDefault("ore")==1 && metal.SectorUsed.GetValueOrDefault("timber")==1,
+            "saved effort did not produce a paid-for tool");
+        Console.WriteLine($"D60 wood {Stock(w)} carts {Row(w).N("timber_used")} departures {Row(w).N("outbound_total")}");
+        w.AdvanceTo(63);
+        Console.WriteLine($"D63 wood {Stock(w)} canal {Row(w,"canal/"+Home).N("inspected_day")} capacity {Row(w,"local/"+Home).N("canal_capacity")}");
+    }
+    Check(Row(project,"canal/"+Home).N("inspected_day")==62 && Row(blocked,"canal/"+Home).N("released_day")==0,
+        "expected a real inspected repair only in funded case");
+    Check(Row(project,"local/"+Home).N("canal_capacity")>Row(blocked,"local/"+Home).N("canal_capacity") &&
+        Row(project,"canal/"+Home).N("paid")==1 && Stock(project)==Stock(blocked),
+        "failed to charge exactly one kit for restored capacity");
+
+    var empty=Open(timber:true,damage:20);
+    var issued=Open(timber:true,tools:1,damage:20);
+    foreach(var w in new[]{empty,issued})w.AdvanceTo(7);
+    Check(Row(empty,"canal/"+Home).S("reason")=="ShortStock" && Row(empty).N("timber_used")==1 &&
+        Row(empty,Choice).N("kit_cost")==0 && Stock(empty)==0,"an unbacked request blocked a cart");
+    Check(Row(issued,"canal/"+Home).N("released_day")==3 && Row(issued).N("timber_used")==0 &&
+        Stock(issued)==0 && Row(issued,Choice).S("reason:equipment")=="no_timber",
+        "a released kit was lent a second time");
+    Console.WriteLine("PASS actual toolmaking, approved kit, unfunded material and empty request");
+}
 var normal=Open();
 var prudent=Open(risk:1000);
 var carer=Open(care:1000);

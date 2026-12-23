@@ -52,7 +52,7 @@ namespace MingMo.Core
                 if(window.Last!=day)continue;
                 var account=state.Accounts[home];
                 long available=checked(account.Grain+account.N(AidStock)+account.N(GardenClock.Stock));
-                if(account.People==0 || available==0 || local.N("house_light_fit")==0 ||
+                if(account.People==0 || available==0 || HouseholdClock.LightHere(local)==0 ||
                     local.N("advance_warning")==0 || account.N(AidStock)>0 || account.N(GardenClock.Stock)>0)continue;
                 var horizon=UntilHarvest(home,account.People,day,account.N(Remainder),available,true);
                 long gap=horizon.need-available;

@@ -86,8 +86,12 @@ namespace MingMo.Core.Continuity
             Need(need >= eaten && eaten >= 0 && load >= 0 && load <= 10000, "Missing daily nutrition exposure");
             long entrants = checked(previous.N("births") + previous.N("incoming"));
             long affected = Math.Max(0, people - entrants);
-            long gap = need == 0 ? 0 : (long)((BigInteger)(need - eaten) * 10000 * affected /
-                ((BigInteger)need * Math.Max(1, people)));
+            long away = old.N("ration_away"), due = old.N("ration_away_need");
+            long exposed = Math.Max(1,old.N("opened_people"));
+            BigInteger homeUnit = Math.Max(1,need), packUnit = Math.Max(1,due);
+            BigInteger missed = (exposed-away)*(BigInteger)(need-eaten)*packUnit +
+                away*(BigInteger)(due-old.N("ration_away_served"))*homeUnit;
+            long gap = (long)(missed*10000*affected / (homeUnit*packUnit*exposed*Math.Max(1,people)));
             long risk = n["risk_bp"] = Math.Max(gap, load);
             n["ration_day"] = day - 1;
             n["births"] = Accumulate(row, previous, "birth",

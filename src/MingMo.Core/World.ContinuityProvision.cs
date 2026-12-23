@@ -29,9 +29,7 @@ namespace MingMo.Core
             var r=opening.Regions[id];
             int period=(referenceDay-1)/30+1;
             var now=SeasonalWindow.At(opening,period);
-            int season=now.Season;
-            int chosen=(season+r.HarvestMonths.Min(m=>(m-season+12)%12)-1)%12+1;
-            long due=checked(30L*SeasonalWindow.First(opening,now.Year+(chosen<season ? 1 : 0),chosen));
+            long due=checked(30L*now.Crops(opening,r).due);
             // Use the same annual window for the cohort, workshop and ledger.
             long remaining=due-referenceDay+(mealAssigned ? 0 : 1);
             BigInteger unit=checked(30L*r.People), daily=(BigInteger)people*r.NeedPerMonth;

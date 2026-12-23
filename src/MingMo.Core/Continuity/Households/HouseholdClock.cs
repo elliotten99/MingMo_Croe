@@ -12,6 +12,17 @@ namespace MingMo.Core.Continuity
     // consent, a joint skill/shift intersection, treatment or a completed move.
     public static class HouseholdClock
     {
+        // Occupied already includes the travelling party. Qualification
+        // bounds may exclude the unfit still here, never those same hands twice.
+        internal static long LightHere(Record local) =>
+            local.N("house_present_light",Math.Max(0,local.N("house_light_fit")-local.N("journey_workers")));
+
+        internal static long FullHere(Record local) =>
+            local.N("house_present_full",Math.Max(0,local.N("house_full_fit")-local.N("journey_workers")));
+
+        internal static long FullExclusions(Record local,long adults) =>
+            Math.Max(adults-local.N("journey_workers")-FullHere(local),local.N("house_light_only"));
+
         public static void Plan(int day, Opening opening, WorldOptions options, WorldState closed, DomainState frame)
         {
             var prior = closed.Domains[World.DayFrame];
@@ -141,7 +152,16 @@ namespace MingMo.Core.Continuity
             if (away < 0 || away > adults) throw new ArgumentException("Invalid escort roster.");
             if (away > 0) row.Numbers["journey_workers"] = away;
             productive = Math.Max(0, productive - away);
-            long light = Math.Max(0, row.N("house_light_fit") - away);
+            // Do not subtract whole people from an already rounded aggregate
+            // when their actual stratum is known. The first dawn of a new
+            // assignment has only the headcount from departure.
+            long light = old.N("resident_light_home", Math.Max(0, row.N("house_light_fit") - away));
+            long atHome = old.N("resident_full_home", Math.Max(0, row.N("house_full_fit") - away));
+            if (away > 0)
+            {
+                row.Numbers["house_present_light"] = light;
+                row.Numbers["house_present_full"] = atHome;
+            }
             long free = Math.Min(productive, light);
             long unit = profile.N("care_labor_per_slot", 1);
             long help = Math.Min(waiting, free / unit) * unit;
@@ -150,7 +170,7 @@ namespace MingMo.Core.Continuity
             // rebuilding capacity can take one light shift, never a full one.
             row.Numbers["house_light_limit"] = Math.Min(light, Math.Max(0, adults - waiting - away));
             long lightOnly = old.N("health_light_next");
-            long full = Math.Max(0, Math.Min(row.N("house_full_fit") - away, productive - lightOnly));
+            long full = Math.Max(0, Math.Min(atHome, productive - lightOnly));
             row.Numbers["house_light_only"] = lightOnly;
             row.Numbers["house_full_limit"] = full;
             long cap = Math.Min(free - help, full);

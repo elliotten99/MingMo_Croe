@@ -107,6 +107,7 @@ void Escort(long at, long halt)
 
 LongJourney.Check();
 if(args.Contains("long"))return;
+ReturnedOrder.Check();
 Escort(Start,0);
 Escort(18*3600,6*Day+18*3600+137);
 var alone=Make(later:0);

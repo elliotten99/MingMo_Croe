@@ -62,6 +62,10 @@ static void Default()
                 sent.N("heard_day")==0 && sent.N("offered")==0 && sent.S("channel")=="" &&
                 sent.N("ordinary_days")==2*(outDays+back)+3 && sent.N("covered_days")<sent.N("ordinary_days") &&
                 sent.N("harvest_gap")>sent.N("pending_at_bid"),"No early funded limit order on the fastest service");
+            Check(sent.N("max_unit_price")==2 && sent.N("buying_budget")/2<sent.N("food_need") &&
+                sent.N("urgent_need")<sent.N("food_need") && sent.N("requested")==4 &&
+                rows["grain_choice/"+Edge].N("first_meal_day")==3+outDays+back,
+                "A distant deficit overrode the funded lot price or spent the cargo on arrival day");
             Check(control[Ticket].S("stage")=="inquiry" && control[Ticket].N("escrow")==0 &&
                 orders.Any(r=>r.S("buyer")==Buyer && r.S("stage")=="inquiry") &&
                 orders.Any(r=>r.S("buyer")=="liaodong" && r.S("stage")=="inquiry"),
@@ -164,8 +168,16 @@ static World Pair(string mode, int food=0, int risk=1, int secondDay=1, int dela
         };
     }
     if (mode=="rich") a.Grain=350;
-    if (mode=="depleted") a.Grain=80;
-    if (mode=="price") b.Silver=30;
+    if (mode=="depleted") a.Grain=90;
+    if (mode=="reserved") a.Grain=80;
+    if (mode=="price") b.Silver=25;
+    if (mode=="seasonal" || mode=="unlicensed" || mode=="full")
+    {
+        b.Grain=mode=="full"?200:115;
+        b.Silver=30;
+        a.Grain=350;
+        if(mode!="unlicensed") opening.Polities["ming"].Seat=Seller;
+    }
     if (mode=="poor") b.Silver=0;
     if (mode=="fed") b.Grain=500;
     if (mode=="license") options.Parameters["economy"]=new Record { Numbers={ ["temporary_markets_enabled"]=0 } };
@@ -347,6 +359,83 @@ static void PriorOrders()
     Bid(35,"rich",5,"cargo",true);   // Later posting, still within the known schedule.
 }
 
+// Enough food for two months but insufficient to reach the next harvest.
+// Ordinary correspondence would arrive after the first uncovered meal.
+static void Seasonal()
+{
+    var active=Pair("seasonal");
+    var opening=active.Conservation();
+    var other=Pair("unlicensed");
+    var full=Pair("full");
+    foreach(var world in new[]{active,other,full})world.AdvanceTo(1);
+    var rows=active.ReadWorldDay().Rows;
+    var book=rows["granary/"+Buyer];
+    var local=rows["local/"+Buyer];
+    Check(local.N("grain_after_ration")>=2*active.State.Accounts[Buyer].Need && local.N("harvest_gap")>0 &&
+        rows.ContainsKey(Ticket),"Uncovered pre-harvest meals beyond two months did not trigger a bid");
+    var bid=rows[Ticket];
+    Check(bid.N("requested")==4 && bid.N("max_unit_price")==2 && bid.N("buying_budget")>=8 &&
+        bid.N("buying_budget")<2*bid.N("food_need") && bid.N("escrow")==8 &&
+        bid.N("covered_days")<bid.N("ordinary_days") && book.N("pending")==4 &&
+        bid.N("urgent_need")==0 && book.N("seek")==0 && book.N("bridge_seek")==bid.N("food_need")-4,
+        "A distant gap cut the affordable lot price, spent storage twice or became an emergency");
+    Check(bid.Numbers.SequenceEqual(Order(other).Numbers) && bid.Text.SequenceEqual(Order(other).Text),
+        "Unheard licence changed the seasonal bid");
+    Check(!full.ReadWorldDay().Rows.ContainsKey(Ticket),"Overfilled storage committed more stock");
+    active.AdvanceTo(18);other.AdvanceTo(18);
+    Check(Order(active).N("grain")==4 && Order(active).N("urgent_request")==0 &&
+        Order(other).S("mandate_refusal")=="license" && Order(other).N("escrow")==8,
+        "Seasonal bid bypassed ordinary stock or licence");
+    active.AdvanceTo(34);other.AdvanceTo(34);
+    Check(Order(active).N("delivered_day")==34 && Order(other).N("refund")==8 &&
+        other.ReadWorldDay().Rows["granary/"+Buyer].N("purchased")==0,
+        "Lost delivery or spent a refusal");
+    Conserved(active,opening);
+    Console.WriteLine($"PASS seasonal gap {local.N("harvest_gap")}, funded 4 at 2, licence refusal and actual delivery");
+}
+
+// With one known route, the supplier needs 67 meals for an ordinary
+// replacement. A sale from the former two-month margin is no longer safe.
+static void SellerProtection()
+{
+    var supplier=Pair("reserved");
+    supplier.AdvanceTo(1);
+    var rows=supplier.ReadWorldDay().Rows;
+    var store=rows["granary/"+Seller];
+    long stock=rows["local/"+Seller].N("grain_after_ration");
+    Check(stock>2*supplier.State.Accounts[Seller].Need && store.N("replacement_days")==67 &&
+        store.N("replacement_reserve")>stock && store.N("sale")==0,
+        "An urgent offer could consume grain before the seller could replenish");
+
+    // Isolate a seller's review of the same delivered letter. A provisional
+    // refusal on the reverse service is private until the refund arrives.
+    var w=Pair("rich");
+    w.AdvanceTo(17);
+    var review=typeof(World).GetMethod("ReviewGrainMandate",
+        System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+        .CreateDelegate<Action<int,WorldState,DomainState,Record>>(w);
+    foreach(int receiptDay in new[]{0,17,18})
+    {
+        bool refunded=receiptDay!=0;
+        var frame=w.ReadWorldDay();
+        var bid=frame.Rows[Ticket];
+        var reverse=frame.Row(Prefix+Buyer+">"+Seller);
+        reverse.Text["buyer"]=Seller;
+        reverse.Text["seller"]=Buyer;
+        reverse.Text["stage"]=refunded?"refunded":"decline";
+        reverse.Numbers["ordered_day"]=2;
+        reverse.Numbers["refunded_day"]=receiptDay;
+        reverse.Numbers["held_silver"]=refunded?0:8;
+        review(18,w.State,frame,bid);
+        Check(receiptDay==17 ? bid.N("offered")==4 && bid.S("mandate_refusal")=="" :
+            bid.N("offered")==0 && bid.S("mandate_refusal")=="reverse_purchase",
+            "An unheard refusal released the opposite claim or a returned escrow froze trade");
+    }
+    Console.WriteLine("PASS supplier reserve, opposing subscription held until local refund");
+}
+
+Seasonal();
+SellerProtection();
 SameDayOrders();
 PriorOrders();
 Default();

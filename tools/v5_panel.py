@@ -790,6 +790,41 @@ def travel_meal(previous, current, spec, active, returned):
     return left if returned else 0
 
 
+def return_post(day, frame, before, crew, debits, pay):
+    """The host pays at embarkation. The courier earns the fee upon physical return."""
+    t, n = crew['Text'], Counter(crew['Numbers'])
+    old, prev = before['Text'], Counter(before['Numbers'])
+    key = t.get('post_order')
+    if not key:
+        require(not old.get('post_order') and not n['post_held'] and not n['post_paid'], 'lost return post')
+        return
+    require(key == 'granary/order/'+t['service'] and key in frame, 'return post order')
+    order = frame[key]
+    p, q = order['Text'], Counter(order['Numbers'])
+    courier = t['post_courier']
+    fee = frame[courier]['Numbers']['wage_floor']
+    home = t['phase']=='home'
+    require(courier in {t['member/'+str(i)] for i in range(n['hands'])} and
+            p['buyer']==t['region'] and p['seller']==t['origin'] and
+            p['return_authority']==t['post_authority'] and p['return_choice']=='entrust' and
+            p['return_courier']==courier and p['return_intent']==t['post_intent'] and
+            0 < fee <= q['return_fee_limit'] == 1 and
+            (n['post_held'],n['post_paid']) == ((0,fee) if home else (fee,0)) and
+            q['return_fee_paid']==n['post_paid'] and q['return_received_at']==n['home_at'] and
+            (p['stage'],t['phase']) == (('at_market','home') if home else ('return_post','returning')),
+            'return post custody')
+    if q['order_sent_day']==day:
+        require(not home and old['phase']=='on_site' and not prev['post_held'], 'duplicate return post')
+        debits[86400,p['buyer'],'Silver'] += fee
+    else:
+        require(0 < q['order_sent_day'] < day and prev['post_held']==fee and
+                all(old.get(k)==t[k] for k in ('post_order','post_courier','post_intent','post_authority')),
+                'unfunded return post')
+    if home:
+        require((day-1)*86400 < n['home_at'] <= day*86400, 'early return pay')
+        pay[courier] += fee
+
+
 def service_accounts(row, prior, regions, counts):
     """Follow each evening reserve into released funds, crew custody and resident wallets."""
     day = row['day']
@@ -912,7 +947,13 @@ def service_accounts(row, prior, regions, counts):
             noon = (day-1)*86400+43200
             at_meal = min(station_seconds(before)[int(back)],noon-start)
             active = at_meal>prev.get('leg_elapsed',0)
+        return_post(day,frame,before,crew,debits,pay)
         credits[origin,'Grain'] += travel_meal(prev,n,regions[origin],active,home)
+        local = Counter(frame['local/'+origin]['Numbers'])
+        require((local['ration_away'],local['ration_away_need'],local['ration_away_served']) ==
+                (hands,n['need_parts_today'],n['served_parts_today']) and
+                (local['nutrition_away_covered'],local['nutrition_away_fraction']) ==
+                divmod(hands*n['served_parts_today'],max(1,n['need_parts_today'])), 'traveller exposure '+origin)
         require(sum(n.get('served/'+str(i),0) for i in range(hands))==n.get('helped',0),
                 'unassigned escort handling '+edge)
         for i in range(hands):
@@ -921,6 +962,17 @@ def service_accounts(row, prior, regions, counts):
             if home:
                 pay[before['Text'][key]] += prev[wage]
         if not home:
+            # Crew strata stay inside the origin's resident ledger. Subtract
+            # their exact loads before rounding home work and care margins.
+            nutrition(n,hands,hands)
+            present = local.copy()
+            for key,value in n.items():
+                if key.startswith('nutrition/') or key in ('nutrition_adults','nutrition_people','nutrition_debt_total'):
+                    present[key] -= value
+                    if present[key]==0 and key.startswith('nutrition/'):
+                        del present[key]
+            require(nutrition(present,local['nutrition_people']-hands)==
+                    (local['resident_light_home'],local['resident_full_home']), 'present roster '+origin)
             away[origin] += hands
         counts['service_worker_days_away'] += hands
 
@@ -1387,6 +1439,8 @@ def stocks(r, pending):
         for _, record in entries(r,prefix):
             n = record['Numbers']
             quantities['Silver'] += n.get(silver,0)
+            if prefix == 'outstation/':
+                quantities['Silver'] += n.get('post_held',0)
             if grain:
                 quantities['Grain'] += n[grain]
     for pool in pending.values():
@@ -1672,11 +1726,16 @@ def health(row, prior, regions, counts):
                     'health arrival '+site)
         if not n['provisional_out']:
             require(all(n[k+'_out']==out[k] for k in ('cases','shifts','light')), 'health departure '+site)
-        away = prior['frame']['local/'+site]['Numbers'].get('crew_away',0)
+        last_home = prior['frame']['local/'+site]['Numbers']
+        away = last_home.get('crew_away',0)
         require(local['journey_workers']==away and 0<=away<=local['house_occupied']<=adults,
                 'absent workers '+site)
-        free = min(adults-local['house_occupied'],max(0,local['house_light_fit']-away))
-        limit = max(0,min(local['house_full_fit']-away,adults-local['house_occupied']-old['light']))
+        light = last_home.get('resident_light_home', max(0,local['house_light_fit']-away))
+        full = last_home.get('resident_full_home', max(0,local['house_full_fit']-away))
+        require(not away or (light,full)==(local['house_present_light'],local['house_present_full']),
+                'home fit '+site)
+        free = min(adults-local['house_occupied'],light)
+        limit = max(0,min(full,adults-local['house_occupied']-old['light']))
         unit = spec['Numbers']['care_labor_per_slot']
         require(n['waiting_open']==local['house_waiting_present'] and old['light']==local['house_light_only'] and
                 q['workers']==unit*n['household']<=local['house_care_offered'] and
@@ -2176,9 +2235,9 @@ def living_census(row, prior, regions, fractions):
         nutrition(n,census['people'],census['people']-census['dependents'])
         fit = nutrition(old,n['opened_people'],adults) if day > 1 else (adults,adults)
         require(fit == (n['house_light_fit'],n['house_full_fit']), 'nutrition work '+site)
-        require(n['nutrition_posted'] == 1 and
+        require(n['ration_away'] == old['crew_away'] and n['nutrition_posted'] == 1 and
                 (n['nutrition_covered'],n['nutrition_fraction']) ==
-                divmod(n['opened_people']*n['eaten'],max(1,n['need'])) and
+                divmod((n['opened_people']-old['crew_away'])*n['eaten'],max(1,n['need'])) and
                 n['nutrition_open_debt'] == old['nutrition_debt_total'] and
                 (n['nutrition_debt_in'],n['nutrition_debt_out']) == (debt_in[site],debt_out[site]) and
                 n['nutrition_debt_total'] == n['nutrition_after_meal']-vital['nutrition_debt_removed']
@@ -2238,7 +2297,8 @@ def kitchen(row, prior, site, spec, counts):
     grain = account['Grain']
     cut = local['harvest_cut']
     demand = (people*spec['NeedPerMonth']*(cut-day)+local['meal_carry'])//(30*spec['People'])
-    expected = (people and grain and local['house_light_fit'] and local['advance_warning'] and
+    expected = (people and grain and local.get('house_present_light',local['house_light_fit']) and
+                local['advance_warning'] and
                 not account.get('relief_grain') and not local['garden_after_ration'] and demand>grain and cut>day)
     require(bool(now)==bool(expected), 'missing or unsupported household review '+site)
     if now:
@@ -2350,7 +2410,9 @@ def work(n, window, name):
     window['field_seconds'] += (today+n['prod_farm'])*(SHIFT-weather[0])
     window['industry_seconds'] += n['prod_industry']*(SHIFT-weather[1])
     window['missed_meals'] += int(n['need']>0 and not n['eaten'])
-    window['unfed_milli_days'] += n['opened_people']*1000*(n['need']-n['eaten'])//max(1,n['need'])
+    away, due = n.get('ration_away',0), n.get('ration_away_need',0)
+    window['unfed_milli_days'] += (n['opened_people']-away)*1000*(n['need']-n['eaten'])//max(1,n['need'])
+    window['unfed_milli_days'] += away*1000*(due-n.get('ration_away_served',0))//max(1,due)
     require((window['missed_meals'],window['unfed_milli_days']) ==
             (n['house_missed_days'],n['house_unfed_milli_days']), 'unfed '+name)
     private = sum(n.get(k, 0) for k in ('diet_workers', 'initiative_workers', 'moving_today', 'tender_workers', 'garden_workers', 'warning_today', 'carrier_workers'))
