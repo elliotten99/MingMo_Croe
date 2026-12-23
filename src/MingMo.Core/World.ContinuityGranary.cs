@@ -68,7 +68,7 @@ namespace MingMo.Core
                     // Protect local meals until the earliest ordinary resupply.
                     // A desk without a signer cannot count on placing an order.
                     long wait = local.N("harvest_meals");
-                    if (!PersonalPurchases || prior.Rows["local/"+id].N("house_light_fit",1) > 0)
+                    if (!PersonalPurchases || HouseholdClock.LightHere(prior.Rows["local/"+id],1) > 0)
                     {
                         foreach (var edge in opening.Routes.Values)
                         {

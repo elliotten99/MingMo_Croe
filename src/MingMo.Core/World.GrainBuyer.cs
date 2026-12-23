@@ -25,7 +25,7 @@ namespace MingMo.Core
             if(!PersonalPurchases || ReliefOrder(order) || IndirectGrain(order))return true;
             string home=order.S("buyer"),edge=order.S("out");
             var prior=state.Domains[DayFrame].Rows["local/"+home];
-            if(state.Accounts[home].People==0 || prior.N("house_light_fit",1)==0)
+            if(state.Accounts[home].People==0 || HouseholdClock.LightHere(prior,1)==0)
             {
                 book.Text["stage"]="no_signer";
                 return false;
@@ -136,7 +136,7 @@ namespace MingMo.Core
                 var account=closed.Accounts[home];
                 var local=prior.Rows["local/"+home];
                 long need=book.N("seek");
-                if(account.People==0 || local.N("house_light_fit")==0 ||
+                if(account.People==0 || HouseholdClock.LightHere(local)==0 ||
                     !GrainMarket.Emergency(need,account.Need,book.N("budget")))continue;
 
                 // Use only the turnaround observed at home. A new request
@@ -209,7 +209,7 @@ namespace MingMo.Core
                 var book=plan.Rows[Pantry+home];
                 var account=closed.Accounts[home];
                 long need=GrainMarket.Demand(book,0);
-                if(account.People==0 || local.N("house_light_fit")==0 || need==0 || book.N("budget")==0 ||
+                if(account.People==0 || HouseholdClock.LightHere(local)==0 || need==0 || book.N("budget")==0 ||
                     meal.N("harvest_gap")<=book.N("pending"))continue;
 
                 // An overdue reply can justify asking another market. Its

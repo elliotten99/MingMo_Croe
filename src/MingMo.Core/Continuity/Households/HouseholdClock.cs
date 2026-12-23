@@ -12,6 +12,17 @@ namespace MingMo.Core.Continuity
     // consent, a joint skill/shift intersection, treatment or a completed move.
     public static class HouseholdClock
     {
+        // Occupied already includes the travelling party. Qualification
+        // bounds may exclude the unfit still here, never those same hands twice.
+        internal static long LightHere(Record local,long opening = 0) =>
+            local.N("house_present_light",Math.Max(0,local.N("house_light_fit",opening)-local.N("journey_workers")));
+
+        internal static long FullHere(Record local) =>
+            local.N("house_present_full",Math.Max(0,local.N("house_full_fit")-local.N("journey_workers")));
+
+        internal static long FullExclusions(Record local,long adults) =>
+            Math.Max(adults-local.N("journey_workers")-FullHere(local),local.N("house_light_only"));
+
         public static void Plan(int day, Opening opening, WorldOptions options, WorldState closed, DomainState frame)
         {
             var prior = closed.Domains[World.DayFrame];

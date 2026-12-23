@@ -45,7 +45,7 @@ namespace MingMo.Core.Continuity
             // Guaranteed lower bounds on available qualified and unqualified
             // adults from the same fitness and duty margins. Never infer a
             // second free professional from a separate credential count.
-            long unavailable = checked(Math.Max(adults - local.N("house_full_fit"), local.N("house_light_only")) +
+            long unavailable = checked(HouseholdClock.FullExclusions(local,adults) +
                 local.N("house_occupied") +
                 local.N("house_care_hold") + occupied);
             long mentors = Math.Max(0, qualified - unavailable);
@@ -121,7 +121,7 @@ namespace MingMo.Core.Continuity
         // before releasing anyone. Never borrow the last day of a month.
         private static bool CanTeach(Record desk, Record local, long adults, int day)
         {
-            long excluded = Math.Max(adults - local.N("house_full_fit"), local.N("house_light_only"));
+            long excluded = HouseholdClock.FullExclusions(local,adults);
             long assigned = desk.N("assigned");
             return desk.N("day") == day && assigned <= local.N("house_qualified_present") &&
                 assigned <= local.N("house_occupied") - local.N("house_waiting_present") &&

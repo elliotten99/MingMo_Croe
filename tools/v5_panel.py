@@ -2297,7 +2297,8 @@ def kitchen(row, prior, site, spec, counts):
     grain = account['Grain']
     cut = local['harvest_cut']
     demand = (people*spec['NeedPerMonth']*(cut-day)+local['meal_carry'])//(30*spec['People'])
-    expected = (people and grain and local['house_light_fit'] and local['advance_warning'] and
+    expected = (people and grain and local.get('house_present_light',local['house_light_fit']) and
+                local['advance_warning'] and
                 not account.get('relief_grain') and not local['garden_after_ration'] and demand>grain and cut>day)
     require(bool(now)==bool(expected), 'missing or unsupported household review '+site)
     if now:

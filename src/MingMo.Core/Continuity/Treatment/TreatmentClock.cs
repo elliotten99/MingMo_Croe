@@ -118,8 +118,8 @@ namespace MingMo.Core.Continuity
             long seats = region.N("care_slots"), medical = region.N("medicine_care_slots");
             long free = local.N("house_care_pool"), fit = local.N("house_light_fit");
             long away = local.N("journey_workers");
-            long lightHere = local.N("house_present_light",Math.Max(0,fit-away));
-            long fullHere = local.N("house_present_full",Math.Max(0,local.N("house_full_fit")-away));
+            long lightHere = HouseholdClock.LightHere(local);
+            long fullHere = HouseholdClock.FullHere(local);
             long full = local.N("house_full_limit", local.N("house_full_fit"));
             if (prior.N("day") != day - 1 || local.N("day") != day || waiting < 0 ||
                 waiting > adults || waiting != local.N("house_waiting_present") || unit <= 0 ||
@@ -148,7 +148,7 @@ namespace MingMo.Core.Continuity
             if (local.N("canal_today") < 0 || local.N("public_today") < 0 ||
                 other > Math.Min(free - held, full))
                 throw new ArgumentException("Concurrent duties reuse reserved caregivers");
-            long qualified = Math.Max(0, local.N("house_qualified_present") - (adults - fit)
+            long qualified = Math.Max(0, local.N("house_qualified_present") - (adults - away - lightHere)
                 - local.N("house_occupied") - other);
             n["eligible"] = Math.Min(free, qualified);
             long staffed = held / unit, skilled = Math.Min(medical, n["eligible"] / unit);
