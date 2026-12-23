@@ -14,8 +14,8 @@ namespace MingMo.Core.Continuity
     {
         // Occupied already includes the travelling party. Qualification
         // bounds may exclude the unfit still here, never those same hands twice.
-        internal static long LightHere(Record local,long opening = 0) =>
-            local.N("house_present_light",Math.Max(0,local.N("house_light_fit",opening)-local.N("journey_workers")));
+        internal static long LightHere(Record local) =>
+            local.N("house_present_light",Math.Max(0,local.N("house_light_fit")-local.N("journey_workers")));
 
         internal static long FullHere(Record local) =>
             local.N("house_present_full",Math.Max(0,local.N("house_full_fit")-local.N("journey_workers")));

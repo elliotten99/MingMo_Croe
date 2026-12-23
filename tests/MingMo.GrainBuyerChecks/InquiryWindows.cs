@@ -17,15 +17,16 @@ static class InquiryWindows
         var prior=closed.Domains[World.DayFrame]=new DomainState();
         foreach(string id in closed.Accounts.Keys)prior.Row("local/"+id).Numbers["house_light_fit"]=1;
 
-        void Compare(string label, string source, int due, bool expectAsk, string purpose="", bool forwarded=false)
+        void Compare(string label, string source, int due, bool expectAsk, string purpose="", bool forwarded=false, long present=1)
         {
             var frame=new DomainState();
             foreach(string id in closed.Accounts.Keys)
             {
-                frame.Row("local/"+id);
+                frame.Row("local/"+id).Numbers["house_light_fit"]=1;
                 frame.Row("granary/"+id);
             }
             var meal=frame.Rows["local/"+home].Numbers;
+            meal["house_present_light"]=present;
             meal["emergency_days"]=30;
             meal["harvest_gap"]=63;
             meal["advance_warning"]=1;
@@ -65,6 +66,10 @@ static class InquiryWindows
 
         Compare("due tonight","suzhou",day,false);
         Compare("overdue","suzhou",day-1,true);
+        Compare("last signer away","suzhou",day-1,false,present:0);
+        prior.Rows["local/"+home].Numbers["house_light_fit"]=0;
+        Compare("back at the desk","suzhou",day-1,true);
+        prior.Rows["local/"+home].Numbers["house_light_fit"]=1;
         Compare("same service still occupied","jianghuai",day-1,false);
         Compare("signature at next decision","suzhou",day+9,false);
         Compare("signature misses next decision","suzhou",day+10,true);
