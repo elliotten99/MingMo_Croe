@@ -228,7 +228,25 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([0,1,2,3,30,44,45,46,60], [x['day'] for x in result['samples']])
         self.assertFalse(result['two_years'])
         self.assertTrue(result['limitations'])
-        self.assertEqual(58, result['months'][0]['regions']['jianghuai']['eaten'])
+        # A monthly entitlement does not guarantee meals. Reconcile the
+        # actual daily debits, including stock deliberately left in custody.
+        for site, month in result['months'][0]['regions'].items():
+            meals = [row['frame']['local/'+site]['Numbers'] for row in days[1:31]]
+            self.assertEqual(sum(n['eaten'] for n in meals), month['eaten'], site)
+        meals = [row['frame']['local/jianghuai']['Numbers'] for row in days[1:31]]
+        requirement = days[0]['header']['regions']['jianghuai']['NeedPerMonth']
+        held = sum(n['paced_grain'] for n in meals)
+        self.assertEqual(58, requirement)
+        self.assertEqual(requirement, sum(n['need'] for n in meals))
+        self.assertGreater(held, 0)
+        self.assertEqual(requirement-held, result['months'][0]['regions']['jianghuai']['eaten'])
+        for row, meal in zip(days[1:31], meals):
+            if meal['paced_grain']:
+                plan = days[row['day']-1]['frame']['kitchen/jianghuai']
+                self.assertEqual('stretch', plan['Text']['choice'])
+                self.assertLess(plan['Numbers']['known_day'], row['day'])
+                self.assertGreater(meal['eaten'], 0)
+                self.assertEqual(meal['opening_grain']-meal['eaten'], meal['grain_after_ration'])
         self.assertEqual(60 * 19, result['audit_counts']['regional_days'])
         self.assertGreater(result['audit_counts']['postal_receipts'], 0)
         self.assertGreater(result['audit_counts']['intraday_cuts'], 60)
@@ -244,6 +262,15 @@ class PanelTests(unittest.TestCase):
         self.assertGreater(result['audit_counts']['factor_receipts'], 0)
         turn = next(item['Numbers'] for key,item in days[1]['frame'].items()
                     if key.startswith('irrigation/') and item['Numbers'].get('grant',0)>0)
+        for row in days[1:31]:
+            decision = row['frame'].get('kitchen/jianghuai')
+            if decision is not None and decision['Numbers']['known_day'] == row['day']:
+                for key in ('current_capacity', 'wait_capacity'):
+                    reject(row['day'], decision['Numbers'], key, decision['Numbers'][key]+1,
+                           'household keeper decision')
+                break
+        else:
+            self.fail('no closed pantry review behind the retained grain')
         reject(1, turn, 'rank', turn['rank']+1, 'irrigation turn')
         reject(1, turn, 'permitted_area', 0, 'irrigation right')
         reject(1, days[1]['basinLedger']['huai_lower'], 'released', -1, 'river basin custody')
