@@ -92,17 +92,35 @@ internal static class FieldAreaChecks
         var resume = gale == 15 ? Game.Restore(w.Save()) : null;
         long water = 0, work = 0, first = 0, totalUse = 0, totalFarm = 0, totalSent = 0;
         bool dry = false, other = false;
+        var forgone = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
+        var misses = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
+        bool chosen = false, involuntary = false;
         var accumulated = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
         var prior = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
         for (int day = 1; day <= 120; day++)
         {
             w.AdvanceTo(day);
             var rows = w.ReadWorldDay().Rows;
+            var closed = day % 30 == 0 ? w.State.Batches[day / 30] : null;
             int date = (day - 1) % 30 + 1;
             foreach (var cfg in Map.Regions.Values)
             {
                 string id = cfg.Id, tag = id + " D" + day;
                 var local = rows["local/" + id];
+                forgone[id] += local.N("paced_grain");
+                misses[id] += local.N("need") - local.N("eaten");
+                if (closed != null)
+                {
+                    var assessment = closed.Facts["environment"].Single(f => f.Subject == id &&
+                        f.Topic == "region_environment_settled");
+                    Check(assessment.N("hunger_shortfall") == misses[id] &&
+                        assessment.N("meal_deferred", -1) == forgone[id] &&
+                        assessment.N("meal_supply_gap", -1) == misses[id] - forgone[id] &&
+                        misses[id] >= forgone[id], "different meal causes " + tag);
+                    chosen |= forgone[id] > 0 && misses[id] == forgone[id];
+                    involuntary |= misses[id] > forgone[id];
+                    forgone[id] = misses[id] = 0;
+                }
                 var sow = rows["sowing/" + id];
                 long live = local.N("standing_grain");
                 Check(live <= prior[id] && local.N("prod_standing") <= live, "unobserved stand " + tag);
@@ -148,6 +166,7 @@ internal static class FieldAreaChecks
             }
         }
         var state = w.State;
+        Check(chosen && involuntary, "missing meal counterexample");
         var cut = state.Batches[4];
         var field = cut.Facts["environment"].Single(f => f.Topic == "field_work" && f.Subject == site);
         var output = cut.Regions[site].Produced;

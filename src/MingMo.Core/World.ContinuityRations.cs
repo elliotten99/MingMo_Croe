@@ -11,6 +11,24 @@ namespace MingMo.Core
         // subject to the existing regional custody and sale rules.
         public const string RationPacing = "v5/grain/pacing";
         private long deferLimit;
+        private const string MonthDeferred = "daily_household_month_deferred";
+
+        // Eating less always counts against nutrition. Only the part actually
+        // set aside at the meal can be distinguished from a supply failure.
+        private static void RecordMealCauses(MonthInput input, DomainPlan natural)
+        {
+            foreach(var fact in natural.Facts)
+            {
+                if(fact.Topic!="region_environment_settled") continue;
+                var account=input.Accounts[fact.Subject];
+                long deferred=account.N(MonthDeferred);
+                long missed=checked(account.N(MonthNeed)-account.N(MonthUsed));
+                if(missed!=fact.N("hunger_shortfall") || deferred<0 || deferred>missed)
+                    throw new InvalidOperationException("Unreconciled household meal window.");
+                fact.Numbers["meal_deferred"]=deferred;
+                fact.Numbers["meal_supply_gap"]=missed-deferred;
+            }
+        }
         private static readonly string[] PaceFields = {
             "pace_until","pace_forecast","pace_gap","pace_eligible","pace_rate_bp","pace_prior",
             "pace_carry","paced_grain","paced_total","pace_stock","pace_source_day"

@@ -134,6 +134,12 @@ namespace MingMo.Core
                 posting.Quantities[RationUsed]=used;
                 posting.Quantities[MonthNeed]=checked((firstDay?0:account.N(MonthNeed))+need);
                 posting.Quantities[MonthUsed]=checked((firstDay?0:account.N(MonthUsed))+used);
+                if(posting.Quantities.TryGetValue("paced_grain",out long kept))
+                {
+                    if(kept<0 || kept>need-used)
+                        throw new InvalidOperationException("Deferred staple cannot exceed actual uneaten portions.");
+                    posting.Quantities[MonthDeferred]=checked((firstDay?0:account.N(MonthDeferred))+kept);
+                }
                 posting.Quantities[Remainder]=carry;
                 if(UsesWorldDay && account.N(Continuity.TravelFood.Next)>0)
                     posting.Quantities[Continuity.TravelFood.Next]=0;
