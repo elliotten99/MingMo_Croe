@@ -31,6 +31,11 @@ namespace MingMo.Core
         public string AgeBasis { get; set; } = "";
         public long Count { get; set; }
         public int OriginMonth { get; set; }
+        // An arrival keeps its actual transfer Id. Local decisions follow
+        // the same source cohort and local journey through subsequent moves.
+        internal const string OrderField = "age_order";
+        internal string ArrivalOrder;
+        internal string LocalOrder => ArrivalOrder ?? Id;
         // Optional V5 evidence. BirthDay is never filled for an age band.
         internal int BirthDay, MatureDay, FirstMaturityDay, AgeMonths, AgeAnchor;
         public int DueMonth { get; set; }
@@ -200,7 +205,8 @@ namespace MingMo.Core
             Require(state.ClericalQualified>=0 && state.ClericalQualified<=state.Qualified && (state.CompositionEnabled==0||state.CompositionEnabled==1) && state.CompositionClosedMonth>=0 && state.CompositionClosedMonth<=state.LastMonth && new[]{state.SeenClericalIn,state.SeenOtherQualifiedIn,state.SeenOtherResidentsIn,state.SeenClericalOut,state.SeenOtherQualifiedOut,state.SeenOtherResidentsOut}.All(n=>n>=0) && state.SeenClericalTrainingMonth>=0 && state.SeenClericalTrainingMonth<=state.LastMonth && state.Dependents+state.Qualified <= state.ObservedPeople && state.CareRemainder < Bp && state.HouseholdUnits <= state.ObservedPeople && state.PendingAdults <= state.ObservedPeople-state.Dependents, "Invalid resident subset");
             var ids = new HashSet<string>(StringComparer.Ordinal); long trainees = 0;
             foreach (var c in state.DependentCohorts)
-                Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && ids.Add("age/"+c.Id) && c.Count > 0 && c.OriginMonth >= 0 && c.OriginMonth <= state.LastMonth && c.DueMonth > state.LastMonth &&
+                Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && ids.Add("age/"+c.Id) &&
+                    (c.ArrivalOrder == null || ids.Add("age_order/"+c.ArrivalOrder)) && c.Count > 0 && c.OriginMonth >= 0 && c.OriginMonth <= state.LastMonth && c.DueMonth > state.LastMonth &&
                     (c.AgeBasis == "synthetic_uniform_opening" || c.AgeBasis == "observed_birth" || c.AgeBasis == "unknown_arrival_conservative_wait"),"Invalid dependent age provenance");
             Require(state.DependentCohorts.Sum(c => c.Count) == state.Dependents,"Age cohorts do not match the resident dependent subset");
             foreach (var c in state.Training) { Require(c != null && !string.IsNullOrWhiteSpace(c.Id) && ids.Add(c.Id) && c.Count > 0 && c.Remaining > 0 && c.StartedMonth > 0 && c.StartedMonth <= state.LastMonth, "Invalid training cohort"); trainees = checked(trainees+c.Count); }
@@ -215,7 +221,7 @@ namespace MingMo.Core
             string region = null, int day = 0, long seed = 0)
         {
             var parts = new List<ExitPart>();
-            foreach (var c in state.DependentCohorts) parts.Add(new ExitPart {Key="dependent/"+c.Id,Count=c.Count,Apply=n=>c.Count-=n});
+            foreach (var c in state.DependentCohorts) parts.Add(new ExitPart {Key="dependent/"+c.LocalOrder,Count=c.Count,Apply=n=>c.Count-=n});
             if(state.CompositionEnabled==1)
             {
                 parts.Add(new ExitPart {Key="clerical",Count=state.ClericalQualified,Apply=n=>{state.ClericalQualified-=n;state.Qualified-=n;}});
@@ -268,7 +274,7 @@ namespace MingMo.Core
         private static List<ExitPart> MigrationParts(SocietyState s,long population,long oo)
         {
             long left=oo;var parts=new List<ExitPart>();
-            foreach(var c in s.DependentCohorts)parts.Add(new ExitPart{Key="dependent/"+c.Id,Count=c.Count,Apply=n=>c.Count-=n});
+            foreach(var c in s.DependentCohorts)parts.Add(new ExitPart{Key="dependent/"+c.LocalOrder,Count=c.Count,Apply=n=>c.Count-=n});
             foreach(var c in s.Training)parts.Add(new ExitPart{Key="training/"+c.Id,Count=c.Count,Apply=n=>c.Count-=n});
             foreach(var c in s.PendingQualifications)parts.Add(new ExitPart{Key="pending/"+c.Id,Count=c.Count,Apply=n=>c.Count-=n});
             parts.Add(new ExitPart{Key="other",Count=population-parts.Sum(x=>x.Count)});
@@ -386,7 +392,7 @@ namespace MingMo.Core
             long identityWithdrawals=outgoingIdentity+exitParts.Where(x=>x.Key!="unclassified_adult").Sum(x=>x.Loss);
             s.CareWaiting = WaitingAfterMovement(state, account);
             long matured=s.DependentCohorts.Where(c=>c.DueMonth<=month).Sum(c=>c.Count);
-            s.DependentCohorts=s.DependentCohorts.Where(c=>c.Count>0&&c.DueMonth>month).OrderBy(c=>c.DueMonth).ThenBy(c=>c.Id,StringComparer.Ordinal).ToList();
+            s.DependentCohorts=s.DependentCohorts.Where(c=>c.Count>0&&c.DueMonth>month).OrderBy(c=>c.DueMonth).ThenBy(c=>c.LocalOrder,StringComparer.Ordinal).ToList();
             s.Dependents=s.DependentCohorts.Sum(c=>c.Count);
             s.PendingAdults=Math.Max(0,s.PendingAdults-OverlappingWithdrawal(s.PendingAdults,exits,preExitPeople))+matured;
             s.HouseholdUnits=Math.Min(people,Math.Max(0,s.HouseholdUnits-OverlappingWithdrawal(s.HouseholdUnits,exits,preExitPeople)));

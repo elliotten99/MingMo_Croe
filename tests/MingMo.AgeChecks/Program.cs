@@ -17,11 +17,12 @@ internal static class AgeChecks
     static Record Vital(WorldState state, string id = From) => state.Domains[World.DayFrame].Rows["vital/" + id];
 
     static World Start(int months, int share = 0, int birth = 0, Action<Opening> setup = null,
-        int travel = 0, bool tagged = true, string save = null, int passengers = 2)
+        int travel = 0, bool tagged = true, string save = null, int passengers = 2, int report = 0)
     {
         var options = Game.PrepareNewOptions(new WorldOptions(), Game.WorldBaseline);
         if (!tagged) options.Parameters["qualification_transport"].Numbers["enabled"] = 0;
         if (travel > 0) options.Parameters["age_check"] = new Record { Numbers = { ["travellers"] = passengers } };
+        if (report != 0) options.Parameters["age_check"].Numbers["report"] = report;
         // This controlled fixture supplies its own travel times.
         options.Parameters["v5/atlas"].Numbers["enabled"]=0;
         var opening = Geography.Create(options);
@@ -49,6 +50,28 @@ internal static class AgeChecks
     static DomainPlan Order(MonthInput input)
     {
         var plan = new DomainPlan { State = input.State };
+        long report = input.Options.Parameters["age_check"].N("report");
+        if (report != 0)
+        {
+            // The local offer stays identical. An unrelated entry changes
+            // only its enclosing batch and hence the actual receipt chain.
+            if (input.Month == 1)
+            {
+                plan.State.Rows.Add("other_market", new Record { Numbers = { ["forecast"] = report } });
+                plan.Signals.Add(new Signal { Sender = "region:" + To, Recipient = "region:" + From,
+                    Topic = "regional_offer", Values = { Text = { ["region"] = To },
+                        Numbers = { ["as_of"] = 1, ["unit_price"] = 1, ["grain"] = 2 } } });
+            }
+            if (input.Month >= 3 && input.Month <= 5)
+            {
+                var (origin, destination) = input.Month == 4 ? (To, From) : (From, To);
+                plan.Flows.Add(new FlowProposal { Kind = "migration", Origin = origin, Destination = destination,
+                    People = input.Month == 3 ? 8 : input.Month == 4 ? 5 : 2, Purpose = "household_move",
+                    Basis = input.Month == 3 ? input.Observations("region:" + From, "regional_offer").Single().BatchId : "local",
+                    Route = { origin + ">" + destination } });
+            }
+            return plan;
+        }
         if (input.Month == 1)
             plan.Flows.Add(new FlowProposal { Kind = "migration", Origin = From, Destination = To,
                 People = input.Options.Parameters["age_check"].N("travellers"), Purpose = "household_move", Basis = "age_control", Route = { From + ">" + To } });
@@ -224,6 +247,99 @@ internal static class AgeChecks
         Console.WriteLine("PASS unknown ages retain receipt-based range and release at the calendar upper bound");
     }
 
+    // Probe a single loss in a detached copy of the actual received census.
+    // The world runs below still perform the three physical moves in full.
+    static IEnumerable<int> Mortality(WorldState world)
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var read = typeof(SocietyRules).GetMethod("ReadVitalCensus", flags)!;
+        var close = typeof(SocietyRules).GetMethod("AdvanceVitalDay", flags)!;
+        var source = (SocietyState)read.Invoke(null, new object[] { world.Domains["environment"], To })!;
+        for (long seed = 0; seed < 24; seed++)
+        {
+            var census = source.Copy();
+            var row = new Record { Numbers = { ["qualified"] = census.Qualified, ["deaths"] = 1 } };
+            close.Invoke(null, new object[] { census, row, To, 95, seed, 216, null });
+            Check(row.N("dependent_deaths") == 1, "Lost the mortality sample");
+            yield return source.DependentCohorts.Single(c => census.DependentCohorts.All(x => x.Id != c.Id)).DueMonth;
+        }
+    }
+
+    // Split the same received roster between two admitted grants. Reverse
+    // physical ticket order without changing the grants or the journey.
+    static string Split(WorldState detached, bool reverse)
+    {
+        var record = typeof(World).Assembly.GetType("MingMo.Core.MigrationProgress")!
+            .GetMethod("Record", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var batch = new Batch { Month = 4 };
+        string basis = detached.Batches[1].Id;
+        foreach (var grant in new[] { "first", "second" })
+        {
+            string id = ((grant == "first") == reverse ? "b/" : "a/") + basis;
+            var trip = new FlowPool { Id = id, Origin = To, Destination = From, Kind = "migration", People = 3,
+                Purpose = "household_move", Authorization = grant, Basis = basis, StartMonth = 4, DueMonth = 5,
+                Route = { To + ">" + From }, PeopleGroups = { ["qualification_unknown"] = 3 } };
+            detached.FlowPools.Add(id, trip);
+            batch.PostedFlows.Add(id);
+        }
+        record.Invoke(null, new object[] { detached, batch, true });
+        var rows = batch.Facts["migration_progress"];
+        Check(rows.Count == 6 && rows.Select(r => r.S("id")).Distinct().Count() == 6 &&
+            rows.GroupBy(r => r.S("ticket")).Count(g => g.Sum(r => r.N("count")) == 3) == 2,
+            "Two distinct grants lost or repeated a passenger");
+        return string.Join(",", rows.Select(r => detached.FlowPools[r.S("ticket")].Authorization +
+            "/" + r.N("opening_age_band")).Order(StringComparer.Ordinal));
+    }
+
+    static void LocalSelection()
+    {
+        World Run(int report, string save = null) => Start(216, 10000, travel: 4, report: report, save: save, setup: o => {
+            o.Regions[From].People = 8;
+            o.Regions[To].Numbers["dependent_share_bp"] = 10000;
+            o.Regions[To].Numbers["maturity_months"] = 216;
+            o.Regions[To].People = 1;
+            o.Routes[To + ">" + From].TravelDays = 4;
+        });
+        var a = Run(1);
+        var b = Run(2);
+        a.AdvanceTo(94);
+        b.AdvanceTo(94);
+        var left = a.State;
+        var right = b.State;
+        Check(left.Batches[1].Id != right.Batches[1].Id, "Expected independent receipt histories");
+        var resume = Run(1, a.Save());
+        a.AdvanceTo(154);
+        b.AdvanceTo(154);
+        resume.AdvanceTo(154);
+        Check(a.StateHash() == resume.StateHash(), "Repeated movement changed after reload");
+        var results = new List<string>();
+        foreach (var w in new[] { a, b })
+        {
+            var s = w.State;
+            var lineage = new HashSet<string>();
+            var path = new List<string>();
+            foreach (int month in new[] { 3, 4, 5 })
+            {
+                var trip = s.Batches[month].PostedFlows.Select(id => s.FlowPools[id]).Single(t => t.Kind == "migration");
+                var rows = s.Batches[month].Facts["migration_progress"];
+                Check(trip.Status == "settled" && (month != 3 || trip.Basis == s.Batches[1].Id) &&
+                    rows.Sum(r => r.N("count")) == trip.People &&
+                    rows.All(r => r.S("kind") == "dependent" && r.S("ticket") == trip.Id &&
+                        r.Basis == r.S("transfer") && r.Refs.Single() == trip.Id &&
+                        (month == 3 || lineage.Contains(r.S("id")))), "Broken age transfer lineage");
+                lineage = rows.Select(r => "arrival/" + r.Basis).ToHashSet();
+                Check(lineage.Count == rows.Count, "Repeated age transfer");
+                path.Add(string.Join(",", rows.Select(r => r.N("opening_age_band")).Order()));
+            }
+            results.Add(string.Join(" -> ", path));
+        }
+        var deaths = Mortality(left).SequenceEqual(Mortality(right));
+        Check(results[0] == results[1] && deaths, "Remote forecast changed local departures " +
+            string.Join(" vs ", results) + ", mortality equal " + deaths);
+        Check(Split(left, false) == Split(right, true), "Receipt order changed allocation across grants");
+        Console.WriteLine("PASS mortality, split journeys, recurring local migration, lineage and save replay");
+    }
+
     static void Legacy()
     {
         foreach (string mode in new[] { Game.LegacyBaseline, Game.CurrentBaseline, Game.QualificationBaseline, Game.EmploymentBaseline })
@@ -240,6 +356,8 @@ internal static class AgeChecks
     static void Main(string[] args)
     {
         if (args.Contains("legacy")) { Legacy(); return; }
+        LocalSelection();
+        if (args.Contains("local")) return;
         MoveDated();
         if (args.Contains("dated")) return;
         FullTerm();
