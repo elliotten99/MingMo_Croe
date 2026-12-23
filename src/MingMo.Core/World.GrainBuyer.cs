@@ -220,7 +220,9 @@ namespace MingMo.Core
 
                 var nearest=(from route in opening.Routes.Values
                              where route.Listed && route.Destination==home &&
-                                 !plan.Rows.ContainsKey(GrainOrder+route.Id)
+                                 !plan.Rows.ContainsKey(GrainOrder+route.Id) &&
+                                 !Orders(plan).Any(o=>ReliefOrder(o) && o.S("local_leg")==route.Id &&
+                                     o.N("heard_day")==0)
                              let contact=GrainContact(route)
                              where contact!=null
                              let trip=GrainDays(contact,true)+1L+route.TravelDays

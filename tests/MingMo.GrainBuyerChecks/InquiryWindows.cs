@@ -34,7 +34,8 @@ static class InquiryWindows
             book["budget"]=121;
             string outbound=source+">"+home, back=home+">"+source;
             long trip=map["edge/"+outbound].N("service_days")+1+map["edge/"+back].N("service_days");
-            string ticket=purpose==""?outbound:purpose+"/"+source;
+            string ticket=purpose==""?outbound:purpose=="food_relief"?
+                purpose+"/"+Uri.EscapeDataString(outbound):purpose+"/"+source+"/"+(due-trip);
             string key="granary/order/"+ticket;
             var old=frame.Row(key);
             old.Text["purpose"]=purpose;
@@ -72,6 +73,7 @@ static class InquiryWindows
         Compare("local relief","suzhou",day,false,"food_relief");
         Compare("unheard referral","suzhou",day,false,"food_relief",true);
         Compare("late referral","suzhou",day-1,true,"food_relief",true);
+        Compare("same service awaiting relief","jianghuai",day-1,false,"food_relief");
         Console.WriteLine("PASS local inquiry deadlines, occupied service, private introductions and relief referrals");
     }
 }
