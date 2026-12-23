@@ -38,7 +38,8 @@ namespace MingMo.Core
             if(outlay<=0 || cash<outlay)throw new InvalidOperationException("Unfunded grain choice");
             bool blind=GrainMandate(order);
             long trip=checked(GrainDays(order,true)+1L+GrainDays(order,false));
-            long cover=blind ? order.N("covered_days") : food.N("emergency_days");
+            long cover=blind ? order.N("covered_days") :
+                seasonalProvision ? MandateCover(day,plan,home,state.Accounts[home].People,food) : 0;
             var last=plan.Rows.TryGetValue(GrainMemory+edge,out var r) && r.S("actor")==person.S("id")?r:null;
             long learned=last?.N("learned")??0;
             if(learned>=day)throw new InvalidDataException("Premature market feedback");
@@ -75,6 +76,9 @@ namespace MingMo.Core
             n["charge"]=outlay;
             n["requested"]=quantity;
             n["days"]=trip;
+            n["first_meal_day"]=checked(day+trip+1);
+            n["bridge_need"]=book.N("bridge_need");
+            n["pending"]=book.N("pending");
             n["cover"]=cover;
             n["blind"]=blind?1:0;
             n["exposure"]=exposure;
@@ -100,7 +104,7 @@ namespace MingMo.Core
                 string edge=vote.S("out");
                 var route=opening.Routes[edge];
                 var book=plan.Rows[Pantry+route.Destination];
-                if(book.N("seek")<=0 || book.N("budget")<=0 || plan.Rows.ContainsKey(GrainOrder+edge))
+                if(GrainMarket.Demand(book,2*vote.N("days")+1)<=0 || book.N("budget")<=0 || plan.Rows.ContainsKey(GrainOrder+edge))
                 {
                     vote.Text["inquiry_result"]="withdrawn";
                     continue;
@@ -204,10 +208,9 @@ namespace MingMo.Core
                 var meal=plan.Rows["local/"+home];
                 var book=plan.Rows[Pantry+home];
                 var account=closed.Accounts[home];
-                long need=book.N("seek");
-                if(account.People==0 || local.N("house_light_fit")==0 || meal.N("advance_warning")==0 ||
-                    meal.N("harvest_gap")<=book.N("pending") ||
-                    !GrainMarket.Emergency(need,account.Need,book.N("budget")))continue;
+                long need=GrainMarket.Demand(book,0);
+                if(account.People==0 || local.N("house_light_fit")==0 || need==0 || book.N("budget")==0 ||
+                    meal.N("harvest_gap")<=book.N("pending"))continue;
 
                 // An overdue reply can justify asking another market. Its
                 // ticket still occupies the original route until resolved.

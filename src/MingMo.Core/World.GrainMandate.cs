@@ -50,7 +50,7 @@ namespace MingMo.Core
                 var book = plan.Rows[Pantry+buyer];
                 var local = plan.Rows["local/"+buyer];
                 var account = closed.Accounts[buyer];
-                if (book.N("budget") == 0 || book.N("seek") == 0 ||
+                if (book.N("budget") == 0 || book.N("bridge_seek") == 0 ||
                     local.N("harvest_gap") <= book.N("pending")) continue;
 
                 long covered = MandateCover(day,plan,buyer,account.People,local);
@@ -72,19 +72,20 @@ namespace MingMo.Core
                 foreach (var (row,back,lead) in routes)
                 {
                     if (lead > latest) break;
-                    long gap = local.N("harvest_gap") - book.N("pending");
-                    if (covered >= 2*lead+1) continue;
-                    row.Numbers["food_need"] = Math.Min(book.N("seek"),gap);
+                    long gap = book.N("bridge_seek");
+                    if (covered >= 2*lead+1 || PendingPurchase(plan,buyer,row.S("seller"))) continue;
+                    row.Numbers["food_need"] = gap;
+                    row.Numbers["urgent_need"] = Math.Min(book.N("seek"),gap);
                     row.Numbers["local_need"] = account.Need;
                     row.Numbers["buying_budget"] = book.N("budget");
-                    if (!GrainMarket.Emergency(row)) break;
-
-                    // Insure against the scarcity price only when affordable
-                    // across the gap or already too late for an on-time cargo.
-                    long limit = book.N("budget") >= 2 && (book.N("budget")/2 >= row.N("food_need") ||
-                        lead > covered) ? 2 : 1;
-                    // Without a confirmed licence, risk just one temporary lot.
-                    long quantity = GrainMarket.TemporaryStock(book.N("budget")/limit,row);
+                    // A distant deficit can justify a funded order on a slow
+                    // route. It cannot itself qualify for emergency stock.
+                    if (!GrainMarket.Emergency(gap,account.Need,book.N("budget"))) break;
+                    // Outside an emergency, a timely ordinary service lets
+                    // the buyer seek a price before risking this money.
+                    if (!GrainMarket.Emergency(row) && book.N("replacement_days") > 0 &&
+                        covered >= book.N("replacement_days")) break;
+                    var (quantity,limit) = GrainMarket.Bid(row);
                     row.Text["basis"] = row.Text["quote"] = Key("grain_mandate",row.S("out"),Number(day));
                     row.Numbers["max_unit_price"] = row.Numbers["unit_price"] = limit;
                     row.Numbers["ordinary_days"] = 2*lead+1;
@@ -117,6 +118,7 @@ namespace MingMo.Core
                 var terms = GrainTerms(day,closed,plan,row);
                 row.Numbers["seller_floor"] = terms.N("unit_price");
                 if (!LicensedGrain(day,closed,row)) row.Text["mandate_refusal"] = "license";
+                else if (row.S("sale_refusal") != "") row.Text["mandate_refusal"] = row.S("sale_refusal");
                 else if (terms.N("grain") == 0) row.Text["mandate_refusal"] = "stock";
                 else if (terms.N("unit_price") > row.N("max_unit_price")) row.Text["mandate_refusal"] = "price";
                 else

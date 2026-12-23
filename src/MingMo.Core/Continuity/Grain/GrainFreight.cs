@@ -47,7 +47,11 @@ namespace MingMo.Core
                     if (GrainMandate(row)) ReviewGrainMandate(day,closed,plan,row);
                     long used = closed.FlowPools.Values.Where(f => f.Kind == "trade" &&
                         f.Authorization == row.S("quote")).Sum(f => f.Grain);
-                    row.Numbers["unclaimed"] = Math.Max(0, row.N("offered") - used);
+                    // The seller may have placed a purchase after quoting.
+                    // Keep a refusal binding while its return courier waits.
+                    if (!IndirectGrain(row) && row.N("offered") > 0 && PendingPurchase(plan,source.Key,row.S("buyer")))
+                        row.Text["sale_refusal"] = "reverse_purchase";
+                    row.Numbers["unclaimed"] = row.S("sale_refusal") == "" ? Math.Max(0, row.N("offered") - used) : 0;
                 }
                 long Maximum(Record row) => LicensedGrain(day, closed, row) ?
                     Math.Min(Math.Min(row.N("unclaimed"), row.N("requested")), RoomForGrain(day, row, room)) : 0;
