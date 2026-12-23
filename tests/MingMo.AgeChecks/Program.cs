@@ -340,6 +340,32 @@ internal static class AgeChecks
         Console.WriteLine("PASS mortality, split journeys, recurring local migration, lineage and save replay");
     }
 
+    static void WardSelection()
+    {
+        var plan = typeof(World).Assembly.GetType("MingMo.Core.Continuity.KinClock")!
+            .GetMethod("Plan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        foreach (bool reverse in new[] { false, true })
+        {
+            var family = new Record { Numbers = { ["observed_people"] = 5, ["dependents"] = 2,
+                ["pending_adults"] = 2, ["household_units"] = 1 } };
+            var local = new Record { Numbers = { ["day"] = 1, ["opened_people"] = 5,
+                ["house_work_cap"] = 1, ["house_formation_open"] = 1 } };
+            var env = new DomainState();
+            var cases = new List<Record>();
+            // Equal maturity. Swap actual receipt order, keeping each local
+            // lineage attached to its own physical cohort.
+            Record Ward(string id, string order) => new Record { Numbers = { ["count"] = 1, ["mature_day"] = 90 },
+                Text = { ["id"] = id, ["age_order"] = order } };
+            var first = Ward(reverse ? "arrival/z" : "arrival/a", "arrival/first");
+            var second = Ward(reverse ? "arrival/a" : "arrival/z", "arrival/second");
+            env.Rows.Add("social_age/" + To + "/0000000000", second);
+            env.Rows.Add("social_age/" + To + "/0000000001", first);
+            plan.Invoke(null, new object[] { 1, To, new Record(), family, local, 5L, 0L, cases, env, null });
+            Check(cases.Single().S("ward") == first.S("id"), "Care attached to the wrong physical age cohort");
+        }
+        Console.WriteLine("PASS same maturity, stable ward choice, original custody");
+    }
+
     static void ValidateLocalOrder()
     {
         var census = SocietyRules.InitialState(2, new SocietyProfile { DependentShareBp = 10000, MaturityMonths = 2 });
@@ -378,6 +404,7 @@ internal static class AgeChecks
     static void Main(string[] args)
     {
         if (args.Contains("legacy")) { Legacy(); return; }
+        WardSelection();
         ValidateLocalOrder();
         if (args.Contains("order")) return;
         LocalSelection();
