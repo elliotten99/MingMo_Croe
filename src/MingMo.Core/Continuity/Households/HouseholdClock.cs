@@ -184,7 +184,13 @@ namespace MingMo.Core.Continuity
             if (old.Numbers.ContainsKey("harvest_cut"))
                 row.Numbers["house_future_pressure"] = advance ? 1 : 0;
             bool buffer = residents.Grain >= old.N("review_requirement");
-            bool stable = cap > 0 && gap == 0 && !scarce && load == 0 && buffer;
+            // Nutrition has already restricted the residents fit to attend.
+            // The group can still have qualified hands while some recover.
+            // A missed ration held back in the pantry is not a failed issue.
+            // Each desk must still find actual participants and time below.
+            bool uncovered = old.N("need") - old.N("eaten") > old.N("paced_grain");
+            bool stable = cap > 0 && gap == 0 && buffer && !uncovered &&
+                (profile.NeedPerMonth == 0 || residents.Grain > 0);
             bool training = stable && qualified > 0 && adults > qualified && profile.N("training_slots") > 0;
             bool formation = stable && cap >= 2 && residents.Grain >= residents.Need &&
                 (report?.N("housing_work_loss") ?? 0) == 0;

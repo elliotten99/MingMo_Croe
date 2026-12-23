@@ -33,6 +33,29 @@ internal static class Program
 
     static Record Next(WorldState closed) => Propose(closed).Rows[Local];
 
+    static void Participation(WorldState state)
+    {
+        // Same actual meal, same debt, same usable people. Only the
+        // disposition of the missing portion differs at this decision cut.
+        var prior = Propose(state, 1);
+        state.Domains[World.DayFrame] = prior;
+        state.Day = 1;
+        var shortage = Next(state);
+        prior.Rows[Local].Numbers["paced_grain"] = 1;
+        var reserve = Next(state);
+        Check(reserve.N("house_health_load") > 0 &&
+            reserve.N("house_health_load") == shortage.N("house_health_load") &&
+            reserve.N("house_work_cap") == shortage.N("house_work_cap") &&
+            shortage.N("house_training_open") == 0 && reserve.N("house_training_open") == 1 &&
+            shortage.N("house_formation_open") == 0 && reserve.N("house_formation_open") == 1,
+            "the regional burden suppressed every fit household, or disappeared");
+        state.Accounts[Region].Grain = 0;
+        var empty = Next(state);
+        Check(empty.N("house_training_open") == 0 && empty.N("house_formation_open") == 0,
+            "earlier restraint supplied a depleted household");
+        Console.WriteLine("PASS unchanged debt and actual workforce, separate food access and participation");
+    }
+
     static void Scarcity(WorldState state)
     {
         var first = Next(state);
@@ -219,10 +242,12 @@ internal static class Program
             next.N("house_new_households") == formed, "missing concurrent household transitions");
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
         var world = Game.Open(Options);
+        Participation(world.State);
         Scarcity(world.State);
+        if (args.Contains("participation")) return;
         world.AdvanceTo(30);
         Care(world.State);
         world.AdvanceTo(31);
