@@ -157,7 +157,7 @@ namespace MingMo.Core
                 if (roster.People != vital.N("exposed") || roster.Adults != roster.People - vital.N("dependents") ||
                     local.N("nutrition_posted") != 0)
                     throw new InvalidOperationException("Nutrition requires the opening census");
-                var result = roster.Issue(local.N("need"),local.N("eaten"),local.N("treatment_unserved"),day,local);
+                var result = roster.IssueResidents(local,day);
                 local.Numbers["nutrition_open_debt"] = local.N("nutrition_debt_total");
                 local.Numbers["nutrition_after_meal"] = result.Debt;
                 result.Census(vital,day);

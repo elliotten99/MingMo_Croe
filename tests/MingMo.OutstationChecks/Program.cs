@@ -107,3 +107,36 @@ Check(Single(blocked,"heard_at_home/").Value.N("delivered_at")==heard+2*D,"messa
 courierReplay.AdvanceTo((int)read);
 Check(w.StateHash()==courierReplay.StateHash(),"message delivery replay");
 Console.WriteLine($"PASS shortage written {written}, delivered {heard}, read D{read+1}, actual closure +2 days");
+
+// Departure is after the home meal. The return day still belongs to the
+// pack. The next morning is the first time the home issue covers them again.
+bool awayMeal=false, backHome=false;
+var replayMeals=Open(save:w.Save());
+for(int day=(int)read+1;day<=35;day++)
+{
+    long away=w.ReadWorldDay().Rows["local/"+From].N("crew_away");
+    w.AdvanceTo(day);
+    var rows=w.ReadWorldDay().Rows;
+    var local=rows["local/"+From];
+    Check(local.N("ration_away")==away,"home attribution ignored a physical absence");
+    if(away>0)
+    {
+        var trip=rows[Support];
+        long due=trip.N("need_parts_today"),taken=trip.N("served_parts_today");
+        Check(due>0 && local.N("ration_away_need")==due && local.N("ration_away_served")==taken &&
+            local.N("nutrition_away_covered")==away*taken/due &&
+            local.N("nutrition_covered")==(local.N("opened_people")-away)*local.N("eaten")/Math.Max(1,local.N("need")),
+            "one resident claimed two meals or missed a paid meal");
+        if(!awayMeal) replayMeals=Open(save:w.Save());
+        awayMeal=true;
+        backHome |= trip.S("phase")=="home";
+    }
+    else if(backHome)
+    {
+        replayMeals.AdvanceTo(day);
+        Check(replayMeals.StateHash()==w.StateHash(),"traveller meal replay");
+        break;
+    }
+}
+Check(awayMeal && backHome,"no complete physical meal transfer");
+Console.WriteLine("PASS home, pack, returning and resumption on one census");

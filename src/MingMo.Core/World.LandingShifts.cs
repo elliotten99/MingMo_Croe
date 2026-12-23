@@ -25,6 +25,15 @@ namespace MingMo.Core
                 for(int i=0;i<last.N("hands");i++)
                     if(!away.Add(last.S("member/"+Number(i))))throw new InvalidOperationException("Duplicate traveller");
                 ContinueRelief(day,plan,pair.Key,last);
+                // Retain the meal at its physical cut. A return or a new
+                // departure at close changes tomorrow's membership only.
+                var trip = plan.Rows[pair.Key];
+                var home = plan.Rows["local/"+last.S("origin")];
+                if (home.N("ration_away") != 0)
+                    throw new InvalidOperationException("More than one active outstation for a home");
+                home.Numbers["ration_away"] = last.N("hands");
+                home.Numbers["ration_away_need"] = trip.N("need_parts_today");
+                home.Numbers["ration_away_served"] = trip.N("served_parts_today");
             }
             foreach(var pair in WithPrefix(prior,WorkOffer))
             {

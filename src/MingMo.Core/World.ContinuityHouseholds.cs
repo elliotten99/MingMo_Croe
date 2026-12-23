@@ -20,6 +20,8 @@ namespace MingMo.Core
                 if (local.N("day") != day || Last("house_month_days") != elapsed ||
                     project < 0 || project > local.N("house_work_cap"))
                     throw new InvalidOperationException("Inconsistent household or canal day.");
+                if (local.N("ration_away") != prior.N("crew_away"))
+                    throw new InvalidOperationException("Traveller meal and home headcount disagree");
                 Continuity.Vitality.Accumulate(local, Count);
                 Count("house_month_days", 1);
                 Count("house_work_days", local.N("house_work_cap"));

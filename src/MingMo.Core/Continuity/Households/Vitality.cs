@@ -56,8 +56,12 @@ namespace MingMo.Core.Continuity
         internal static void Accumulate(Record row, Action<string, long> count)
         {
             long need = row.N("need"), gap = need - row.N("eaten");
-            count("house_unfed_milli_days", need == 0 ? 0 :
-                checked((long)((BigInteger)row.N("opened_people") * Day * gap / need)));
+            long away = row.N("ration_away"), due = row.N("ration_away_need"), taken = row.N("ration_away_served");
+            if (away < 0 || away > row.N("opened_people") || taken < 0 || taken > due)
+                throw new InvalidOperationException("Invalid traveller exposure");
+            count("house_unfed_milli_days", checked((long)(
+                (BigInteger)(row.N("opened_people")-away) * Day * gap / Math.Max(1,need) +
+                (BigInteger)away * Day * (due-taken) / Math.Max(1,due))));
             count("house_missed_days", need > 0 && gap == need ? 1 : 0);
             count("house_light_days", row.N("house_light_fit"));
             count("house_full_days", row.N("house_full_fit"));

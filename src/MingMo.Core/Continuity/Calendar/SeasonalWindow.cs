@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace MingMo.Core.Continuity
 {
@@ -41,6 +42,17 @@ namespace MingMo.Core.Continuity
         {
             if(season<1 || season>12)throw new ArgumentOutOfRangeException(nameof(season));
             return checked(FirstPeriod(Origin(opening.StartYear,opening.StartMonth),year)+season-1);
+        }
+
+        // Both trading and field plans count through the closing meal. The
+        // following crop may be in another year, across an extended winter.
+        internal (int season,int due,int next) Crops(Opening opening, RegionSpec region)
+        {
+            int season = Season;
+            int first = (season + region.HarvestMonths.Min(m => (m-season+12)%12) - 1)%12 + 1;
+            int year = Year + (first < season ? 1 : 0);
+            int next = (first + region.HarvestMonths.Min(m => (m-first+11)%12+1) - 1)%12 + 1;
+            return (first, First(opening,year,first), First(opening,year+(next<=first ? 1 : 0),next));
         }
 
         public static int Last(Opening opening,int year,int season) =>

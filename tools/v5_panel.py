@@ -913,6 +913,11 @@ def service_accounts(row, prior, regions, counts):
             at_meal = min(station_seconds(before)[int(back)],noon-start)
             active = at_meal>prev.get('leg_elapsed',0)
         credits[origin,'Grain'] += travel_meal(prev,n,regions[origin],active,home)
+        local = Counter(frame['local/'+origin]['Numbers'])
+        require((local['ration_away'],local['ration_away_need'],local['ration_away_served']) ==
+                (hands,n['need_parts_today'],n['served_parts_today']) and
+                (local['nutrition_away_covered'],local['nutrition_away_fraction']) ==
+                divmod(hands*n['served_parts_today'],max(1,n['need_parts_today'])), 'traveller exposure '+origin)
         require(sum(n.get('served/'+str(i),0) for i in range(hands))==n.get('helped',0),
                 'unassigned escort handling '+edge)
         for i in range(hands):
@@ -2176,9 +2181,9 @@ def living_census(row, prior, regions, fractions):
         nutrition(n,census['people'],census['people']-census['dependents'])
         fit = nutrition(old,n['opened_people'],adults) if day > 1 else (adults,adults)
         require(fit == (n['house_light_fit'],n['house_full_fit']), 'nutrition work '+site)
-        require(n['nutrition_posted'] == 1 and
+        require(n['ration_away'] == old['crew_away'] and n['nutrition_posted'] == 1 and
                 (n['nutrition_covered'],n['nutrition_fraction']) ==
-                divmod(n['opened_people']*n['eaten'],max(1,n['need'])) and
+                divmod((n['opened_people']-old['crew_away'])*n['eaten'],max(1,n['need'])) and
                 n['nutrition_open_debt'] == old['nutrition_debt_total'] and
                 (n['nutrition_debt_in'],n['nutrition_debt_out']) == (debt_in[site],debt_out[site]) and
                 n['nutrition_debt_total'] == n['nutrition_after_meal']-vital['nutrition_debt_removed']
@@ -2350,7 +2355,9 @@ def work(n, window, name):
     window['field_seconds'] += (today+n['prod_farm'])*(SHIFT-weather[0])
     window['industry_seconds'] += n['prod_industry']*(SHIFT-weather[1])
     window['missed_meals'] += int(n['need']>0 and not n['eaten'])
-    window['unfed_milli_days'] += n['opened_people']*1000*(n['need']-n['eaten'])//max(1,n['need'])
+    away, due = n.get('ration_away',0), n.get('ration_away_need',0)
+    window['unfed_milli_days'] += (n['opened_people']-away)*1000*(n['need']-n['eaten'])//max(1,n['need'])
+    window['unfed_milli_days'] += away*1000*(due-n.get('ration_away_served',0))//max(1,due)
     require((window['missed_meals'],window['unfed_milli_days']) ==
             (n['house_missed_days'],n['house_unfed_milli_days']), 'unfed '+name)
     private = sum(n.get(k, 0) for k in ('diet_workers', 'initiative_workers', 'moving_today', 'tender_workers', 'garden_workers', 'warning_today', 'carrier_workers'))

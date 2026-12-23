@@ -14,26 +14,46 @@ namespace MingMo.Core.Continuity
         private static long RoundUp(BigInteger amount, BigInteger per) =>
             checked((long)((amount + per - 1) / per));
 
-        // Prioritise rebuilding the local food reserve protected by market
-        // rules, capped by the interval to the following harvest. Only today's
-        // stores above remaining pre-harvest needs can meet that target.
-        // This is a labour floor, not a cap on cultivation or an IOU for food.
+        // A sales reserve protects a seller. It cannot tell a farmer how
+        // long the next crop must feed the district. No future harvest,
+        // pending consignment or proposed purchase counts as stock here.
         private static long GrainTarget(RegionSpec r, Account a, Record old, Record row,
             Opening opening, SeasonalWindow physical, int period, int elapsed, long area)
         {
             if (area <= 0 || a.People == 0 || r.YieldPerMonth <= 0) return 0;
-            int season = physical.Season;
-            int harvest = (season + r.HarvestMonths.Min(m => (m - season + 12) % 12) - 1) % 12 + 1;
-            int year = physical.Year + (harvest < season ? 1 : 0);
-            int due = SeasonalWindow.First(opening,year,harvest);
-            int wait = due - period;
-            int next = (harvest + r.HarvestMonths.Min(m => (m - harvest + 11) % 12 + 1) - 1) % 12 + 1;
-            int interval = SeasonalWindow.First(opening,year+(next<=harvest ? 1 : 0),next)-due;
+            var (harvest,due,next) = physical.Crops(opening,r);
             BigInteger daily = (BigInteger)r.NeedPerMonth * a.People;
-            long until = RoundUp(daily * ((wait + 1) * Period - elapsed), (BigInteger)Period * r.People);
-            long bridge = RoundUp(daily * Math.Min(interval, r.SaleReserveMonths), r.People);
-            long gap = Math.Max(0, bridge - Math.Max(0, a.Grain - until));
+            long until, bridge, stock;
+            if (row.Numbers.TryGetValue("harvest_cut",out long cut))
+            {
+                if (cut != (long)due * Period) throw new InvalidOperationException("Inconsistent local harvest calendar.");
+                until = row.N("harvest_need");
+                long days = checked(row.N("harvest_meals") + (long)(next-due)*Period);
+                // Carry the fractional meal through the cut, rounding only
+                // after counting the two intervals on the same clock.
+                bridge = checked((long)((daily*days + row.N("meal_carry")) / ((BigInteger)Period*r.People)) - until);
+                stock = checked(row.N("grain_after_ration") + row.N("garden_after_ration") + row.N("relief_after_ration"));
+                row.Numbers["prod_next_cut"] = checked((long)next * Period);
+                row.Numbers["prod_bridge_need"] = bridge;
+            }
+            else
+            {
+                until = RoundUp(daily * ((due-period+1)*Period-elapsed), (BigInteger)Period*r.People);
+                bridge = RoundUp(daily * Math.Min(next-due, r.SaleReserveMonths), r.People);
+                stock = a.Grain;
+            }
+            long gap = Math.Max(0, bridge - Math.Max(0, stock - until));
             row.Numbers["prod_grain_gap"] = gap;
+            // A long-range deficit is not an order to displace every
+            // workshop. Beyond the near reserve, protect only a volume
+            // this district has demonstrated it can actually produce.
+            // Unknown opening history and a failed harvest both leave the
+            // near floor in force. Keep the uncapped gap for the actor.
+            long near = RoundUp(daily * Math.Min(next-due, r.SaleReserveMonths), r.People);
+            long attainable = old.N("prod_last_cut") > 0 ? old.N("prod_last_yield") : 0;
+            long protectedNeed = Math.Min(bridge,Math.Max(near,attainable));
+            gap = Math.Max(0,protectedNeed-Math.Max(0,stock-until));
+            row.Numbers["prod_protected_gap"] = gap;
             long reference = r.People - (long)((BigInteger)r.People * r.N("dependent_share_bp") / 10000);
             BigInteger potential = (BigInteger)r.YieldPerMonth * area * r.YieldByMonthBp[harvest - 1];
             if (old.Numbers.TryGetValue("soil_next_bp", out long yieldBp))
@@ -196,6 +216,7 @@ namespace MingMo.Core.Continuity
                     row.Numbers["prod_cycle_limit"] = old.N("prod_cycle_limit");
                     row.Numbers["prod_cycle_area"] = old.N("prod_cycle_area");
                 }
+                row.Numbers["prod_last_cut"] = old.N("prod_last_cut");
                 row.Numbers["prod_last_yield"] = old.N("prod_last_yield");
                 row.Numbers["prod_last_workers"] = old.N("prod_last_workers");
                 row.Numbers["prod_requested"] = wanted;
