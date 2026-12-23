@@ -65,3 +65,11 @@ python -B tools/v5_workflow.py v5 --out ../v6-replay --only identity clock pytho
 ## V6-004　待复核的旧证据
 
 `python -B tools/v5_clock_audit.py` 和 `python -B tools/v5_time_scope.py --current` 已重新定位 124 项，旧分类没有随定位自动升级。首先核 R03.flow、R06.health 和本轮影响的 R15、R16。旧档读取、开关、历史留出资料与逐项动态证据仍开放。下一项普通世界工作是 V6-005，核总量下界与家庭能动用的资源之间的差异，再追到真实劳动、下一季收成和再次停工。
+
+## 2026-12-23　主线复核和跨域排查
+
+**V6-102 已复核。** [PR #31](https://github.com/elliotten99/MingMo_Croe/pull/31) 的独立复核以旧核和同一观察器分别重建。两份 152 区月记录与首轮原账逐字节吻合。超额 28 → 0、实用超额 2 → 0，可征额变化 18 个区月，已知回报变化 15 个区月。新核 61 日五路回放一致。[分支检查](https://github.com/elliotten99/MingMo_Croe/actions/runs/51199528505)和 [PR 检查](https://github.com/elliotten99/MingMo_Croe/actions/runs/51203549637)均在两平台通过。主线提交 `57acf27af7425cc34231dfb702028fee60ae18f5` 与受审 `9c9d94e` 文件树相同。自然样本未出现迁入复核实班，正案卷仅一个区月。迁入预约后缺岗、复岗另留受控复验。
+
+**V6-004 继续。** 主线运行 `python -B tools/v5_time_scope.py --current` 和 `python -B tools/v5_clock_audit.py` 定位 124 项。另用两条命令各加 `--book` 对照七卷冻结原件，哈希和条文位置均通过。再跑 `python -B tools/v5_clock_probe.py` 核对 CLI 停表、读回、日界、收付冲突、真实交接、月末、播种和地图开关。R03 的河段在途和 R06 的分组营养仍需分项动态证据。未据静态定位认定旧档、历史校准、留出样本或全部责任通过。
+
+**V6-005 提前启动。** 见[粮食、劳动与次季供给](FOOD_LOOP.md)。同一开局出现了两类代价。错过询价可能提前失工，抢在收获前调走粮食也可能让供方更早断粮。按两地和全域的实际读数同时验收。

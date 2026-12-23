@@ -1,6 +1,6 @@
 # V6 世界重构协作区
 
-[排期、待办与可领工作](BOARD.md) · [核心设计](DESIGN.md) · [全域责任](DOMAINS.md) · [进展记录](PROGRESS.md) · [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)
+[排期、待办与可领工作](BOARD.md) · [核心设计](DESIGN.md) · [全域责任](DOMAINS.md) · [粮食与劳动](FOOD_LOOP.md) · [进展记录](PROGRESS.md) · [Issue #9](https://github.com/elliotten99/MingMo_Croe/issues/9)
 
 ## 先看这里
 
