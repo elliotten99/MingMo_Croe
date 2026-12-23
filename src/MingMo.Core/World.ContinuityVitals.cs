@@ -226,9 +226,20 @@ namespace MingMo.Core
                         throw new InvalidOperationException("Traveller age and arrival margin disagree");
                     pair.Value.Arrive(incoming);
                 }
+                // Untagged local migration may change the age margin. It
+                // cannot reclassify a travelling adult as a local child.
+                long atHome = people - local.N("ration_away");
+                pair.Value.Reconcile(atHome,atHome - family.N("dependents"),day);
                 if (crews.TryGetValue(id,out var crew))
+                {
+                    if (crew.S("phase") != "home")
+                    {
+                        var fit = pair.Value.Fit();
+                        local.Numbers["resident_light_home"] = fit.Light;
+                        local.Numbers["resident_full_home"] = fit.Full;
+                    }
                     pair.Value.Arrive(NutritionCohorts.Read(crew));
-                pair.Value.Reconcile(people,people - family.N("dependents"),day);
+                }
                 if (pair.Value.Debt != checked(local.N("nutrition_after_meal") - vital.N("nutrition_debt_removed") -
                     local.N("nutrition_debt_out") + local.N("nutrition_debt_in")))
                     throw new InvalidOperationException("Lost nutrition burden at " + id);

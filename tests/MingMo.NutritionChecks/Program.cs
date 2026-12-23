@@ -289,6 +289,8 @@ internal static class Program
             Check((long)type.GetProperty("Debt").GetValue(book)==0 &&
                 trip.N("nutrition_debt_total")== (day==3 ? 1500 : day*1000),
                 "crew burden rotated onto a different resident");
+            var present=((long Light,long Full))type.GetMethod("Fit").Invoke(book,null);
+            Check(present.Light==9 && present.Full==9, "traveller debt reduced home capacity");
             type.GetMethod("Arrive").Invoke(book,new[]{away});
         }
     }

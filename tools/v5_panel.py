@@ -962,6 +962,17 @@ def service_accounts(row, prior, regions, counts):
             if home:
                 pay[before['Text'][key]] += prev[wage]
         if not home:
+            # Crew strata stay inside the origin's resident ledger. Subtract
+            # their exact loads before rounding home work and care margins.
+            nutrition(n,hands,hands)
+            present = local.copy()
+            for key,value in n.items():
+                if key.startswith('nutrition/') or key in ('nutrition_adults','nutrition_people','nutrition_debt_total'):
+                    present[key] -= value
+                    if present[key]==0 and key.startswith('nutrition/'):
+                        del present[key]
+            require(nutrition(present,local['nutrition_people']-hands)==
+                    (local['resident_light_home'],local['resident_full_home']), 'present roster '+origin)
             away[origin] += hands
         counts['service_worker_days_away'] += hands
 
@@ -1715,11 +1726,16 @@ def health(row, prior, regions, counts):
                     'health arrival '+site)
         if not n['provisional_out']:
             require(all(n[k+'_out']==out[k] for k in ('cases','shifts','light')), 'health departure '+site)
-        away = prior['frame']['local/'+site]['Numbers'].get('crew_away',0)
+        last_home = prior['frame']['local/'+site]['Numbers']
+        away = last_home.get('crew_away',0)
         require(local['journey_workers']==away and 0<=away<=local['house_occupied']<=adults,
                 'absent workers '+site)
-        free = min(adults-local['house_occupied'],max(0,local['house_light_fit']-away))
-        limit = max(0,min(local['house_full_fit']-away,adults-local['house_occupied']-old['light']))
+        light = last_home.get('resident_light_home', max(0,local['house_light_fit']-away))
+        full = last_home.get('resident_full_home', max(0,local['house_full_fit']-away))
+        require(not away or (light,full)==(local['house_present_light'],local['house_present_full']),
+                'home fit '+site)
+        free = min(adults-local['house_occupied'],light)
+        limit = max(0,min(full,adults-local['house_occupied']-old['light']))
         unit = spec['Numbers']['care_labor_per_slot']
         require(n['waiting_open']==local['house_waiting_present'] and old['light']==local['house_light_only'] and
                 q['workers']==unit*n['household']<=local['house_care_offered'] and

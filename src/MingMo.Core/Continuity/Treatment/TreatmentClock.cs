@@ -118,6 +118,8 @@ namespace MingMo.Core.Continuity
             long seats = region.N("care_slots"), medical = region.N("medicine_care_slots");
             long free = local.N("house_care_pool"), fit = local.N("house_light_fit");
             long away = local.N("journey_workers");
+            long lightHere = local.N("house_present_light",Math.Max(0,fit-away));
+            long fullHere = local.N("house_present_full",Math.Max(0,local.N("house_full_fit")-away));
             long full = local.N("house_full_limit", local.N("house_full_fit"));
             if (prior.N("day") != day - 1 || local.N("day") != day || waiting < 0 ||
                 waiting > adults || waiting != local.N("house_waiting_present") || unit <= 0 ||
@@ -126,8 +128,10 @@ namespace MingMo.Core.Continuity
                 local.N("house_occupied") < waiting || local.N("house_occupied") > adults ||
                 local.N("house_qualified_present") < 0 || local.N("house_qualified_present") > adults ||
                 away < 0 || away > local.N("house_occupied") ||
-                free != Math.Min(Math.Max(0, fit - away), adults - local.N("house_occupied")) ||
-                full < 0 || full > Math.Max(0, local.N("house_full_fit") - away) ||
+                lightHere < 0 || lightHere > Math.Min(fit,adults-away) || fullHere > lightHere ||
+                fullHere > local.N("house_full_fit") ||
+                free != Math.Min(lightHere, adults - local.N("house_occupied")) ||
+                full < 0 || full > fullHere ||
                 region.N("care_need_bp") < 0 || region.N("care_need_bp") > 10000 ||
                 frailty < 0 || frailty > 10000 || prior.N("carry") < 0 || prior.N("carry") >= Scale)
                 throw new ArgumentException("Invalid daily service cut");
