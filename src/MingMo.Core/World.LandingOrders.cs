@@ -41,6 +41,17 @@ namespace MingMo.Core
                 Math.Min(row.N("hands"),places+dedicated)-(held.TryGetValue(edge,out long used)?used:0)));
         }
 
+        // At close the local meal, freight, harvest and returning packs have
+        // posted. Count stores once, against meals from tomorrow through the
+        // next harvest. The noon forecast can already be stale at this cut.
+        private long LandingMealGap(int day,Account account)
+        {
+            if(!seasonalProvision)return 0;
+            long stock=checked(account.Grain+account.N(AidStock)+account.N(GardenClock.Stock));
+            var next=UntilHarvest(account.Id,account.People,checked(day+1),account.N(Remainder),stock,false);
+            return Math.Max(0,next.need-stock);
+        }
+
         // A proposal is prepared at the close. Only local evidence and
         // physically delivered messages can enter the subscriber's choice.
         private void OfferLandingWork(int day,DomainState frame)
@@ -77,6 +88,8 @@ namespace MingMo.Core
                     docket.Text["reason"]=hands<=0?"no_residents_free":cash<=0?"no_free_cash":"estate_hold";
                     continue;
                 }
+                long gap=LandingMealGap(day,account);
+                docket.Numbers["meal_gap"]=gap;
                 var manager=Participant(frame,home,"steward",1,day);
                 var alternatives=new List<Record>();
                 var offersById=new Dictionary<string,Record>(StringComparer.Ordinal);
@@ -158,7 +171,14 @@ namespace MingMo.Core
                     long stake=checked(recoverable+delayCost);
                     long risk=away?DaysRequired(call.N("delivery_stop"))+1:0;
                     if(away && call.N("ordinary_available")>0)risk+=DaysRequired(call.N("delivered_at")-call.N("sent_at"));
-                    var option=OptionFor(id,action,call.S("site"),home,stake,checked(wages+pack),risk);
+                    // GrainMarket.Quote's best ordinary price is one silver
+                    // per portion. This bounds purchasing power, not an offer
+                    // or a guaranteed delivery. Only the extra exposed meals
+                    // count against this bid. They never debit another wage.
+                    long displaced=Math.Min(gap,cash)-Math.Min(gap,cash-wages);
+                    docket.Numbers["quoted_wages/"+id]=wages;
+                    docket.Numbers["displaced/"+id]=displaced;
+                    var option=OptionFor(id,action,call.S("site"),home,stake-displaced,checked(wages+pack),risk);
                     alternatives.Add(option);
                     quote.Text["undertaking"]=action;
                     quote.Text["employer"]=home;
@@ -182,8 +202,7 @@ namespace MingMo.Core
                     continue;
                 }
                 var actor=Outlook(manager,local,day,8);
-                long reserve=Math.Max(0,local.N("harvest_gap")-account.Grain);
-                alternatives.Add(OptionFor("keep","keep_reserve",home,home,Math.Min(cash,reserve),0));
+                alternatives.Add(OptionFor("keep","keep_reserve",home,home,0,0));
                 var chosen=LocalChoice.Select(actor,day,home,"resume_deliveries",alternatives);
                 frame.Rows.Add(Judgment+home+"/carrier",chosen);
                 docket.Text["reason"]=chosen.S("reason");
