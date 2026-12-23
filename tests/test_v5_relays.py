@@ -9,6 +9,39 @@ import v5_relays as audit
 
 
 class RelayChecks(unittest.TestCase):
+    def test_funded_order_growth_wait_and_partial_dispatch(self):
+        route = 'a>b'
+        ticket = 'granary/order/'+route
+        terms = dict(stage='at_market', seller='a', quote='q')
+        before = dict(ordered_day=1, broker_day=2, expires=9, unit_price=1, escrow=30,
+                      refusal_day=3, refusal_days=1, refusal_units=20, refusal_peak=20, refusal_new=20)
+        current = dict(before, refusal_day=4, refusal_days=2, refusal_units=24,
+                       refusal_peak=24, refusal_new=4, unclaimed=30)
+        prior = dict(frame={ticket:dict(Text=terms,Numbers=before)})
+        order = dict(Text=terms.copy(),Numbers=current)
+        row = dict(day=4, frame={ticket:order,'traffic_edge/'+route:dict(Numbers={'denied/a':24})})
+        self.assertEqual(audit.investment_queue(row,prior)['a'],
+                         Counter(grain_new=4,grain_repeat=20,grain_backlog=24,grain_wait_days=2))
+        order['Text']['stage'] = 'cargo'
+        self.assertEqual(audit.investment_queue(row,prior)['a'], Counter(grain_new=4,grain_repeat=20))
+        for key,value in (('refusal_days',3),('refusal_peak',30),('refusal_new',24),('unclaimed',23)):
+            saved = current[key]
+            current[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'order refusal'):
+                audit.investment_queue(row,prior)
+            current[key] = saved
+
+    def test_marginal_timber_only_counts_backed_work(self):
+        work = {'prod_wip/04~00001/iron_tools':2,'prod_wip/07/practice':1,'prod_ready/iron_tools':1}
+        stock = dict(ore=1)
+        prior = dict(day=30,frame={'local/a':dict(Numbers=work)},accounts={'a':dict(SectorStock=stock)})
+        self.assertEqual(audit.timber_risk(prior,'a',2),(4*audit.SHIFT+1,1,0))
+        self.assertEqual(audit.timber_risk(prior,'a',3),(0,1,1))
+        prior['day'] = 29
+        self.assertEqual(audit.timber_risk(prior,'a',1),(30*audit.SHIFT,1,0))
+        stock['ore'] = 0
+        self.assertEqual(audit.timber_risk(prior,'a',2),(0,0,1))
+
     def test_refusal_never_counts_as_transit(self):
         edge = 'jianghuai>songjiang'
         row = dict(frame={'traffic_edge/'+edge: dict(Numbers={'denied/jianghuai': 2, 'nanjing': 1}),

@@ -20,6 +20,7 @@ namespace MingMo.Core
             {
                 var r=frame.Row(CarrierClock.Prefix+id);
                 r.Text["region"]=id;
+                r.Numbers["investment_memory"]=0;
                 SetRoster(id,r,first.Rows["local/"+id]);
             }
         }
@@ -50,7 +51,7 @@ namespace MingMo.Core
                 long free=HouseholdShifts.Left(local);
                 var row=CarrierClock.Prepare(prior.Rows[key]);
                 string task=legacy || free==0?CarrierClock.LegacyAssignment(row,timber):
-                    ChooseRelayWork(plan,id,day,row,free,timber);
+                    ChooseRelayWork(plan,closed,id,day,row,free,timber);
                 long held=CarrierClock.Reserve(row,task,free,timber);
                 local.Numbers["carrier_workers"]=row.N("workers");
                 local.Numbers["timber_held"]=(pledge?1:0)+held;
@@ -78,12 +79,14 @@ namespace MingMo.Core
             if(day%30==0 && state.Batches[state.Month].Facts.TryGetValue("carrier_requests",out var refused))
                 foreach(var fact in refused)
                     RecordPassage(frame,fact.S("edge"),fact.Subject,"denied",fact.N("attempted"));
+            var refusedOrders=Orders(frame).Where(o=>o.N("refusal_day")==day)
+                .ToLookup(o=>o.S("seller"),StringComparer.Ordinal);
             foreach(string id in opening.Regions.Keys)
             {
                 var r=frame.Rows[CarrierClock.Prefix+id];
                 frame.Rows.TryGetValue(CarrierClock.Traffic+id,out var traffic);
                 CloseRelayJudgment(frame,id,r);
-                CarrierClock.Observe(r,traffic,day);
+                CarrierClock.Observe(r,traffic,day,refusedOrders[id]);
                 SetRoster(id,r,frame.Rows["local/"+id]);
                 if(r.N("equipment")+r.N("retired")!=r.N("timber_used") ||
                    r.N("wear")+r.N("maintained")!=r.N("outbound_total")+r.N("through_total")+r.N("inbound_total"))

@@ -79,7 +79,10 @@ namespace MingMo.Core
                         long demand = Math.Min(stock, Math.Min(row.N("unclaimed"), row.N("escrow") / row.N("unit_price")));
                         var route = GrainPath(row,false);
                         if (demand > space && !IsClosed(route[0], CloseAt(day)))
+                        {
                             RecordPassage(plan, route[0], source.Key, "denied", demand - space);
+                            Continuity.CarrierClock.Refused(row, day, demand - space);
+                        }
                     }
                     if (quantity == 0)
                     {
