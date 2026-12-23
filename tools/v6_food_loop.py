@@ -1,6 +1,6 @@
 """Trace food, care, farm work and harvest from one ordinary V5 panel.
 
-python -B tools/v6_food_loop.py RUN.jsonl.gz > PRIVATE.json
+python -B tools/v6_food_loop.py RUN.jsonl.gz [--onset] > PRIVATE.json
 
 Requires the sibling manifest, current core and runner, normal plain or whole
 opening, and default policy inputs. Output retains the V6 work window schema.
@@ -17,8 +17,10 @@ from pathlib import Path
 
 if __package__:
     from . import v5_panel as panel, v6_work_windows as windows
+    from .v6_onset import Decisions
 else:
     import v5_panel as panel, v6_work_windows as windows
+    from v6_onset import Decisions
 
 
 LIMITS = [
@@ -154,12 +156,14 @@ def link(track, days, harvests):
                               next_harvest_day=dates[index] if index < len(dates) else None)
 
 
-def daily(rows, manifest):
+def daily(rows, manifest, onset=False):
+    decisions = None
     sites, months, harvests = {}, {}, {}
     food = dict(first_deficit=None, peak_day=None, minimum_gap=0, daily=[])
     totals = Counter()
 
     def observe():
+        nonlocal decisions
         for day, row in enumerate(rows):
             # Let the existing clock, opening, roster, stock and shortage checks
             # consume the same frame before interpreting its food observations.
@@ -171,7 +175,11 @@ def daily(rows, manifest):
                     initial = sum(a['Produced'] for a in row['accounts'].values())
                     for site in row['header']['regions']:
                         sites[site], months[site], harvests[site] = [], Counter(), {}
+                    if onset:
+                        decisions = Decisions(sites)
                     continue
+                if decisions:
+                    decisions.observe(row["frame"], day)
                 for site, days in sites.items():
                     days.append(region_day(row, site, months[site]))
                 if row['batch'] is not None:
@@ -191,10 +199,19 @@ def daily(rows, manifest):
     result = windows.daily(observe(), manifest)
     for site, track in result['regions'].items():
         link(track, sites[site], harvests[site])
-    return dict(result, food=food, sowing=None, limitations=windows.LIMITS + LIMITS)
+        if decisions:
+            track['previous_meal'] = decisions.attach(site, track['windows'])
+    limits = windows.LIMITS + LIMITS
+    if decisions:
+        limits.append('Compare populated positive-capacity days followed by a populated day. '
+                      'Empty means zero regional staple after issue, before subsequent receipts. '
+                      'Orders open at close include only signed purchases without delivery or refund. '
+                      'First-day facts may post later than the roster. These are repeated observations, '
+                      'not independent events, actor knowledge or proof of causation.')
+    return dict(result, food=food, sowing=None, limitations=limits)
 
 
-def analyze(path):
+def analyze(path, onset=False):
     panel.require(path.name.endswith('.jsonl.gz'), 'expected a daily V5 panel')
     meta = json.loads(path.with_suffix('').with_suffix('.manifest.json').read_text(encoding='utf-8'))
     panel.require(isinstance(meta, dict) and windows.count(meta.get('seed')) and
@@ -213,10 +230,12 @@ def analyze(path):
                       'unexpected panel identity or digest')
         raw.seek(0)
         with gzip.GzipFile(fileobj=raw) as stream:
-            return daily(decode(stream), meta)
+            return daily(decode(stream), meta, onset=onset)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('input', type=Path)
-    print(json.dumps(analyze(parser.parse_args().input), sort_keys=True))
+    parser.add_argument('--onset', action='store_true', help='compare retained and lost capacity by prior meal')
+    args = parser.parse_args()
+    print(json.dumps(analyze(args.input, args.onset), sort_keys=True))

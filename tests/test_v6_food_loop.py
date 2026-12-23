@@ -51,6 +51,17 @@ class FoodLoopTests(unittest.TestCase):
     def report(self, rows):
         return food.daily(rows, dict(self.key, days=len(rows)-1))
 
+    def test_onset_uses_same_checked_windows(self):
+        rows = records([1, 1, 0, 1])
+        for row in rows[1:]:
+            for _, local in food.panel.entries(row, 'local/'):
+                local['Numbers'].update(grain_after_ration=0, harvest_gap=4, house_light_fit=1)
+        result = food.daily(rows, dict(self.key, days=4), onset=True)
+        a = result['regions']['a']
+        self.assertEqual(a['previous_meal']['empty'], dict(lost=1, retained=1))
+        self.assertIsNone(a['windows'][0]['onset']['first_no_light'])
+        self.assertEqual(result['regions']['b']['previous_meal']['empty']['retained'], 3)
+
     def test_meals_before_harvest_and_running_peak(self):
         rows = records([1]*31)
         rows[0]['accounts']['store'] = dict(Grain=0, relief_grain=10, Produced=12)

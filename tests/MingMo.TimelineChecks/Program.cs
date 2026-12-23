@@ -1,4 +1,4 @@
-// Verify that an entire linked world has a single daily history, independent
+// Verify that an entire world has a single daily history, independent
 // of how a caller consumes time, requests views or reloads mid-schedule.
 using System.Globalization;
 using System.Security.Cryptography;
@@ -11,7 +11,11 @@ int through=args.Length==0 ? 61 : int.Parse(args[0]);
 long seed=args.Length<2 ? 0 : long.Parse(args[1]);
 if(through<2)throw new ArgumentException("Need at least two days");
 const long Day=World.SecondsPerDay;
-var options=WholeWorld.Prepare(new WorldOptions{StartYear=1627,Seed=seed});
+if(args.Length>3 || (args.Length==3 && args[2]!="--plain"))
+    throw new ArgumentException("Usage: [days [seed [--plain]]]");
+bool whole=args.Length<3;
+var input=new WorldOptions{StartYear=1627,Seed=seed};
+var options=whole ? WholeWorld.Prepare(input) : Game.PrepareNewOptions(input,Game.WorldBaseline);
 var opening=Geography.Create(options);
 World Create()=>Game.OpenNew(options,Game.WorldBaseline);
 void Check(bool pass,string why){if(!pass)throw new InvalidDataException(why);}
@@ -93,7 +97,7 @@ foreach(string mode in new[]{"single","xun","daily","interrupt"})
     string hash=w.StateHash();
     targetHash??=hash;
     Check(hash==targetHash,mode+" terminal state changed");
-    Console.WriteLine(JsonSerializer.Serialize(new {mode,through,steps,verified,seed,source=SourceIdentity.Sha256,
+    Console.WriteLine(JsonSerializer.Serialize(new {mode,through,steps,verified,seed,whole,source=SourceIdentity.Sha256,
         restores=mode=="interrupt"?restores:0,at=target,state=hash,
         days=Convert.ToHexString(running.GetHashAndReset()).ToLowerInvariant()}));
 }
