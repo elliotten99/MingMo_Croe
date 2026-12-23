@@ -41,6 +41,36 @@ class PanelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'freight arrival time'):
             panel.freight_clock(4,1,1,n,'settled','settled',True,'lot')
 
+    def test_return_letter_fee_moves_once(self):
+        import v5_panel as panel
+        from collections import Counter
+        from copy import deepcopy
+        wallet, key = 'member/c', 'granary/order/A>B'
+        order = dict(Text=dict(buyer='B',seller='A',return_authority='signed',return_courier=wallet,
+                               return_intent='post',stage='return_post',return_choice='entrust'),
+                     Numbers=dict(order_sent_day=7,return_fee_limit=1))
+        crew = dict(Text={'phase':'returning','region':'B','origin':'A','service':'A>B','member/0':wallet,
+                          'post_order':key,'post_authority':'signed','post_intent':'post','post_courier':wallet},
+                    Numbers=dict(hands=1,post_held=1))
+        frame = {key:order,wallet:dict(Numbers=dict(wage_floor=1))}
+        before = dict(Text=dict(phase='on_site'),Numbers={})
+        debits, pay = Counter(), Counter()
+        panel.return_post(7,frame,before,crew,debits,pay)
+        panel.return_post(8,frame,crew,crew,debits,pay)
+        self.assertEqual((dict(debits),dict(pay)),({(86400,'B','Silver'):1},{}))
+        arrival = deepcopy(crew)
+        arrival['Text']['phase']='home'
+        arrival['Numbers'].update(post_held=0,post_paid=1,home_at=746000)
+        order['Text']['stage']='at_market'
+        order['Numbers'].update(return_received_at=746000,return_fee_paid=1)
+        panel.return_post(9,frame,crew,arrival,debits,pay)
+        self.assertEqual((dict(debits),dict(pay)),({(86400,'B','Silver'):1},{wallet:1}))
+        for bad in (dict(post_held=1),dict(post_paid=0),dict(home_at=746001)):
+            tampered = deepcopy(arrival)
+            tampered['Numbers'].update(bad)
+            with self.assertRaises(ValueError):
+                panel.return_post(9,frame,crew,tampered,debits,pay)
+
     def test_escort_pack_and_home_fraction(self):
         import v5_panel as panel
         spec = dict(People=2, NeedPerMonth=5)

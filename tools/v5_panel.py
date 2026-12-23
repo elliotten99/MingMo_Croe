@@ -790,6 +790,41 @@ def travel_meal(previous, current, spec, active, returned):
     return left if returned else 0
 
 
+def return_post(day, frame, before, crew, debits, pay):
+    """The host pays at embarkation. The courier earns the fee upon physical return."""
+    t, n = crew['Text'], Counter(crew['Numbers'])
+    old, prev = before['Text'], Counter(before['Numbers'])
+    key = t.get('post_order')
+    if not key:
+        require(not old.get('post_order') and not n['post_held'] and not n['post_paid'], 'lost return post')
+        return
+    require(key == 'granary/order/'+t['service'] and key in frame, 'return post order')
+    order = frame[key]
+    p, q = order['Text'], Counter(order['Numbers'])
+    courier = t['post_courier']
+    fee = frame[courier]['Numbers']['wage_floor']
+    home = t['phase']=='home'
+    require(courier in {t['member/'+str(i)] for i in range(n['hands'])} and
+            p['buyer']==t['region'] and p['seller']==t['origin'] and
+            p['return_authority']==t['post_authority'] and p['return_choice']=='entrust' and
+            p['return_courier']==courier and p['return_intent']==t['post_intent'] and
+            0 < fee <= q['return_fee_limit'] == 1 and
+            (n['post_held'],n['post_paid']) == ((0,fee) if home else (fee,0)) and
+            q['return_fee_paid']==n['post_paid'] and q['return_received_at']==n['home_at'] and
+            (p['stage'],t['phase']) == (('at_market','home') if home else ('return_post','returning')),
+            'return post custody')
+    if q['order_sent_day']==day:
+        require(not home and old['phase']=='on_site' and not prev['post_held'], 'duplicate return post')
+        debits[86400,p['buyer'],'Silver'] += fee
+    else:
+        require(0 < q['order_sent_day'] < day and prev['post_held']==fee and
+                all(old.get(k)==t[k] for k in ('post_order','post_courier','post_intent','post_authority')),
+                'unfunded return post')
+    if home:
+        require((day-1)*86400 < n['home_at'] <= day*86400, 'early return pay')
+        pay[courier] += fee
+
+
 def service_accounts(row, prior, regions, counts):
     """Follow each evening reserve into released funds, crew custody and resident wallets."""
     day = row['day']
@@ -912,6 +947,7 @@ def service_accounts(row, prior, regions, counts):
             noon = (day-1)*86400+43200
             at_meal = min(station_seconds(before)[int(back)],noon-start)
             active = at_meal>prev.get('leg_elapsed',0)
+        return_post(day,frame,before,crew,debits,pay)
         credits[origin,'Grain'] += travel_meal(prev,n,regions[origin],active,home)
         local = Counter(frame['local/'+origin]['Numbers'])
         require((local['ration_away'],local['ration_away_need'],local['ration_away_served']) ==
@@ -1392,6 +1428,8 @@ def stocks(r, pending):
         for _, record in entries(r,prefix):
             n = record['Numbers']
             quantities['Silver'] += n.get(silver,0)
+            if prefix == 'outstation/':
+                quantities['Silver'] += n.get('post_held',0)
             if grain:
                 quantities['Grain'] += n[grain]
     for pool in pending.values():
