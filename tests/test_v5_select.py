@@ -18,6 +18,22 @@ class SelectionTests(unittest.TestCase):
     def names(self, *paths):
         return selector.select(paths)[0]
 
+    def test_meal_decisions_reach_land_and_actual_harvest(self):
+        for source in ("World.Kitchen", "World.DailyHouseholdFood", "World.ContinuityRations",
+                       "LandTenure", "RegionalProduction"):
+            with self.subTest(source=source):
+                self.assertTrue({"FieldAreaChecks", "WorksiteChecks", "RationChecks"} <=
+                                set(self.names(CORE + source + ".cs")))
+
+    def test_local_capability_and_paid_order_readers(self):
+        for source in ("World.Kitchen", "World.DailyHouseholdFood", "World.ContinuityRations",
+                       "Continuity/Households/HouseholdClock"):
+            self.assertTrue({"SocialDayChecks", "KinChecks", "TeachingChecks"} <=
+                            set(self.names(CORE + source + ".cs")))
+        for source in ("World.GrainBuyer", "World.GrainMandate", "Continuity/Grain/Handback"):
+            self.assertTrue({"GrainBuyerChecks", "IntroductionChecks", "GrainMandateChecks"} <=
+                            set(self.names(CORE + source + ".cs")))
+
     def test_reach_and_compound_inputs(self):
         self.assertTrue({"WaterChecks","ReachChecks","WarningChecks"} <=
                         set(self.names(CORE+"Continuity/Water/WaterClock.cs")))

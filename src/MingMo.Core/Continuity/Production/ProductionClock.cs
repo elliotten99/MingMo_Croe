@@ -10,9 +10,31 @@ namespace MingMo.Core.Continuity
     internal static partial class ProductionClock
     {
         internal const int Period = 30;
+        internal static long PeriodSeconds => (long)Period * Shift;
+
+        // Older windows only carry whole worker equivalents. An observed
+        // zero is a real limit. A missing stage has no limit yet.
+        private static long CycleSeconds(Record row, bool measured, long fallback)
+        {
+            string key = measured ? "prod_cycle_intensity_seconds" : "prod_cycle_seconds";
+            if (row.Numbers.TryGetValue(key, out long seconds)) return seconds;
+            return row.Numbers.TryGetValue(measured ? "prod_cycle_intensity" : "prod_cycle_limit", out long workers)
+                ? checked(workers * PeriodSeconds) : fallback;
+        }
 
         private static long RoundUp(BigInteger amount, BigInteger per) =>
             checked((long)((amount + per - 1) / per));
+
+        // Retain one settlement per local harvest season. It is posted at the
+        // close, so today's plan can only consult the previous day's record.
+        internal static void RecordHarvest(Record row, int season, long day, long grain, long seconds)
+        {
+            string suffix = season.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            row.Numbers["prod_last_cut"] = row.Numbers["prod_cut/" + suffix] = day;
+            row.Numbers["prod_last_yield"] = row.Numbers["prod_yield/" + suffix] = grain;
+            row.Numbers["prod_last_workers"] = row.Numbers["prod_workers/" + suffix] = seconds / PeriodSeconds;
+            row.Numbers["prod_last_seconds"] = row.Numbers["prod_seconds/" + suffix] = seconds;
+        }
 
         // A sales reserve protects a seller. It cannot tell a farmer how
         // long the next crop must feed the district. No future harvest,
@@ -63,9 +85,25 @@ namespace MingMo.Core.Continuity
             int shift = World.ProductiveSeconds(World.SecondsPerDay);
             long target = RoundUp((BigInteger)gap * reference * r.N("land_units") * 10000 * shift, potential);
             row.Numbers["prod_crop_required_seconds"] = target;
-            long last = old.N("prod_last_yield");
-            if (last > 0)
-                target = Math.Max(target, RoundUp((BigInteger)gap * old.N("prod_last_workers") * shift, last));
+            // Until the first comparable crop, the latest local settlement
+            // still informs the work rate. A known zero is not a missing cut,
+            // nor does it define a usable conversion from workers to grain.
+            string suffix = harvest.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            bool same = old.Numbers.TryGetValue("prod_cut/" + suffix, out long prior);
+            long receipt = same ? prior : old.N("prod_last_cut");
+            if (receipt > 0)
+            {
+                long grain = same ? old.Numbers["prod_yield/" + suffix] : old.N("prod_last_yield");
+                long workers = same ? old.Numbers["prod_workers/" + suffix] : old.N("prod_last_workers");
+                long seconds = old.N(same ? "prod_seconds/" + suffix : "prod_last_seconds", checked(workers * PeriodSeconds));
+                row.Numbers["prod_history_seconds"] = seconds;
+                row.Numbers["prod_history_cut"] = receipt;
+                row.Numbers["prod_history_yield"] = grain;
+                row.Numbers["prod_history_workers"] = workers;
+                if (same) row.Numbers["prod_history_gap"] = Math.Max(0, row.N("prod_grain_gap") - grain);
+                if (grain > 0)
+                    target = Math.Max(target, RoundUp((BigInteger)gap * seconds, (BigInteger)grain * Period));
+            }
             row.Numbers["prod_target_seconds"] = Math.Min(checked(a.People * shift), target);
             return RoundUp(row.N("prod_target_seconds"), shift);
         }
@@ -77,22 +115,21 @@ namespace MingMo.Core.Continuity
         private static long StageRoom(Record old, Record row, int elapsed, long net, ref long cap, ref long target)
         {
             bool observed = row.Numbers.ContainsKey("prod_standing");
-            string key = observed ? "prod_cycle_intensity" : "prod_cycle_limit";
-            if (!old.Numbers.TryGetValue(key, out long limit)) return cap;
+            long limit = CycleSeconds(old, observed, -1);
+            if (limit < 0) return cap;
             long crew = row.N("prod_sowing_crew");
             if (old.N("prod_cycle_area", row.N("prod_area")) == 0) limit = 0;
             long worked = elapsed == 0 ? 0 : observed ? old.N("prod_intensity_seconds") : Seconds(old, "prod_farm");
-            long left = Math.Max(0, checked(limit * Period * Shift - worked));
+            long left = Math.Max(0, checked(limit - worked));
             row.Numbers["prod_stage_left_seconds"] = left;
 
             // Spare hands can work ahead against interruptions. When a
             // workshop actually competes, protect the pace still needed on
             // the remaining days. Today's weather has not happened yet.
-            long shifts = RoundUp(left, Shift);
             long pace = RoundUp(left, (Period - elapsed) * Shift);
             long useful = observed
-                ? RoundUp((BigInteger)shifts * (row.N("prod_standing") + crew), row.N("prod_area"))
-                : shifts;
+                ? RoundUp((BigInteger)left * (row.N("prod_standing") + crew), (BigInteger)row.N("prod_area") * Shift)
+                : RoundUp(left, Shift);
             cap = Math.Min(cap, Math.Max(crew, useful));
             long reserve = Math.Max(crew, pace);
             // The planted share scales the actual field crew only. The
@@ -230,17 +267,23 @@ namespace MingMo.Core.Continuity
                         throw new InvalidOperationException("Overcommitted workshop timber for "+id);
                     supply.SectorStock["timber"] = stock-row.N("timber_held");
                 }
+                // Preserve both actual field shifts and the work intensity
+                // on sparse stands before offering idle time to a second task.
+                long served = planted + crew;
+                long protectedWork = cap;
+                if (observed && served > 0)
+                    protectedWork = Math.Max(cap, (long)BigInteger.Min(net, ((BigInteger)cap * grain + served - 1) / served));
                 long assigned = Workshops(cut, r, supply, workshop, old, row, elapsed, ref offer, picking, cutting,
-                    net - competing, keepForField);
+                    net - competing, net - protectedWork, keepForField);
                 long farm = Math.Min(cap, net - assigned);
                 if (observed)
                 {
                     // Yield already multiplies by planted area. Measure work
                     // intensity on that share, never post it as extra shifts.
-                    long served = planted + crew;
-                    long intensity = served == 0 ? 0 : Math.Min(net - assigned,
-                        (long)((BigInteger)farm * grain / served));
-                    Count("prod_intensity_seconds", checked(intensity * (Shift - row.N("weather_farm_lost"))));
+                    long worked = Shift - row.N("weather_farm_lost");
+                    long intensity = served == 0 ? 0 : (long)BigInteger.Min(
+                        (BigInteger)(net - assigned) * worked, (BigInteger)farm * worked * grain / served);
+                    Count("prod_intensity_seconds", intensity);
                 }
                 if (assigned < 0 || assigned > offer || farm + assigned > net)
                     throw new InvalidOperationException("Concurrent occupations exceed net household time.");
@@ -249,13 +292,30 @@ namespace MingMo.Core.Continuity
                     row.Numbers["soil_other_area"] = (fiberActive ? cotton : 0) + (bastActive ? bast : 0) + row.N("garden_live");
                 if (!newCrop && old.Numbers.ContainsKey("prod_cycle_limit"))
                 {
-                    if (observed) row.Numbers["prod_cycle_intensity"] = old.N("prod_cycle_intensity");
+                    if (observed)
+                    {
+                        row.Numbers["prod_cycle_intensity"] = old.N("prod_cycle_intensity");
+                        row.Numbers["prod_cycle_intensity_seconds"] = CycleSeconds(old, true, 0);
+                    }
+                    row.Numbers["prod_cycle_seconds"] = CycleSeconds(old, false, 0);
                     row.Numbers["prod_cycle_limit"] = old.N("prod_cycle_limit");
                     row.Numbers["prod_cycle_area"] = old.N("prod_cycle_area");
+                }
+                foreach (int month in r.HarvestMonths)
+                {
+                    string suffix = month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (!old.Numbers.TryGetValue("prod_cut/" + suffix, out long priorCut)) continue;
+                    row.Numbers["prod_cut/" + suffix] = priorCut;
+                    row.Numbers["prod_yield/" + suffix] = old.Numbers["prod_yield/" + suffix];
+                    row.Numbers["prod_workers/" + suffix] = old.Numbers["prod_workers/" + suffix];
+                    if (old.Numbers.TryGetValue("prod_seconds/" + suffix, out long work))
+                        row.Numbers["prod_seconds/" + suffix] = work;
                 }
                 row.Numbers["prod_last_cut"] = old.N("prod_last_cut");
                 row.Numbers["prod_last_yield"] = old.N("prod_last_yield");
                 row.Numbers["prod_last_workers"] = old.N("prod_last_workers");
+                if (old.Numbers.TryGetValue("prod_last_seconds", out long recent))
+                    row.Numbers["prod_last_seconds"] = recent;
                 row.Numbers["prod_requested"] = wanted;
                 row.Numbers["prod_prep"] = checked(field + establish);
                 row.Numbers["prod_farm"] = farm;
@@ -287,9 +347,9 @@ namespace MingMo.Core.Continuity
         // The existing social and shelter settlement may have reduced the
         // month's usable workforce. Do not deduct the daily holds again.
         internal static long Allocate(Record window, long workers, long requested, long area,
-            string id, int day, int month, List<EnvironmentFact> facts, out long grainWorkers)
+            string id, int day, int month, List<EnvironmentFact> facts, out long grainSeconds)
         {
-            grainWorkers = workers;
+            grainSeconds = 0;
             if (window == null || !window.Numbers.ContainsKey("prod_days")) return requested;
             if (window.N("prod_days") != Period || window.N("prod_requested") != requested ||
                 window.N("prod_farm_days") + window.N("prod_industry_days") + window.N("prod_land_days") +
@@ -299,8 +359,11 @@ namespace MingMo.Core.Continuity
             long offered = Math.Min(requested, window.N("prod_industry_days") / Period);
             long effective = Math.Min(offered, Math.Max(0, workers - target));
             bool active = window.S("prod_stage") != "outside_calendar";
-            long stage = Math.Min(workers - effective, window.N("prod_farm_days") / Period);
-            if (active) grainWorkers = Math.Min(stage, window.N("prod_cycle_limit", stage));
+            // Apply both the social cutoff and the weakest stage in units
+            // of work, before projecting whole workers for public reports.
+            long available = checked((workers - effective) * PeriodSeconds);
+            long stage = Math.Min(available, Seconds(window, "prod_farm"));
+            if (active) grainSeconds = Math.Min(stage, CycleSeconds(window, false, stage));
             var fact = new EnvironmentFact { Kind = "field_work", Subject = id, Day = day, Month = month };
             var values = fact.Values;
             foreach (var entry in window.Numbers)
@@ -311,14 +374,17 @@ namespace MingMo.Core.Continuity
             values["effective_request"] = effective;
             values["excluded_window"] = requested - offered;
             values["excluded_at_cutoff"] = offered - effective;
-            values["farm_window"] = stage;
-            values["cycle_limit"] = active ? grainWorkers : 0;
+            values["farm_window"] = stage / PeriodSeconds;
+            values["farm_window_seconds"] = stage;
+            values["cycle_limit"] = grainSeconds / PeriodSeconds;
+            values["cycle_seconds"] = grainSeconds;
             values["cycle_area"] = active ? GrainArea(window, area) : 0;
             if (active && window.Numbers.TryGetValue("prod_intensity_seconds", out long seconds))
             {
-                long intensity = Math.Min(workers - effective, seconds / (Period * Shift));
-                grainWorkers = Math.Min(intensity, window.N("prod_cycle_intensity", intensity));
-                values["cycle_intensity"] = grainWorkers;
+                long intensity = Math.Min(available, seconds);
+                grainSeconds = Math.Min(intensity, CycleSeconds(window, true, intensity));
+                values["cycle_intensity"] = grainSeconds / PeriodSeconds;
+                values["cycle_intensity_seconds"] = grainSeconds;
                 values["prod_intensity_seconds"] = seconds;
             }
             values["active"] = active ? 1 : 0;

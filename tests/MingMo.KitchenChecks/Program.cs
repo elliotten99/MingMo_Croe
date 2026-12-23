@@ -18,6 +18,25 @@ World Start(bool whole=false,int? care=null,bool off=false,bool manual=false)
     return whole ? Game.OpenWorld(o) : Game.OpenNew(o,Game.WorldBaseline);
 }
 
+// A monthly fraction is not an executable saving. Compare both start
+// dates with unchanged mouths, the meal carry and no other food.
+var pantry=Start(true);
+var forecast=typeof(World).GetMethod("PantryCapacity",
+    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+void CheckProjection(string site,int day,long cut,long next,long stock,long carry,long startNow,long delayed)
+{
+    var a=pantry.State.Accounts[site];
+    a.Grain=stock;
+    a.Numbers["daily_household_remainder"]=carry;
+    long Preview(long after)=>(long)forecast.Invoke(pantry,new object[]{site,a,day,cut,after,3333L});
+    Need(Preview(day)==startNow && Preview(next)==delayed && Preview(cut-1)==0,
+        "pantry forecast lost the individual meal limit in "+site);
+    Need(a.Grain==stock && a.N("daily_household_remainder")==carry,"forecast consumed real stock");
+}
+CheckProjection("southeast",56,120,66,80,4032,21,18);
+CheckProjection("suzhou",66,150,75,107,0,29,30);
+Console.WriteLine("PASS indivisible meals, delay in both directions, no retrospective stock");
+
 foreach(bool whole in new[]{false,true})
 {
     var natural=Start(whole);
@@ -37,6 +56,21 @@ foreach(bool whole in new[]{false,true})
         break;
     }
     Need(saw>0,"no local response to a crop shortfall");
+    // Under unchanged stocks a migration filing can still wait while
+    // every feasible meal after the next local review is already too late.
+    var first=natural.ReadWorldDay().Rows;
+    var inland=first["local/central_plains"];
+    Need(inland.N("advance_warning")==0 && inland.N("harvest_gap")>inland.N("harvest_need")/3 &&
+        first.ContainsKey("kitchen/central_plains"),
+        "pantry decisions incorrectly waited for the mobility application window");
+    var early=first["kitchen/central_plains"];
+    Need(early.N("known_day")==saw && early.N("starts")==saw+1 &&
+        early.N("through")==first["review/central_plains"].N("through") &&
+        early.N("gap")>early.N("wait_capacity") && early.N("wait_capacity")>0 &&
+        inland.N("paced_grain")==0,"unexplained or retrospective early choice");
+    Need(first["local/jianghuai"].N("harvest_gap")>0 && !first.ContainsKey("kitchen/jianghuai"),
+        "later meals can still absorb this smaller deficit");
+    Need(!first.ContainsKey("kitchen/steppe"),"single-unit meals cannot be split");
     var off=Start(whole,off:true);
     var directed=Start(whole,manual:true);
     var now=Start(whole,care:100);

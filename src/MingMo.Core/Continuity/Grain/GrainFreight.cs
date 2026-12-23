@@ -298,7 +298,7 @@ namespace MingMo.Core
             foreach (var p in WithPrefix(frame, GrainOrder))
             {
                 var row = p.Value;
-                if (p.Key != GrainOrder+row.S("out") || !ValidGrainPath(row) ||
+                if (p.Key != GrainOrder+row.S("out") || !ValidGrainPath(row) || !ValidHandback(frame,row) ||
                     row.N("escrow") < 0 || row.N("ordered_day") > state.Day ||
                     (GrainMandate(row) ? !ValidGrainMandate(row) : row.N("requested") > row.N("offered")) ||
                     row.N("grain") > row.N("requested") ||

@@ -15,7 +15,7 @@ namespace MingMo.Core.Continuity
 
         private static long Workshops(MonthInput cut, RegionSpec r, Account a, Record prior, Record old,
             Record row, int elapsed, ref long offer, long cotton, long bast,
-            long outsideField, Func<string,string,long,bool> keepForField)
+            long outsideField, long outsideCrop, Func<string,string,long,bool> keepForField)
         {
             long free = offer;
             var tasks = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -23,18 +23,21 @@ namespace MingMo.Core.Continuity
             {
                 long count = Math.Min(n, free / cost);
                 if (count <= 0) return 0;
-                tasks.Add(kind, count);
+                tasks.TryGetValue(kind, out long scheduled);
+                tasks[kind] = scheduled + count;
                 free -= count * cost;
                 return count;
             }
 
+            List<string> reserve = null;
             if (free > 0 && r.N("sector_enabled") != 0)
             {
                 // Run the existing priority and input checks against closed
                 // stocks. This preview never publishes its issues or signals.
+                if (outsideCrop > 0 && row.N("harvest_gap") > 0) reserve = new List<string>();
                 var preview = new IndustrySettlement();
                 long jobs = RegionalProduction.Plan(cut, r, a, prior, new Record(), new DomainPlan(), preview,
-                    dailyOffer: free, extraction: row);
+                    dailyOffer: free, extraction: row, reserve: reserve);
                 Start("practice", jobs - preview.SectorProduced.Values.Sum());
                 foreach (var pair in preview.SectorProduced) Start(pair.Key, pair.Value);
             }
@@ -88,6 +91,14 @@ namespace MingMo.Core.Continuity
             // The trainee still needs the entire single finishing operation.
             if (row.N("craft_pair") == 1 && tasks.ContainsKey("finish") && free > trial)
                 used += Start("guide", 1);
+            // Only fill still-requested shifts after ordinary work, trial
+            // places and guidance. They accrue the same weather and WIP debt.
+            if (reserve != null)
+                foreach (string kind in reserve)
+                {
+                    if (free <= trial || used + trial >= outsideCrop) break;
+                    used += Start(kind, 1);
+                }
             row.Numbers["prod_candidate"] = trial;
             row.Text["prod_shop"] = prior.N("labor_requested") == 0 ? "no_request" :
                 offer == 0 ? "no_free_crew" : used == 0 ? "no_feasible_task" : "working";

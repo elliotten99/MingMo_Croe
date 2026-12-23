@@ -41,6 +41,154 @@ class PanelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'freight arrival time'):
             panel.freight_clock(4,1,1,n,'settled','settled',True,'lot')
 
+    def test_grain_factor_introduction(self):
+        import v5_panel as panel
+        from collections import Counter
+        from copy import deepcopy
+        edge, seat = 'market_introduction/V/1', 'member/B/factor/1'
+        key, vote = 'granary/order/'+edge, 'grain_choice/'+edge
+        routes = {k:dict(TravelDays=1) for k in ('B>V','V>A','A>V','V>B')}
+        offer = dict(Text=dict(out=edge,purpose='market_introduction',via='V',seller='A',buyer='B',
+                     stage='visible',back='B>V',broker_leg='V>A',seller_leg='A>V',local_leg='V>B',quote='q'),
+                     Numbers=dict(inquiry_day=1,heard_day=8,unit_price=2,offered=2))
+        previous = dict(day=8,frame={key:offer,'local/B':dict(Numbers={})})
+        order = deepcopy(offer)
+        order['Text'].update(stage='order',subscriber='agent',purchase_intent='buy',purchase_seat=seat)
+        order['Numbers'].update(requested=2,ordered_day=9,escrow=4,held_silver=4)
+        decision = dict(Text=dict(actor='agent',intent='buy',seat=seat,out=edge,choice='sign',basis='q',prior=''),
+                        Numbers=dict(day=9,risk=1,care=0,learned=0,heard=8,requested=2,days=5,first_meal_day=15,
+                            blind=0,charge=4,budget=10,cover=0,unfilled=0,exposure=0,score=5,
+                            **{'score:sign':5,'score:wait':1}))
+        row = dict(day=9,frame={key:order,vote:decision,
+             seat:dict(Text=dict(id='agent',region='B'),Numbers=dict(risk_basis=1,care_basis=0)),
+             'local/B':dict(Numbers=dict(opened_people=5,house_care_pool=1,house_light_fit=1))})
+        counts = Counter()
+        panel.grain_factors(row,previous,counts,routes)
+        self.assertEqual(1,counts['factor_signatures'])
+        self.assertEqual(4,panel.custody(row,9,counts)[1][36000,'B','Silver'])
+        for field in ('subscriber','purchase_intent','purchase_seat'):
+            forged = deepcopy(row)
+            del forged['frame'][key]['Text'][field]
+            del forged['frame'][vote]
+            with self.assertRaises(ValueError):
+                panel.grain_factors(forged,previous,Counter(),routes)
+        for name,field,value in [('local/B','house_care_offered',1),('local/B','journey_workers',1),
+                                  ('local/B','canal_today',1),('local/B','house_present_light',0),
+                                  (vote,'heard',9),(vote,'days',3),(vote,'blind',1),(key,'heard_day',7)]:
+            forged = deepcopy(row)
+            forged['frame'][name]['Numbers'][field] = value
+            with self.assertRaises(ValueError):
+                panel.grain_factors(forged,previous,Counter(),routes)
+        autonomous_off = deepcopy(row)
+        del autonomous_off['frame'][vote]
+        for field in ('subscriber','purchase_intent','purchase_seat'):
+            del autonomous_off['frame'][key]['Text'][field]
+        panel.grain_factors(autonomous_off,previous,Counter(),routes,personal=False)
+        aid = autonomous_off['frame'].pop(key)
+        aid['Text'].update(out='food_relief/V%3EB',purpose='food_relief')
+        panel.grain_factors(dict(day=9,frame={'granary/order/food_relief/V%3EB':aid}),previous,Counter(),routes)
+        # Without a signer the offer can remain visible without tying up cash.
+        idle = deepcopy(row)
+        del idle['frame'][vote]
+        idle['frame'][key] = deepcopy(offer)
+        idle['frame']['local/B']['Numbers']['house_care_offered'] = 1
+        panel.grain_factors(idle,previous,Counter(),routes)
+        idle['frame'][key]['Numbers']['escrow'] = 4
+        with self.assertRaises(ValueError):
+            panel.grain_factors(idle,previous,Counter(),routes)
+
+    def test_grain_factor_sealed_return(self):
+        import v5_panel as panel
+        from collections import Counter
+        from copy import deepcopy
+        key, memory = 'granary/order/A>B', 'grain_memory/A>B'
+        routes = {'B>A':dict(TravelDays=1), 'A>B':dict(TravelDays=2)}
+        token = 'homeward/granary%2Forder%2FA%3EB/345600'
+        ticket = dict(Text=dict(charter='B>A',ticket=key),Refs=['A>B'],Numbers=dict(places=1,left_at=345600))
+        order = dict(Text=dict(out='A>B',buyer='B',seller='A',edge='B>A',back='B>A',stage='order',
+                     subscriber='agent',purchase_intent='buy',purchase_seat='member/B/factor/1',quote='q'),
+                     Numbers=dict(ordered_day=3,order_sent_day=3,leg_start_day=3,leg_days=1,remaining=1,
+                                  heard_day=2,unit_price=2,requested=2,escrow=4,held_silver=4))
+        sent = dict(day=3,frame={key:deepcopy(order)})
+        order['Text'].update(stage='sealed_return',sealed_homeward=token)
+        order['Numbers'].update(leg_arrived_at=345600,unpresented_day=4,unpresented_at=345600,remaining=0)
+        away = dict(day=4,frame={key:deepcopy(order),token:ticket,
+                    'local/A':dict(Numbers=dict(house_light_fit=1,journey_workers=1))})
+        road = dict(day=5,frame={key:deepcopy(order),token:ticket})
+        order['Text']['stage'] = 'refunded'
+        order['Numbers'].update(sealed_home_at=518400,refunded_day=6,refund=4,held_silver=0,escrow=0)
+        receipt = dict(Text=dict(actor='agent',intent='buy',cause='q',outcome='unpresented'),
+                       Numbers=dict(learned=6,turnaround=3,asked=2,received=0))
+        home = dict(day=6,frame={key:order,memory:receipt,'returned/B>A':dict(Numbers=dict(places=1))})
+        counts = Counter()
+        for a,b in [(sent,away),(away,road),(road,home),(home,dict(day=7,frame={memory:receipt}))]:
+            panel.grain_factors(b,a,counts,routes)
+            holds, debits, credits = panel.custody(b,b['day'],counts)
+            self.assertEqual((4 if b['day']<6 else 0,0,4 if b is home else 0),
+                             (holds['Silver'],sum(debits.values()),credits['B','Silver']))
+        self.assertEqual((1,1,0,0),tuple(counts['factor_'+k] for k in ('receipts','unpresented','declined','unsent')))
+        def reject(old, new, change):
+            bad = deepcopy(new)
+            change(bad['frame'])
+            with self.assertRaises(ValueError):
+                panel.grain_factors(bad,old,Counter(),routes)
+        reject(sent,away,lambda f:f['local/A']['Numbers'].update(house_present_light=1))
+        reject(sent,away,lambda f:f[key]['Text'].update(return_courier='crew'))
+        reject(sent,away,lambda f:f[key]['Numbers'].update(unpresented_at=345599))
+        reject(sent,away,lambda f:f[token]['Refs'].clear())
+        reject(sent,away,lambda f:f[token]['Text'].update(charter='A>B'))
+        reject(away,road,lambda f:f.pop(key))
+        reject(away,road,lambda f:f.pop(token))
+        reject(away,road,lambda f:f.update({'homeward/copy':ticket}))
+        reject(away,road,lambda f:f[key]['Text'].update(subscriber='other'))
+        reject(away,road,lambda f:f.update({memory:receipt}))
+        reject(away,road,lambda f:f[key]['Numbers'].update(held_silver=3))
+        for field in ('broker_day','mandate_review_day','declined_day','dispatched_day','grain','refund'):
+            reject(away,road,lambda f:f[key]['Numbers'].update({field:1}))
+        reject(road,home,lambda f:f.pop('returned/B>A'))
+        reject(road,home,lambda f:f['returned/B>A']['Numbers'].update(places=2))
+        reject(road,home,lambda f:f.update({token:ticket}))
+        reject(road,home,lambda f:f[key]['Numbers'].update(sealed_home_at=518399))
+        reject(road,home,lambda f:f[key]['Numbers'].update(refund=3))
+        reject(road,home,lambda f:f[memory]['Text'].update(outcome='declined'))
+        # Erasing every marker of a failed handoff must not turn it into receipt.
+        handed = deepcopy(sent['frame'][key])
+        handed['Text']['stage'] = 'at_market'
+        handed['Numbers'].update(broker_day=4,leg_arrived_at=345600,remaining=0)
+        reject(sent,away,lambda f:f.update({key:handed}))
+        accepted = deepcopy(away)
+        accepted['frame'][key] = handed
+        accepted['frame']['local/A']['Numbers'].update(house_present_light=1,house_care_offered=1)
+        panel.grain_factors(accepted,sent,Counter(),routes)
+        reject(sent,accepted,lambda f:f[key]['Numbers'].update(mandate_review_day=4))
+        # A negative answer travels separately. An unposted letter expires locally.
+        for outcome,stage in (('declined','decline'),('unsent','await_letter')):
+            prior = deepcopy(sent)
+            prior['day'] = 5
+            before = prior['frame'][key]
+            before['Text']['stage'] = stage
+            if outcome=='declined':
+                before['Numbers'].update(broker_day=4,declined_day=5)
+            else:
+                del before['Numbers']['order_sent_day']
+                before['Numbers'].update(remaining=0,last_send_day=5)
+            after = deepcopy(prior)
+            after['day'] = 6
+            item = after['frame'][key]
+            item['Text']['stage'] = 'refunded'
+            item['Numbers'].update(remaining=0,held_silver=0,escrow=0,refunded_day=6,refund=4)
+            if outcome=='unsent':
+                item['Numbers']['unsent_expired_day'] = 6
+            after['frame'][memory] = deepcopy(receipt)
+            after['frame'][memory]['Text']['outcome'] = outcome
+            panel.grain_factors(after,prior,counts,routes)
+            reject(prior,after,lambda f:f[memory]['Text'].update(outcome='unpresented'))
+        self.assertEqual((3,1,1,1),tuple(counts['factor_'+k] for k in ('receipts','unpresented','declined','unsent')))
+        late = deepcopy(road)
+        late['day'] = 6
+        with self.assertRaises(ValueError):
+            panel.grain_factors(late,road,Counter(),routes)
+
     def test_return_letter_fee_moves_once(self):
         import v5_panel as panel
         from collections import Counter
@@ -228,7 +376,25 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([0,1,2,3,30,44,45,46,60], [x['day'] for x in result['samples']])
         self.assertFalse(result['two_years'])
         self.assertTrue(result['limitations'])
-        self.assertEqual(58, result['months'][0]['regions']['jianghuai']['eaten'])
+        # A monthly entitlement does not guarantee meals. Reconcile the
+        # actual daily debits, including stock deliberately left in custody.
+        for site, month in result['months'][0]['regions'].items():
+            meals = [row['frame']['local/'+site]['Numbers'] for row in days[1:31]]
+            self.assertEqual(sum(n['eaten'] for n in meals), month['eaten'], site)
+        meals = [row['frame']['local/jianghuai']['Numbers'] for row in days[1:31]]
+        requirement = days[0]['header']['regions']['jianghuai']['NeedPerMonth']
+        held = sum(n['paced_grain'] for n in meals)
+        self.assertEqual(58, requirement)
+        self.assertEqual(requirement, sum(n['need'] for n in meals))
+        self.assertGreater(held, 0)
+        self.assertEqual(requirement-held, result['months'][0]['regions']['jianghuai']['eaten'])
+        for row, meal in zip(days[1:31], meals):
+            if meal['paced_grain']:
+                plan = days[row['day']-1]['frame']['kitchen/jianghuai']
+                self.assertEqual('stretch', plan['Text']['choice'])
+                self.assertLess(plan['Numbers']['known_day'], row['day'])
+                self.assertGreater(meal['eaten'], 0)
+                self.assertEqual(meal['opening_grain']-meal['eaten'], meal['grain_after_ration'])
         self.assertEqual(60 * 19, result['audit_counts']['regional_days'])
         self.assertGreater(result['audit_counts']['postal_receipts'], 0)
         self.assertGreater(result['audit_counts']['intraday_cuts'], 60)
@@ -244,6 +410,15 @@ class PanelTests(unittest.TestCase):
         self.assertGreater(result['audit_counts']['factor_receipts'], 0)
         turn = next(item['Numbers'] for key,item in days[1]['frame'].items()
                     if key.startswith('irrigation/') and item['Numbers'].get('grant',0)>0)
+        for row in days[1:31]:
+            decision = row['frame'].get('kitchen/jianghuai')
+            if decision is not None and decision['Numbers']['known_day'] == row['day']:
+                for key in ('current_capacity', 'wait_capacity'):
+                    reject(row['day'], decision['Numbers'], key, decision['Numbers'][key]+1,
+                           'household keeper decision')
+                break
+        else:
+            self.fail('no closed pantry review behind the retained grain')
         reject(1, turn, 'rank', turn['rank']+1, 'irrigation turn')
         reject(1, turn, 'permitted_area', 0, 'irrigation right')
         reject(1, days[1]['basinLedger']['huai_lower'], 'released', -1, 'river basin custody')

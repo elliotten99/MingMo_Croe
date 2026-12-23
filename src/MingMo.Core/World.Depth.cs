@@ -72,8 +72,15 @@ namespace MingMo.Core
                 {
                     var r=kv.Value;var fact=new Fact{Topic="region_environment_settled",Subject=kv.Key,Basis=prior.Id};
                     if(local.TryGetValue(kv.Key,out var original))
+                    {
                         foreach(string field in new[]{"harvest","crop_started_month","water_used","water_need"})
                             fact.Numbers[field]=original.N(field);
+                        if(original.Numbers.TryGetValue("meal_supply_gap",out long gap))
+                        {
+                            fact.Numbers["meal_supply_gap"]=gap;
+                            fact.Numbers["meal_deferred"]=original.N("meal_deferred");
+                        }
+                    }
                     fact.Numbers["hunger_shortfall"]=r.Need-r.Consumed;fact.Numbers["production"]=r.Produced;
                     fact.Numbers["month"]=prior.Month;fact.Numbers["produced"]=r.Produced;fact.Numbers["consumed"]=r.Consumed;
                     fact.Numbers["need"]=r.Need;fact.Numbers["births"]=r.Births;fact.Numbers["deaths"]=r.Deaths;

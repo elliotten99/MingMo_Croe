@@ -309,8 +309,14 @@ namespace MingMo.Core
                 if(season&&local.N("fiber_cycle")!=input.Year)
                 {
                     long demand=Previous(input,"nonfarm").Where(f=>f.Topic=="nonfarm_labor_requested"&&f.Subject==rid).Select(f=>f.N("workers")).DefaultIfEmpty(0).Max();
-                    long shortage=Previous(input,"environment").Where(f=>f.Topic=="region_environment_settled"&&f.Subject==rid).Select(f=>f.N("hunger_shortfall")).DefaultIfEmpty(0).Max();
-                    bool canInvest=input.Accounts[rid].Grain>=input.Accounts[rid].Need&&shortage==0;
+                    // A deliberate reserve is not proof that staple was unavailable.
+                    // Require physical cover now and retain the old conservative
+                    // reading when an earlier window has no breakdown.
+                    var meals=Previous(input,"environment").SingleOrDefault(f=>
+                        f.Topic=="region_environment_settled" && f.Subject==rid);
+                    long shortage=meals?.N("meal_supply_gap",meals.N("hunger_shortfall"))??0;
+                    var account=input.Accounts[rid];
+                    bool canInvest=account.Grain>=account.Need && shortage==0;
                     long bastDemand=Previous(input,"nonfarm").Where(f=>f.Topic=="bast_input_requested"&&f.Subject==rid).Select(f=>f.N("units")).DefaultIfEmpty(0).Max();
                     var crop=PlantMaterials.Choose(cfg,holdingOperating,Enabled(input,"fiber_enabled")&&demand>0&&canInvest?cfg.N("fiber_land_units"):0,Enabled(input,"bast_enabled")&&canInvest?bastDemand:0,input.Accounts[rid]);
                     local.Numbers["locked_fiber"]=crop.N("fiber_land_units");local.Numbers["locked_bast"]=crop.N("bast_land_units");

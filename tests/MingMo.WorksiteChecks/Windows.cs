@@ -39,7 +39,7 @@ internal static partial class Program
         }
 
         internal Record Step(long workers = 40, long held = 0, long duty = 0, long lost = 0,
-            Func<string, string, long, bool> preferField = null, long? standing = null)
+            Func<string, string, long, bool> preferField = null, long? standing = null, Action<Record> prepare = null)
         {
             var frame = new DomainState();
             var local = frame.Row("local/" + Id);
@@ -50,6 +50,7 @@ internal static partial class Program
             if (lost > 0) local.Numbers["weather_farm_lost"] = lost;
             local.Numbers["canal_today"] = held;
             local.Numbers["canal_workers"] = (closed.Day % 30 == 0 ? 0 : Row.N("canal_workers")) + held;
+            prepare?.Invoke(local);
             var previous = Row;
             long before = Local.Fiber;
             if (preferField == null) plan(closed.Day + 1, opening, options, closed, frame, _ => 0);

@@ -11,6 +11,14 @@ namespace MingMo.Core
         private bool PersonalPurchases => atlas!=null && DailyGrainMarket &&
             (!options.Parameters.TryGetValue("v5/autonomy",out var sw) || sw.N("enabled",1)!=0);
 
+        // The household pool already excludes escorts and prior service.
+        // At this decision only the care offer and canal roster are booked.
+        // A factor may consider multiple purchases together. Each still
+        // competes for money and carriage, with no per-letter shift charge.
+        private static bool GrainBuyerAvailable(Record local) =>
+            Math.Min(HouseholdClock.LightHere(local),local.N("house_care_pool")) >
+                checked(local.N("house_care_hold")+local.N("canal_today"));
+
         // The buyer keeps the last locally verifiable result per service.
         // No inspection of an order at the other end or of the seller's stock.
         private void CarryPurchases(DomainState prior,DomainState plan)
@@ -22,10 +30,13 @@ namespace MingMo.Core
 
         private bool ChooseGrainOrder(int day,DomainState plan,Record order,Record book,long quantity)
         {
-            if(!PersonalPurchases || ReliefOrder(order) || IndirectGrain(order))return true;
+            // A broker may introduce a seller. Spending the buyer's own
+            // silver still requires a local signature on the received terms.
+            // Relief alone carries a separate grant and spending authority.
+            if(!PersonalPurchases || ReliefOrder(order))return true;
             string home=order.S("buyer"),edge=order.S("out");
             var prior=state.Domains[DayFrame].Rows["local/"+home];
-            if(state.Accounts[home].People==0 || HouseholdClock.LightHere(plan.Rows["local/"+home])==0)
+            if(state.Accounts[home].People==0 || !GrainBuyerAvailable(plan.Rows["local/"+home]))
             {
                 book.Text["stage"]="no_signer";
                 return false;
@@ -137,7 +148,7 @@ namespace MingMo.Core
                 var account=closed.Accounts[home];
                 var local=prior.Rows["local/"+home];
                 long need=book.N("seek");
-                if(account.People==0 || HouseholdClock.LightHere(plan.Rows["local/"+home])==0 ||
+                if(account.People==0 || !GrainBuyerAvailable(plan.Rows["local/"+home]) ||
                     !GrainMarket.Emergency(need,account.Need,book.N("budget")))continue;
 
                 // Use only the turnaround observed at home. A new request
@@ -211,7 +222,7 @@ namespace MingMo.Core
                 var book=plan.Rows[Pantry+home];
                 var account=closed.Accounts[home];
                 long need=GrainMarket.Demand(book,0);
-                if(account.People==0 || HouseholdClock.LightHere(meal)==0 || need==0 || book.N("budget")==0 ||
+                if(account.People==0 || !GrainBuyerAvailable(meal) || need==0 || book.N("budget")==0 ||
                     meal.N("harvest_gap")<=book.N("pending"))continue;
 
                 // An overdue reply can justify asking another market. Its
@@ -270,7 +281,8 @@ namespace MingMo.Core
             trace.Text["actor"]=actor;
             trace.Text["cause"]=cause;
             trace.Text["intent"]=order.S("purchase_intent");
-            trace.Text["outcome"]=arrived?(asked==received?"fulfilled":"partial"):unsent?"unsent":"declined";
+            trace.Text["outcome"]=arrived?(asked==received?"fulfilled":"partial"):unsent?"unsent":
+                order.N("unpresented_day")>0?"unpresented":"declined";
             trace.Numbers["asked"]=asked;
             trace.Numbers["received"]=received;
             trace.Numbers["learned"]=day;

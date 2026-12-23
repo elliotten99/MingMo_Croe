@@ -14,10 +14,39 @@ internal static class Program
     static Fact Social(Batch batch, string id) => batch.Facts["environment"]
         .Single(f => f.Topic == "region_social_settled" && f.Subject == id);
 
+    // Count accepted hands on their booking day, including stopped shifts.
+    // An unfilled offer or a later day away is not another local booking.
+    sealed class ShiftAudit
+    {
+        int day;
+        public readonly Dictionary<(int Month, string Region), long> Days = new();
+
+        public void AdvanceTo(World world, int through)
+        {
+            while (day < through)
+            {
+                day++;
+                if (world.Day < day) world.AdvanceTo(day);
+                Check(world.Day == day, "missed a day in the landing shift audit");
+                var rows = world.ReadWorldDay().Rows;
+                foreach (var (key, local) in rows)
+                {
+                    if (!key.StartsWith("local/", StringComparison.Ordinal)) continue;
+                    string id = key["local/".Length..];
+                    long hands = rows.TryGetValue("work_shift/" + id, out var shift) ? shift.N("hands") : 0;
+                    Check(hands == local.N("initiative_workers"), $"landing hands {id} D{day}");
+                    var index = ((day - 1) / 30 + 1, id);
+                    Days[index] = Days.GetValueOrDefault(index) + hands;
+                }
+            }
+        }
+    }
+
     static void Integrated()
     {
         var world = Game.OpenNew(new WorldOptions(), Game.WorldBaseline);
-        world.AdvanceTo(29);
+        var shifts = new ShiftAudit();
+        shifts.AdvanceTo(world, 29);
         Check(Local(world.State, "suzhou").N("house_month_days") == 29, "missing daily household window");
         var reservation = world.CommitDayPhase(30, "P1", world.DayPhaseToken());
         Check(Local(world.State, "suzhou").N("house_month_days") == 29, "early monthly publication");
@@ -25,24 +54,27 @@ internal static class Program
         world.CommitDayPhase(30, "P2", reservation.ResultToken);
         restored.CommitDayPhase(30, "P2", reservation.ResultToken);
         Check(restored.StateHash() == world.StateHash(), "changed social settlement after P1 restore");
-        world.AdvanceTo(31);
+        shifts.AdvanceTo(world, 31);
         Check(Local(world.State, "suzhou").N("house_month_days") == 1, "new month carried closed days");
-        world.AdvanceTo(360);
-        CheckYear(world.State, controlled: false);
+        shifts.AdvanceTo(world, 360);
+        CheckYear(world.State, shifts, controlled: false);
     }
 
-    static void CheckYear(WorldState state, bool controlled)
+    static void CheckYear(WorldState state, ShiftAudit shifts, bool controlled)
     {
-        long formed = 0, discarded = 0, trained = 0, healthy = 0;
+        long formed = 0, discarded = 0, trained = 0, healthy = 0, booked = 0;
         foreach (var (month, batch) in state.Batches)
         foreach (var id in batch.Regions.Keys)
         {
             var f = Social(batch, id);
             long reserved = (f.N("house_canal_days") + 29) / 30;
+            long hands = shifts.Days[(month, id)];
+            booked += hands;
+            Check(f.N("house_initiative_days") == hands, $"landing shift days {id} M{month}");
             Check(f.N("house_month_days") == 30 && f.N("house_work_limit") ==
-                (f.N("house_work_days") - f.N("house_canal_days") - f.N("house_service_days")) / 30 &&
+                (f.N("house_work_days") - f.N("house_canal_days") - f.N("house_service_days") - hands) / 30 &&
                 f.N("house_work_days") + f.N("kin_days") == f.N("kin_offered") &&
-                f.N("productive_workers") <= f.N("house_work_limit"), "daily net work cap");
+                f.N("productive_workers") <= f.N("house_work_limit"), $"daily net work cap {id} M{month}");
             long assigned = f.N("care_workers") + f.N("students") + f.N("teachers") +
                 f.N("qualified_service_workers") + f.N("household_formation_workers") +
                 f.N("service_workers") + f.N("public_labor_used") + f.N("productive_workers");
@@ -82,7 +114,7 @@ internal static class Program
         // interrupted work there and completed filings in the staggered cohort.
         Check(controlled ? formed > 0 : discarded > 0, "year missed the intended household case");
         Console.WriteLine($"PASS 12 months controlled={controlled}, {formed} formations, " +
-            $"{discarded} discarded shifts and {trained} qualifications");
+            $"{discarded} discarded shifts, {booked} landing shifts and {trained} qualifications");
     }
 
     // Controlled opening with the same World and seven production rules.
@@ -124,15 +156,32 @@ internal static class Program
         var first = state.Batches[1];
         var late = Social(first, "suzhou");
         Check(Local(state, "suzhou").N("house_training_open") == 0 &&
-            late.N("house_training_days") >= 20 && late.N("enrolled") > 0,
+            late.N("house_training_days") >= 20 && late.N("teaching_open_days") >= 20 &&
+            late.N("enrolled") > 0 && late.N("new_qualifications") == 0 &&
+            late.N("teaching_student_days") == 0 && late.N("teaching_teacher_days") == 0,
             "last-day shortage retroactively cancelled earlier participation");
         var natural = conserving.State;
         var paced = Social(natural.Batches[1], "suzhou");
-        Check(Local(state, "suzhou").N("paced_total") == 0 &&
-            Local(natural, "suzhou").N("paced_total") > 0 &&
-            Local(natural, "suzhou").N("closing_grain") > Local(state, "suzhou").N("closing_grain") &&
-            paced.N("house_training_days") < 20 && paced.N("enrolled") == 0,
-            "earlier ration deferral left the full training window intact");
+        var local = Local(natural, "suzhou");
+        Check(Local(state, "suzhou").N("paced_total") == 0 && local.N("paced_total") > 0 &&
+            local.N("closing_grain") > Local(state, "suzhou").N("closing_grain") &&
+            paced.N("house_unfed_milli_days") > late.N("house_unfed_milli_days") &&
+            paced.N("house_health_points") > late.N("house_health_points") &&
+            paced.N("house_full_days") < late.N("house_full_days") &&
+            paced.N("house_work_days") < late.N("house_work_days"),
+            "ration deferral saved no grain or escaped its cost in fitness and work");
+        // A pending care gap closes today. It cannot erase earlier openings
+        // or turn a new enrolment into attendance before the next month.
+        Check(local.N("closing_grain") >= local.N("review_requirement") &&
+            local.N("house_care_gap") > 0 && local.N("house_training_open") == 0 &&
+            paced.N("house_training_days") >= 20 && paced.N("teaching_open_days") >= 20 &&
+            paced.N("enrolled") > 0 && paced.N("teaching_student_days") == 0 &&
+            paced.N("teaching_teacher_days") == 0 && paced.N("new_qualifications") == 0,
+            "rationed households lost viable classes or credited attendance before enrolment");
+        var depleted = Social(natural.Batches[1], "songjiang");
+        Check(depleted.N("house_missed_days") > 0 && depleted.N("house_training_days") < 20 &&
+            depleted.N("teaching_open_days") < 20 && depleted.N("enrolled") == 0,
+            "actual missed meals left a full training window despite early depletion");
         var early = Social(first, "songjiang");
         Check(early.N("house_training_days") < 20 && early.N("enrolled") == 0 &&
             early.N("house_health_points") > 0 && early.N("house_move_days") >= 10 &&
@@ -182,6 +231,10 @@ internal static class Program
                 Check(Read(EnvironmentRules.Plan(input)).N("enrolled") == 0, "early learner entry");
                 offer.Numbers["house_training_days"] = 20;
                 Check(Read(EnvironmentRules.Plan(input)).N("enrolled") > 0, "missing eligible students");
+                offer.Numbers["teaching_open_days"] = 19;
+                Check(Read(EnvironmentRules.Plan(input)).N("enrolled") == 0,
+                    "household willingness replaced a missing teaching day");
+                offer.Numbers["teaching_open_days"] = baseline.N("teaching_open_days");
                 offer.Numbers["house_training_days"] = baseline.N("house_training_days");
             }
             if (input.Month == 3)
@@ -212,10 +265,11 @@ internal static class Program
         // Stagger the maturing cohort so participating adults can finish
         // a joint filing across the month boundary, as in KinChecks.
         var world = Start(o => o.Regions[region].Numbers["maturity_months"] = 3, Probe);
-        world.AdvanceTo(90);
+        var shifts = new ShiftAudit();
+        shifts.AdvanceTo(world, 90);
         Check(Social(world.State.Batches[3], region).N("new_households") > 0, "controlled maturation");
-        world.AdvanceTo(360);
-        CheckYear(world.State, controlled: true);
+        shifts.AdvanceTo(world, 360);
+        CheckYear(world.State, shifts, controlled: true);
         Console.WriteLine("PASS project sharing and sustained training and household eligibility");
     }
 

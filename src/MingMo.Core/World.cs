@@ -568,7 +568,11 @@ namespace MingMo.Core
                 if(name=="environment")
                 {
                     if(dailyRationPosted)plans[name].Facts.RemoveAll(f=>f.Topic=="worker_food_use");
-                    if(UsesWorldDay)RecordPublicShifts(plans[name],reservedDay);
+                    if(UsesWorldDay)
+                    {
+                        RecordMealCauses(input,plans[name]);
+                        RecordPublicShifts(plans[name],reservedDay);
+                    }
                     BindPriorWorkEvidence(input,plans[name]);
                     ChooseWorkerGroupFood(input,plans[name]);
                 }

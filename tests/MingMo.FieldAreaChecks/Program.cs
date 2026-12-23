@@ -64,13 +64,15 @@ internal static class FieldAreaChecks
         long workers = social.N("productive_workers");
         long housed = social.N("productive_after_housing", workers);
         long units = social.N("productive_units") * housed / Math.Max(1, workers);
-        units = units * field.N("cycle_intensity") / Math.Max(1, housed);
+        long seconds = field.N("cycle_intensity_seconds");
+        Check(seconds / (30 * 8 * Hour) == field.N("cycle_intensity"), "whole intensity projection");
         long reference = cfg.People - cfg.People * cfg.N("dependent_share_bp") / 10000;
         long potential = cfg.YieldPerMonth * field.N("cycle_area") / cfg.N("land_units");
         long wet = water.N("crop_water_need") == 0 ? 10000 :
             water.N("crop_water_used") * 10000 / water.N("crop_water_need");
-        long gross = potential * units * cfg.YieldByMonthBp[3] * wet;
-        return gross * field.N("soil_yield_bp", 10000) / 10000 / (reference * 10000 * 10000);
+        var gross = (System.Numerics.BigInteger)potential * units * seconds * cfg.YieldByMonthBp[3] * wet /
+            (Math.Max(1, housed) * 30 * 8 * Hour);
+        return (long)(gross * field.N("soil_yield_bp", 10000) / 10000 / (reference * 10000 * 10000));
     }
 
     private static (long need, long work, long yield) Scenario(int? gale)
@@ -90,17 +92,35 @@ internal static class FieldAreaChecks
         var resume = gale == 15 ? Game.Restore(w.Save()) : null;
         long water = 0, work = 0, first = 0, totalUse = 0, totalFarm = 0, totalSent = 0;
         bool dry = false, other = false;
+        var forgone = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
+        var misses = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
+        bool chosen = false, involuntary = false;
         var accumulated = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
         var prior = Map.Regions.Keys.ToDictionary(id => id, _ => 0L);
         for (int day = 1; day <= 120; day++)
         {
             w.AdvanceTo(day);
             var rows = w.ReadWorldDay().Rows;
+            var closed = day % 30 == 0 ? w.State.Batches[day / 30] : null;
             int date = (day - 1) % 30 + 1;
             foreach (var cfg in Map.Regions.Values)
             {
                 string id = cfg.Id, tag = id + " D" + day;
                 var local = rows["local/" + id];
+                forgone[id] += local.N("paced_grain");
+                misses[id] += local.N("need") - local.N("eaten");
+                if (closed != null)
+                {
+                    var assessment = closed.Facts["environment"].Single(f => f.Subject == id &&
+                        f.Topic == "region_environment_settled");
+                    Check(assessment.N("hunger_shortfall") == misses[id] &&
+                        assessment.N("meal_deferred", -1) == forgone[id] &&
+                        assessment.N("meal_supply_gap", -1) == misses[id] - forgone[id] &&
+                        misses[id] >= forgone[id], "different meal causes " + tag);
+                    chosen |= forgone[id] > 0 && misses[id] == forgone[id];
+                    involuntary |= misses[id] > forgone[id];
+                    forgone[id] = misses[id] = 0;
+                }
                 var sow = rows["sowing/" + id];
                 long live = local.N("standing_grain");
                 Check(live <= prior[id] && local.N("prod_standing") <= live, "unobserved stand " + tag);
@@ -146,6 +166,7 @@ internal static class FieldAreaChecks
             }
         }
         var state = w.State;
+        Check(chosen && involuntary, "missing meal counterexample");
         var cut = state.Batches[4];
         var field = cut.Facts["environment"].Single(f => f.Topic == "field_work" && f.Subject == site);
         var output = cut.Regions[site].Produced;
@@ -164,6 +185,7 @@ internal static class FieldAreaChecks
     static void Main()
     {
         Check(Map.Regions.Count == 19, "missing region");
+        LandMealChecks.Run(Map);
         Disabled();
         var control = Scenario(null);
         var partial = Scenario(15);

@@ -37,7 +37,8 @@ namespace MingMo.Core
         }
 
         internal static long Plan(MonthInput input,RegionSpec r,Account a,Record previous,Record local,
-            DomainPlan plan,IndustrySettlement work,Record window=null,long? dailyOffer=null,Record extraction=null)
+            DomainPlan plan,IndustrySettlement work,Record window=null,long? dailyOffer=null,Record extraction=null,
+            List<string> reserve=null)
         {
             if(r.N("sector_enabled")==0)return 0;
             long labor=dailyOffer??a.NonfarmWorkers;
@@ -110,11 +111,24 @@ namespace MingMo.Core
             if(skill>0 && (!dailyOffer.HasValue || previous.N("iron_skill",r.N("local_iron_skill"))>0)
                 && Units(remaining,"ore")>0 && Units(remaining,"timber")>0 && ProductionClock.Limit(window,"iron_tools",1)>0)
                 scores["iron_tools"]=(a.PublicBacklog>0?10:5)-2*Units(remaining,"iron_tools");
-            while(available>0 && scores.Count>0)
+            // Keep the remaining ranked food choices for a daily preview
+            // only. A better feasible non-food bid ends this option.
+            long spare=reserve!=null && dailyOffer.HasValue && timed && pressure
+                ?Math.Min(labor-crew,sourceWindow.N("harvest_gap")):0;
+            while((available>0 || spare>0) && scores.Count>0)
             {
                 var pick=scores.OrderByDescending(k=>k.Value).ThenBy(k=>k.Key,StringComparer.Ordinal).First();
                 if(pick.Value<=0)break;
                 string k=pick.Key;
+                if(available==0)
+                {
+                    if(k!="fish" && k!="livestock")break;
+                    reserve.Add(k);
+                    spare--;
+                    scores[k]-=2;
+                    if(--local.Numbers["standing/"+k]==0)scores.Remove(k);
+                    continue;
+                }
                 if(k=="iron_tools"){Used("timber",1);Used("ore",1);}
                 else local.Numbers["standing/"+k]--;
                 work.SectorProduced[k]=Units(work.SectorProduced,k)+1;
