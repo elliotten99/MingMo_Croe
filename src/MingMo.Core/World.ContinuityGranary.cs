@@ -105,6 +105,7 @@ namespace MingMo.Core
             // Before the first ordinary regional reports, a buyer can ask
             // known neighbours. Thereafter use the delivered regional mail.
             AskGrainAgain(day,closed,plan,room);
+            ReconsiderGrain(day,closed,plan,room);
             if (day < 30) SeekOpeningGrain(day, closed, plan, room);
             SeekRelief(day, closed, plan, room);
             SeekCompactGrain(day, closed, plan, room);
@@ -217,7 +218,9 @@ namespace MingMo.Core
             GrainMarket.Quote(terms, quoted, a.Need, false);
             if (seasonalProvision && urgent) row.Numbers["urgent_request"]=1;
             long offer = terms.N("grain");
-            bool useRegister = IndirectGrain(row) || CompactOrder(row) || GrainMandate(row) && closed.Month > 0;
+            // The seller reviews a delivered letter under today's authority.
+            // Opening seats apply only until the first register has closed.
+            bool useRegister = closed.Month > 0 || IndirectGrain(row) || CompactOrder(row);
             if (opening.Metadata.S("market_registration_model") != "regional_register/1")
                 row.Text["channel"] = "grain_market";
             else if (useRegister ? LocalGrainLicense(day,closed,row,j) : GrainMarket.OpeningLicense(opening, seller, j))

@@ -82,3 +82,42 @@ foreach(bool whole in new[]{true,false})
     Need(delivered>0 && sign.StateHash()==restart.StateHash(),"no actual receipt or step-dependent buyer");
     Console.WriteLine($"PASS whole={whole} first signed at 10h, same factor waited under high risk, landed D{delivered}, replay");
 }
+
+// A refusal can become obsolete before its quote expires. Waiting remains
+// possible even when the buyer has both money and a serious shortage.
+foreach(bool whole in new[]{false,true})
+{
+    const string edge="later_jin>liaodong", retry="grain_reconsider/"+edge;
+    World Open(int risk)
+    {
+        var o=new WorldOptions { StartYear=1627,Seed=0 };
+        o.Parameters["v5/member/liaodong/factor/1"]=new Record {
+            Text={["id"]="resupply"},Numbers={["risk"]=risk}};
+        return whole?Game.OpenWorld(o):Game.OpenNew(o,Game.WorldBaseline);
+    }
+    var buyer=Open(1);
+    var cautious=Open(20);
+    buyer.AdvanceTo(18);
+    var prior=buyer.ReadWorldDay().Rows;
+    var refusal=prior[Order+edge];
+    Need(refusal.S("stage")=="unavailable" && refusal.N("heard_day")==18 &&
+        refusal.N("food_need")<refusal.N("local_need")/2 && !prior.ContainsKey(retry),
+        "expected a non-urgent refusal at the close, no premature reply");
+    buyer.AdvanceToSecond(19*World.SecondsPerDay-1);
+    var copy=Game.Restore(buyer.Save());
+    buyer.AdvanceTo(19);copy.AdvanceTo(19);cautious.AdvanceTo(19);
+    var f=buyer.ReadWorldDay().Rows;
+    Need(f.ContainsKey(retry),"a received refusal blocked a changed local need");
+    var ballot=f[retry];
+    var inquiry=f[Order+edge];
+    Need(ballot.S("choice")=="ask" && ballot.S("basis")==refusal.S("quote") &&
+        ballot.N("heard")==18 && ballot.S("result")=="posted" && inquiry.S("stage")=="inquiry" &&
+        inquiry.N("inquiry_day")==19 && inquiry.N("remaining")>0 &&
+        inquiry.N("food_need")>=inquiry.N("local_need")/2 && inquiry.N("escrow")==0 &&
+        inquiry.S("inquiry_intent")==ballot.S("intent"),"new inquiry bypassed delivery, urgency or custody");
+    var alt=cautious.ReadWorldDay().Rows;
+    Need(alt[retry].S("choice")=="wait" && alt[retry].N("need")==ballot.N("need") &&
+        alt[Order+edge].S("quote")==refusal.S("quote"),"local risk could not preserve the old reply");
+    Need(buyer.StateHash()==copy.StateHash(),"the in-day save changed a real departure");
+    Console.WriteLine($"PASS reconsider whole={whole}, refusal received D18, new dispatch D19");
+}

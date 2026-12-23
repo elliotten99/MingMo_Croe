@@ -19,8 +19,11 @@ namespace MingMo.Core.Continuity
             opening.Polities.TryGetValue(j.Controller, out var p) && p.Active && p.Seat == id &&
             opening.Regions[id].Controller == j.Controller;
 
+        internal static bool Emergency(long shortage, long localNeed, long budget) =>
+            shortage >= Math.Max(2, localNeed / 2) && budget > 0;
+
         internal static bool Emergency(Record request) =>
-            request.N("food_need") >= Math.Max(2, request.N("local_need") / 2) && request.N("buying_budget") > 0;
+            Emergency(request.N("food_need"), request.N("local_need"), request.N("buying_budget"));
 
         internal static long TemporaryStock(long sale, Record request) =>
             Math.Min(4, Math.Min(sale, request.N("food_need")));

@@ -53,16 +53,20 @@ namespace MingMo.Core
         }
 
         private bool RequestGrain(int day,WorldState w,DomainState plan,SortedDictionary<string,long> room,
-            RouteSpec route, Record row, Record book)
+            RouteSpec route, Record row, Record book, Record superseded = null)
         {
             string buyer=route.Destination;
+            string key=GrainOrder+route.Id;
+            plan.Rows.TryGetValue(key,out var prior);
+            if (prior != superseded || prior != null && !ReplaceableReply(day,prior))
+                throw new InvalidOperationException("Cannot overwrite an outstanding grain claim");
             if (!SendGrainLetter(day, plan, room, row, row.S("back"), "inquiry")) return false;
             row.Numbers["inquiry_day"] = day;
             row.Numbers["food_need"] = book.N("seek");
             row.Numbers["local_need"] = w.Accounts[buyer].Need;
             row.Numbers["buying_budget"] = book.N("budget");
             row.Text["basis"] = Key("grain_inquiry",buyer,route.Origin,Number(day));
-            plan.Rows.Add(GrainOrder+route.Id,row);
+            plan.Rows[key]=row;
             book.Text["stage"] = "inquiry";
             return true;
         }

@@ -112,6 +112,58 @@ namespace MingMo.Core
             }
         }
 
+        // A negative answer gives no right to stock. Only a delivered,
+        // non-urgent direct inquiry can be replaced by a new emergency request.
+        private static bool ReplaceableReply(int day, Record r) =>
+            r.S("stage")=="unavailable" && r.N("inquiry_day")>0 &&
+            r.N("heard_day")>0 && r.N("heard_day")<day && r.N("offered")==0 &&
+            r.N("remaining")==0 && r.N("ordered_day")==0 && r.N("held_silver")==0 &&
+            !IndirectGrain(r) && !CompactOrder(r) && !GrainMandate(r) && !GrainMarket.Emergency(r);
+
+        private void ReconsiderGrain(int day,WorldState closed,DomainState plan,
+            System.Collections.Generic.SortedDictionary<string,long> room)
+        {
+            if(!PersonalPurchases)return;
+            var prior=closed.Domains[DayFrame];
+            foreach(var group in Orders(plan).Where(r=>ReplaceableReply(day,r)).GroupBy(r=>r.S("buyer")))
+            {
+                string home=group.Key;
+                var book=plan.Rows[Pantry+home];
+                var account=closed.Accounts[home];
+                var local=prior.Rows["local/"+home];
+                long need=book.N("seek");
+                if(account.People==0 || local.N("house_light_fit")==0 ||
+                    !GrainMarket.Emergency(need,account.Need,book.N("budget")))continue;
+
+                // Use only the turnaround observed at home. A new request
+                // spends a courier place even if the seller still has no offer.
+                var old=group.OrderBy(r=>r.N("heard_day")-r.N("inquiry_day"))
+                    .ThenBy(r=>r.S("out"),StringComparer.Ordinal).First();
+                string edge=old.S("out");
+                var route=opening.Routes[edge];
+                var next=GrainContact(route);
+                if(next==null || !route.Listed)continue;
+                var factor=Participant(plan,home,"factor",1,day);
+                long wait=old.N("heard_day")-old.N("inquiry_day");
+                long cover=plan.Rows["local/"+home].N("emergency_days");
+                var vote=LocalChoice.Select(Outlook(factor,local,day,0),day,home,"obtain_grain",new[]{
+                    OptionFor("ask","seek_terms",edge,home,Math.Min(4,need)+(cover<wait?1:0),0,risk:1),
+                    OptionFor("wait","keep_silver",home,home,1,0,duty:1)});
+                vote.Text["basis"]=old.S("quote");
+                vote.Numbers["heard"]=old.N("heard_day");
+                vote.Numbers["need"]=need;
+                vote.Numbers["cover"]=cover;
+                vote.Numbers["turnaround"]=wait;
+                plan.Rows.Add("grain_reconsider/"+edge,vote);
+                if(vote.S("choice")!="ask")continue;
+                bool sent=RequestGrain(day,closed,plan,room,route,next,book,old);
+                vote.Text["result"]=sent?"posted":"no_service";
+                if(!sent)continue;
+                next.Text["inquiry_intent"]=vote.S("intent");
+                next.Text["previous_reply"]=old.S("quote");
+            }
+        }
+
         // The return of a refused letter and a local expiry have different
         // meanings. A partial load may include a refund, still one observation.
         private static void RememberPurchase(int day,DomainState frame,Record order)
