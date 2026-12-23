@@ -3,7 +3,7 @@ using MingMo.Core;
 internal static partial class Program
 {
     delegate long AllocateField(Record window, long workers, long requested, long area, string id,
-        int day, int month, List<EnvironmentFact> facts, out long grainWorkers);
+        int day, int month, List<EnvironmentFact> facts, out long grainSeconds);
 
     static void PartialStage()
     {
@@ -28,7 +28,7 @@ internal static partial class Program
             var row = plot.Row;
             long grant = allocate(row, 20 - row.N("prod_land_days") / 30, 40, area, plot.Spec.Id,
                 30, 1, new List<EnvironmentFact>(), out long intensity);
-            Check(intensity == 6 && grant <= row.N("prod_industry_days") / 30 &&
+            Check(intensity == 6L * 30 * 8 * 3600 && grant <= row.N("prod_industry_days") / 30 &&
                 row.N("prod_industry") == Math.Min(finalFiber, 14) && row.N("prod_farm") == crew &&
                 row.N("prod_farm_short_days") == 0,
                 $"partial stand lost intensity to shop slots: planted={planted} fiber={finalFiber} intensity={intensity}");

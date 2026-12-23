@@ -696,9 +696,10 @@ namespace MingMo.Core
                 }
                 long industryWanted=nonfarm!=null&&nonfarm.TryGetValue(id,out var requested)?requested:0;Require(industryWanted>=0,"Negative industrial labour request");
                 industryWanted=ProductionClock.Allocate(a.ProductionMonth,workers,industryWanted,landRow?.N("grain_land_units")??0,
-                    id,day,month,plan.Facts,out long grainWorkers);
+                    id,day,month,plan.Facts,out long grainSeconds);
                 long industrialWorkers=Math.Min(workers,industryWanted);workers-=industrialWorkers;
-                units=beforeAllocation==0?0:Quotient((BigInteger)units*Math.Min(workers,grainWorkers),beforeAllocation,out rem);
+                bool timedField = a.ProductionMonth != null && a.ProductionMonth.Numbers.ContainsKey("prod_days");
+                if (!timedField) units=beforeAllocation==0?0:Quotient((BigInteger)units*workers,beforeAllocation,out rem);
                 long potential=cfg.YieldPerHarvest;
                 if(landRow!=null)
                 {
@@ -711,6 +712,12 @@ namespace MingMo.Core
                 {
                     r.LastHarvestMonth = month;
                     BigInteger output = (BigInteger)potential * units * cfg.YieldByMonthBp[monthOfYear-1] * cropBp;
+                    // Scale once at the output boundary. Rounding down to
+                    // workers here would discard a partly worked harvest.
+                    // Keep the existing numerator scale for saved fractions.
+                    if (timedField)
+                        output = beforeAllocation == 0 ? 0 : output * grainSeconds /
+                            ((BigInteger)beforeAllocation * ProductionClock.PeriodSeconds);
                     if (a.ProductionMonth != null && a.ProductionMonth.Numbers.TryGetValue("soil_yield_bp", out long soilBp))
                         output = SoilClock.ApplyYield(output, soilBp);
                     produced = Quotient(output + r.ProductionRemainder, checked(Math.Max(1, reference)*Bp*Bp), out rem);

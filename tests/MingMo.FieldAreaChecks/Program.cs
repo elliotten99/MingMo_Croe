@@ -64,13 +64,15 @@ internal static class FieldAreaChecks
         long workers = social.N("productive_workers");
         long housed = social.N("productive_after_housing", workers);
         long units = social.N("productive_units") * housed / Math.Max(1, workers);
-        units = units * field.N("cycle_intensity") / Math.Max(1, housed);
+        long seconds = field.N("cycle_intensity_seconds");
+        Check(seconds / (30 * 8 * Hour) == field.N("cycle_intensity"), "whole intensity projection");
         long reference = cfg.People - cfg.People * cfg.N("dependent_share_bp") / 10000;
         long potential = cfg.YieldPerMonth * field.N("cycle_area") / cfg.N("land_units");
         long wet = water.N("crop_water_need") == 0 ? 10000 :
             water.N("crop_water_used") * 10000 / water.N("crop_water_need");
-        long gross = potential * units * cfg.YieldByMonthBp[3] * wet;
-        return gross * field.N("soil_yield_bp", 10000) / 10000 / (reference * 10000 * 10000);
+        var gross = (System.Numerics.BigInteger)potential * units * seconds * cfg.YieldByMonthBp[3] * wet /
+            (Math.Max(1, housed) * 30 * 8 * Hour);
+        return (long)(gross * field.N("soil_yield_bp", 10000) / 10000 / (reference * 10000 * 10000));
     }
 
     private static (long need, long work, long yield) Scenario(int? gale)

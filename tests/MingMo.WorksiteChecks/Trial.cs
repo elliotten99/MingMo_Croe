@@ -11,9 +11,20 @@ internal static partial class Program
         var id = factual.Regions.First(k => k.Value.Produced > 0).Key;
         var window = input.Environment.Rows["field/" + id];
         var previous = window.Numbers["prod_cycle_limit"];
-        window.Numbers["prod_cycle_limit"] = 0;
+        long seconds = window.Numbers["prod_cycle_seconds"];
+        window.Numbers["prod_cycle_seconds"] = window.Numbers["prod_cycle_limit"] = 0;
         var missed = EnvironmentRules.Plan(input);
+        // Same land, water and final workforce. A partial earlier month
+        // bounds the actual grain receipt even with no whole worker credit.
+        const int shift = 8 * 3600;
+        window.Numbers["prod_cycle_seconds"] = 29 * shift;
+        var partial = EnvironmentRules.Plan(input);
+        Check(partial.Regions[id].Produced > 0 && partial.Regions[id].Produced < factual.Regions[id].Produced &&
+            partial.Regions[id].Consumed == factual.Regions[id].Consumed &&
+            partial.Regions[id].NonfarmWorkers == factual.Regions[id].NonfarmWorkers,
+            "partial agricultural time was lost, rounded to a full crop or spent on past meals");
         window.Numbers["prod_cycle_limit"] = previous;
+        window.Numbers["prod_cycle_seconds"] = seconds;
         Check(missed.Regions[id].Produced == 0 && missed.Regions[id].AbleWorkers == factual.Regions[id].AbleWorkers &&
             missed.Regions[id].WaterPercent == factual.Regions[id].WaterPercent &&
             missed.Regions[id].Consumed == factual.Regions[id].Consumed,
@@ -64,6 +75,7 @@ internal static partial class Program
                 f.Subject == region.Id && f.Topic == "field_work");
             Check(receipt.N("prod_cut/4") == 120 && receipt.N("prod_history_cut") == 0 &&
                 receipt.N("prod_yield/4", -1) == closed.Batches[4].Regions[region.Id].Produced &&
+                receipt.N("prod_seconds/4", -1) == field.N("cycle_intensity_seconds", field.N("cycle_seconds")) &&
                 receipt.N("prod_workers/4", -1) == field.N("cycle_intensity", field.N("cycle_limit")),
                 "seasonal receipt diverged from local settlement or altered its own plan");
         }

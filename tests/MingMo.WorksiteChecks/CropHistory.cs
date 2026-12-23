@@ -6,7 +6,7 @@ internal static partial class Program
     // settlement varies. Exercise the full window down to finished yarn.
     static void CropHistory()
     {
-        Sample Season(long? spring, long autumn)
+        Sample Season(long? spring, long autumn, long? springSeconds = null)
         {
             var field = new Sample(2);
             field.Local.Grain = 0;
@@ -20,6 +20,7 @@ internal static partial class Program
                     row.Numbers["prod_last_cut"] = row.Numbers[$"prod_cut/{month}"] = day;
                     row.Numbers["prod_last_yield"] = row.Numbers[$"prod_yield/{month}"] = grain;
                     row.Numbers["prod_last_workers"] = row.Numbers[$"prod_workers/{month}"] = 50;
+                    if (day == 120 && springSeconds.HasValue) row.Numbers["prod_seconds/5"] = springSeconds.Value;
                 }
             }
             for (int day = 1; day <= 30; day++) field.Step(100);
@@ -27,6 +28,11 @@ internal static partial class Program
         }
         var low = Season(50, 100);
         var rich = Season(100, 100);
+        const long shift = 8 * 3600;
+        var fraction = Season(50, 100, (50 * 30 + 15) * shift);
+        Check(fraction.Row.N("prod_history_seconds") == (50 * 30 + 15) * shift &&
+            fraction.Row.N("prod_target_seconds") == 909 * shift / 10 && fraction.Row.N("prod_target") == 91,
+            "same-season history dropped the fractional intensity before scheduling");
         var failed = Season(0, 50);
         var unknown = Season(null, 50);
         Check(low.Row.N("prod_target") == 90 && rich.Row.N("prod_target") < 90 &&
@@ -64,8 +70,8 @@ internal static partial class Program
                 frame.Row(site).Numbers["day"] = 391;
             }
             var old = closed.Domains[World.DayFrame].Rows["local/" + id];
-            if (spring.HasValue) record(old, 5, 150, spring.Value, spring == 0 ? 0 : 150);
-            record(old, 10, 300, 200, 100);
+            if (spring.HasValue) record(old, 5, 150, spring.Value, spring == 0 ? 0 : 150L * 30 * 8 * 3600);
+            record(old, 10, 300, 200, 100L * 30 * 8 * 3600);
             var now = frame.Rows["local/" + id];
             now.Numbers["house_work_cap"] = 100;
             now.Numbers["harvest_cut"] = 510;

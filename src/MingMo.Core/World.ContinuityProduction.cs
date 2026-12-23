@@ -76,7 +76,8 @@ namespace MingMo.Core
                     throw new InvalidOperationException("Field and workshop hours overlap a public shift.");
                 var window = input.Environment.Row("field/" + id);
                 foreach (var key in ProductionClock.FieldKeys) window.Numbers[key] = row.N(key);
-                foreach (var key in new[] { "prod_requested", "prod_area", "prod_cycle_area", "prod_cycle_limit" })
+                foreach (var key in new[] { "prod_requested", "prod_area", "prod_cycle_area", "prod_cycle_limit",
+                    "prod_farm_remainder", "prod_cycle_seconds", "prod_cycle_intensity_seconds" })
                     if (row.Numbers.TryGetValue(key, out long n)) window.Numbers[key] = n;
                 if(gardenSites.Contains(id))GardenClock.Project(plan.Rows[GardenClock.Plot(id)],window);
                 if (sowingEnabled)
@@ -105,12 +106,17 @@ namespace MingMo.Core
                 {
                     row.Numbers["prod_cycle_limit"] = result.N("cycle_limit");
                     row.Numbers["prod_cycle_area"] = result.N("cycle_area");
-                    if (sowingEnabled) row.Numbers["prod_cycle_intensity"] = result.N("cycle_intensity");
+                    row.Numbers["prod_cycle_seconds"] = result.N("cycle_seconds");
+                    if (sowingEnabled)
+                    {
+                        row.Numbers["prod_cycle_intensity"] = result.N("cycle_intensity");
+                        row.Numbers["prod_cycle_intensity_seconds"] = result.N("cycle_intensity_seconds");
+                    }
                 }
                 if (row.S("prod_stage") == "harvest")
                 {
                     ProductionClock.RecordHarvest(row, batch.MonthOfYear, day, batch.Regions[id].Produced,
-                        result.N("cycle_intensity", result.N("cycle_limit")));
+                        result.N("cycle_intensity_seconds", result.N("cycle_seconds")));
                 }
                 row.Numbers["prod_industry_posted"] = industry.WorkersUsed;
                 row.Numbers["prod_grain_posted"] = batch.Regions[id].Produced;

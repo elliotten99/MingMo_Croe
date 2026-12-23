@@ -92,15 +92,21 @@ internal static partial class Program
             if (f.N("active") != 0)
             {
                 long limit = f.N("cycle_limit");
+                long seconds = f.N("cycle_seconds", -1);
+                const int monthSeconds = 30 * 8 * 3600;
+                Check(seconds >= 0 && limit == seconds / monthSeconds &&
+                    seconds <= f.N("farm_window_seconds") && seconds <= region.AbleWorkers * monthSeconds &&
+                    (!last.TryGetValue(id, out var priorSeconds) || seconds <= priorSeconds),
+                    "partial agricultural time exceeded the stage or current workforce");
                 Check(limit <= region.AbleWorkers && limit <= f.N("prod_farm_days") / 30 &&
-                    (!last.TryGetValue(id, out var prior) || limit <= prior) &&
+                    (!last.TryGetValue(id, out var prior) || limit <= prior / monthSeconds) &&
                     f.N("cycle_area") <= batch.Land[id].N("grain_land_units"), "later stage erased an earlier shortage");
                 if (g.N("harvest") == 1)
                 {
                     if (limit < region.AbleWorkers) constrained++;
                     last.Remove(id);
                 }
-                else last[id] = limit;
+                else last[id] = seconds;
             }
             else Check(region.Produced == 0, "off-calendar grain");
             agriculture += region.Produced;
@@ -141,6 +147,7 @@ internal static partial class Program
         if (args.Length == 0 || args.Contains("renewal")) Renewal();
         if (args.Length == 0 || args.Contains("windows")) Windows();
         if (args.Length == 0 || args.Contains("stage")) StageCapacity();
+        if (args.Length == 0 || args.Contains("precision")) Precision();
         if (args.Length == 0 || args.Contains("trial")) Trial();
         if (args.Length == 0 || args.Contains("legacy")) Legacy();
         if (args.Length == 0 || args.Contains("seasons")) Seasons();
