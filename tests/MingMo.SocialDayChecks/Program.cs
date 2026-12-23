@@ -156,15 +156,32 @@ internal static class Program
         var first = state.Batches[1];
         var late = Social(first, "suzhou");
         Check(Local(state, "suzhou").N("house_training_open") == 0 &&
-            late.N("house_training_days") >= 20 && late.N("enrolled") > 0,
+            late.N("house_training_days") >= 20 && late.N("teaching_open_days") >= 20 &&
+            late.N("enrolled") > 0 && late.N("new_qualifications") == 0 &&
+            late.N("teaching_student_days") == 0 && late.N("teaching_teacher_days") == 0,
             "last-day shortage retroactively cancelled earlier participation");
         var natural = conserving.State;
         var paced = Social(natural.Batches[1], "suzhou");
-        Check(Local(state, "suzhou").N("paced_total") == 0 &&
-            Local(natural, "suzhou").N("paced_total") > 0 &&
-            Local(natural, "suzhou").N("closing_grain") > Local(state, "suzhou").N("closing_grain") &&
-            paced.N("house_training_days") < 20 && paced.N("enrolled") == 0,
-            "earlier ration deferral left the full training window intact");
+        var local = Local(natural, "suzhou");
+        Check(Local(state, "suzhou").N("paced_total") == 0 && local.N("paced_total") > 0 &&
+            local.N("closing_grain") > Local(state, "suzhou").N("closing_grain") &&
+            paced.N("house_unfed_milli_days") > late.N("house_unfed_milli_days") &&
+            paced.N("house_health_points") > late.N("house_health_points") &&
+            paced.N("house_full_days") < late.N("house_full_days") &&
+            paced.N("house_work_days") < late.N("house_work_days"),
+            "ration deferral saved no grain or escaped its cost in fitness and work");
+        // A pending care gap closes today. It cannot erase earlier openings
+        // or turn a new enrolment into attendance before the next month.
+        Check(local.N("closing_grain") >= local.N("review_requirement") &&
+            local.N("house_care_gap") > 0 && local.N("house_training_open") == 0 &&
+            paced.N("house_training_days") >= 20 && paced.N("teaching_open_days") >= 20 &&
+            paced.N("enrolled") > 0 && paced.N("teaching_student_days") == 0 &&
+            paced.N("teaching_teacher_days") == 0 && paced.N("new_qualifications") == 0,
+            "rationed households lost viable classes or credited attendance before enrolment");
+        var depleted = Social(natural.Batches[1], "songjiang");
+        Check(depleted.N("house_missed_days") > 0 && depleted.N("house_training_days") < 20 &&
+            depleted.N("teaching_open_days") < 20 && depleted.N("enrolled") == 0,
+            "actual missed meals left a full training window despite early depletion");
         var early = Social(first, "songjiang");
         Check(early.N("house_training_days") < 20 && early.N("enrolled") == 0 &&
             early.N("house_health_points") > 0 && early.N("house_move_days") >= 10 &&
@@ -214,6 +231,10 @@ internal static class Program
                 Check(Read(EnvironmentRules.Plan(input)).N("enrolled") == 0, "early learner entry");
                 offer.Numbers["house_training_days"] = 20;
                 Check(Read(EnvironmentRules.Plan(input)).N("enrolled") > 0, "missing eligible students");
+                offer.Numbers["teaching_open_days"] = 19;
+                Check(Read(EnvironmentRules.Plan(input)).N("enrolled") == 0,
+                    "household willingness replaced a missing teaching day");
+                offer.Numbers["teaching_open_days"] = baseline.N("teaching_open_days");
                 offer.Numbers["house_training_days"] = baseline.N("house_training_days");
             }
             if (input.Month == 3)
