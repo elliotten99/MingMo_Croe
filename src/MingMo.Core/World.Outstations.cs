@@ -113,6 +113,7 @@ namespace MingMo.Core
                         r.Text["phase"]="returning";
                         r.Numbers["left_at"]=CloseAt(day);
                         r.Numbers["leg_elapsed"]=r.Numbers["leg_stopped"]=0;
+                        CollectReturnPost(day,frame,r);
                     }
                 }
                 if(r.S("phase")!="home")continue;
@@ -127,6 +128,7 @@ namespace MingMo.Core
                     Add(person,"journeys",1);
                     person.Numbers["last_return"]=day;
                 }
+                DeliverReturnPost(day,frame,r);
                 ReceiveService(frame,r,r.N("home_at"),true);
                 if(r.N("held")!=0)throw new InvalidOperationException("Outstanding traveller wage");
                 var holder=state.Accounts[home];
@@ -144,6 +146,7 @@ namespace MingMo.Core
         {
             if(atlas==null)return;
             var old=closed.Domains[DayFrame];
+            AuthorizeReturnPost(day,frame);
             CloseRelief(day,old,frame);
             CloseLandingWork(day,frame);
             foreach(var p in WithPrefix(frame,Outstation))
@@ -168,7 +171,7 @@ namespace MingMo.Core
             var frame=state.Domains[DayFrame];
             long wallets=WithPrefix(frame,Member).Sum(p=>p.Value.N("savings"));
             long pay=WithPrefix(frame,WorkOffer).Sum(p=>p.Value.N("escrow"))+
-                WithPrefix(frame,Outstation).Sum(p=>p.Value.N("held"));
+                WithPrefix(frame,Outstation).Sum(p=>checked(p.Value.N("held")+p.Value.N("post_held")));
             long stock=WithPrefix(frame,WorkOffer).Sum(p=>p.Value.N("pack"))+
                 WithPrefix(frame,Outstation).Sum(p=>p.Value.N("stock"));
             if(secondInDay>=HouseholdMeal)stock-=WithPrefix(reservedDay,Outstation).Sum(p=>p.Value.N("used_today"));
@@ -234,6 +237,17 @@ namespace MingMo.Core
                         }
                         var pos=StationPassage(r,returning,start,ElapsedSeconds);
                         DescribePassage(r,pos);
+                        if(returning && r.S("post_order")!="")
+                        {
+                            var order=prior.Rows[r.S("post_order")];
+                            var mail=view.Row("route/granary/"+order.S("out"));
+                            DescribePassage(mail,pos);
+                            mail.Text["stage"]=order.S("stage");
+                            mail.Text["buyer"]=order.S("buyer");
+                            mail.Text["seller"]=order.S("seller");
+                            mail.Text["courier"]=r.S("post_courier");
+                            mail.Numbers["escrow"]=order.N("escrow");
+                        }
                         if(pos.Remaining==0)r.Text["state"]=returning?"await_check_in":"await_local_shift";
                     }
                 }
@@ -281,6 +295,7 @@ namespace MingMo.Core
                     throw new InvalidDataException("Invalid journey authority");
                 bool active=r.S("phase")!="home";
                 CheckCompanions(frame,r,CloseAt(state.Day));
+                CheckReturnPost(frame,r);
                 if(active)away.Add(region,r.N("hands"));
                 var crew=new HashSet<string>(StringComparer.Ordinal);
                 long wages=0,services=0;

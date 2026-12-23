@@ -91,6 +91,13 @@ namespace MingMo.Core
 
         private bool ValidGrainPath(Record order)
         {
+            if(order.S("stage")=="return_post")
+            {
+                var frame=state.Domains[DayFrame];
+                if(order.N("broker_day")!=0 || order.N("remaining")!=0 || order.N("escrow")<=0 ||
+                    !frame.Rows.TryGetValue(Outstation+order.S("out"),out var crew) ||
+                    crew.S("post_order")!=GrainOrder+order.S("out"))return false;
+            }
             var route = GrainPath(order, false);
             var back = GrainPath(order, true);
             string site = order.S("seller");
