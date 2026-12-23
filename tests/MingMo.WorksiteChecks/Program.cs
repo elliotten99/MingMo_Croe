@@ -137,6 +137,7 @@ internal static partial class Program
     static void Main(string[] args)
     {
         if (args.Length != 0 && args[0] == "panel") { Panel(int.Parse(args[1])); return; }
+        if (args.Length == 0 || args.Contains("history")) CropHistory();
         if (args.Length == 0 || args.Contains("renewal")) Renewal();
         if (args.Length == 0 || args.Contains("windows")) Windows();
         if (args.Length == 0 || args.Contains("stage")) StageCapacity();

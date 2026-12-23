@@ -14,6 +14,16 @@ namespace MingMo.Core.Continuity
         private static long RoundUp(BigInteger amount, BigInteger per) =>
             checked((long)((amount + per - 1) / per));
 
+        // Retain one settlement per local harvest season. It is posted at the
+        // close, so today's plan can only consult the previous day's record.
+        internal static void RecordHarvest(Record row, int season, long day, long grain, long workers)
+        {
+            string suffix = season.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            row.Numbers["prod_last_cut"] = row.Numbers["prod_cut/" + suffix] = day;
+            row.Numbers["prod_last_yield"] = row.Numbers["prod_yield/" + suffix] = grain;
+            row.Numbers["prod_last_workers"] = row.Numbers["prod_workers/" + suffix] = workers;
+        }
+
         // A sales reserve protects a seller. It cannot tell a farmer how
         // long the next crop must feed the district. No future harvest,
         // pending consignment or proposed purchase counts as stock here.
@@ -63,9 +73,23 @@ namespace MingMo.Core.Continuity
             int shift = World.ProductiveSeconds(World.SecondsPerDay);
             long target = RoundUp((BigInteger)gap * reference * r.N("land_units") * 10000 * shift, potential);
             row.Numbers["prod_crop_required_seconds"] = target;
-            long last = old.N("prod_last_yield");
-            if (last > 0)
-                target = Math.Max(target, RoundUp((BigInteger)gap * old.N("prod_last_workers") * shift, last));
+            // Until the first comparable crop, the latest local settlement
+            // still informs the work rate. A known zero is not a missing cut,
+            // nor does it define a usable conversion from workers to grain.
+            string suffix = harvest.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            bool same = old.Numbers.TryGetValue("prod_cut/" + suffix, out long prior);
+            long receipt = same ? prior : old.N("prod_last_cut");
+            if (receipt > 0)
+            {
+                long grain = same ? old.Numbers["prod_yield/" + suffix] : old.N("prod_last_yield");
+                long workers = same ? old.Numbers["prod_workers/" + suffix] : old.N("prod_last_workers");
+                row.Numbers["prod_history_cut"] = receipt;
+                row.Numbers["prod_history_yield"] = grain;
+                row.Numbers["prod_history_workers"] = workers;
+                if (same) row.Numbers["prod_history_gap"] = Math.Max(0, row.N("prod_grain_gap") - grain);
+                if (grain > 0)
+                    target = Math.Max(target, RoundUp((BigInteger)gap * workers * shift, grain));
+            }
             row.Numbers["prod_target_seconds"] = Math.Min(checked(a.People * shift), target);
             return RoundUp(row.N("prod_target_seconds"), shift);
         }
@@ -252,6 +276,14 @@ namespace MingMo.Core.Continuity
                     if (observed) row.Numbers["prod_cycle_intensity"] = old.N("prod_cycle_intensity");
                     row.Numbers["prod_cycle_limit"] = old.N("prod_cycle_limit");
                     row.Numbers["prod_cycle_area"] = old.N("prod_cycle_area");
+                }
+                foreach (int month in r.HarvestMonths)
+                {
+                    string suffix = month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (!old.Numbers.TryGetValue("prod_cut/" + suffix, out long priorCut)) continue;
+                    row.Numbers["prod_cut/" + suffix] = priorCut;
+                    row.Numbers["prod_yield/" + suffix] = old.Numbers["prod_yield/" + suffix];
+                    row.Numbers["prod_workers/" + suffix] = old.Numbers["prod_workers/" + suffix];
                 }
                 row.Numbers["prod_last_cut"] = old.N("prod_last_cut");
                 row.Numbers["prod_last_yield"] = old.N("prod_last_yield");

@@ -56,6 +56,17 @@ internal static partial class Program
             state.Accounts[id].Yarn == 4 && paid == 0,
             "a conditional trial duplicated or displaced regular production");
         w.AdvanceTo(120);
+        var closed = w.State;
+        foreach (var region in opening.Regions.Values.Where(r => r.HarvestMonths.Contains(4)))
+        {
+            var receipt = closed.Domains[World.DayFrame].Rows["local/" + region.Id];
+            var field = closed.Batches[4].Facts["environment"].Single(f =>
+                f.Subject == region.Id && f.Topic == "field_work");
+            Check(receipt.N("prod_cut/4") == 120 && receipt.N("prod_history_cut") == 0 &&
+                receipt.N("prod_yield/4", -1) == closed.Batches[4].Regions[region.Id].Produced &&
+                receipt.N("prod_workers/4", -1) == field.N("cycle_intensity", field.N("cycle_limit")),
+                "seasonal receipt diverged from local settlement or altered its own plan");
+        }
         Console.WriteLine("PASS trial candidates, four spindles, no duplicate pay and earlier field interruption");
     }
 }
