@@ -239,7 +239,7 @@ internal static class Program
                     row.N("nutrition_debt_total") + row.N("nutrition_debt_out") + vital.N("nutrition_debt_removed"),
                     "unexplained liability at "+id);
                 Check(row.N("nutrition_covered") * row.N("need") + row.N("nutrition_fraction") ==
-                    row.N("opened_people") * row.N("eaten"), "excess covered residents");
+                    (row.N("opened_people")-row.N("ration_away")) * row.N("eaten"), "excess covered residents");
                 if (row.N("eaten") > 0 && row.N("eaten") < row.N("need")) partial++;
             }
             previous=rows;
@@ -273,13 +273,33 @@ internal static class Program
         }
     }
 
+    private static void CrewHistory()
+    {
+        var type=typeof(World).Assembly.GetType("MingMo.Core.Continuity.NutritionCohorts",true);
+        var issue=type.GetMethod("IssueResidents",System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance);
+        object book=type.GetMethod("Opening").Invoke(null,new object[]{10L,10L,0L});
+        var trip=new Record { Numbers={["hands"]=1} };
+        for(int day=1;day<=3;day++)
+        {
+            var row=new Record { Numbers={["need"]=9,["eaten"]=9,["ration_away"]=1,
+                ["ration_away_need"]=1,["ration_away_served"]=day==3 ? 1 : 0} };
+            book=issue.Invoke(book,new object[]{row,day,trip});
+            var away=type.GetMethod("Read").Invoke(null,new object[]{trip});
+            Check((long)type.GetProperty("Debt").GetValue(book)==0 &&
+                trip.N("nutrition_debt_total")== (day==3 ? 1500 : day*1000),
+                "crew burden rotated onto a different resident");
+            type.GetMethod("Arrive").Invoke(book,new[]{away});
+        }
+    }
+
     private static void Main(string[] args)
     {
         if(args.Length>0 && args[0]=="social") { SocialPanel(); return; }
         if (args.Length > 0 && int.TryParse(args[0],out int days)) { Panel(days); return; }
         var tests = new Dictionary<string,Action>
         {
-            ["exposure"] = Exposure, ["issue"] = PhysicalIssue, ["age"] = Maturity, ["stress"] = Stress,
+            ["crew"] = CrewHistory, ["exposure"] = Exposure, ["issue"] = PhysicalIssue, ["age"] = Maturity, ["stress"] = Stress,
             ["movement"] = Movement, ["legacy"] = Legacy
         };
         foreach (string key in args.Length == 0 ? tests.Keys.ToArray() : args) tests[key]();

@@ -236,10 +236,13 @@ namespace MingMo.Core
         // A seller knows its own unsettled subscriptions, including those
         // whose outcome is still in the post. Never inspect the far desk's
         // decision or cancel the original escrow to avoid a round trip.
-        private static bool PendingPurchase(DomainState plan, string buyer, string seller) =>
+        private static bool PendingPurchase(int day, DomainState plan, string buyer, string seller) =>
             Orders(plan).Any(o => !IndirectGrain(o) && o.S("buyer") == buyer &&
                 o.S("seller") == seller && o.N("ordered_day") > 0 &&
-                o.N("delivered_day") == 0 && o.N("refunded_day") == 0);
+                // A receipt in tonight's route pass must not release an
+                // obligation for later keys in the same pass.
+                (o.N("delivered_day") == 0 || o.N("delivered_day") >= day) &&
+                (o.N("refunded_day") == 0 || o.N("refunded_day") >= day));
 
         private Record GrainTerms(int day, WorldState closed, DomainState plan, Record row)
         {
@@ -272,7 +275,7 @@ namespace MingMo.Core
                 offer = GrainMarket.TemporaryStock(offer, row);
             }
             else offer = 0;
-            if (offer > 0 && !IndirectGrain(row) && PendingPurchase(plan,seller,row.S("buyer")))
+            if (offer > 0 && !IndirectGrain(row) && PendingPurchase(day,plan,seller,row.S("buyer")))
             {
                 row.Text["sale_refusal"] = "reverse_purchase";
                 offer = 0;
@@ -327,7 +330,7 @@ namespace MingMo.Core
             var book = plan.Rows[Pantry+buyer];
             long lead = GrainDays(row,true) + 1L + GrainDays(row,false);
             long demand = IndirectGrain(row) ? book.N("seek") : GrainMarket.Demand(book,lead);
-            if (demand == 0 || !IndirectGrain(row) && PendingPurchase(plan,buyer,row.S("seller"))) return;
+            if (demand == 0 || !IndirectGrain(row) && PendingPurchase(day,plan,buyer,row.S("seller"))) return;
             if (!CompactAuthorized(state,day,row,"buyer")) { row.Text["stage"]="expired"; return; }
             bool relief = ReliefOrder(row);
             if (!plan.Rows.TryGetValue(Fund+buyer, out var fund) && relief) return;

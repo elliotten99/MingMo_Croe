@@ -414,8 +414,9 @@ static void SellerProtection()
     var review=typeof(World).GetMethod("ReviewGrainMandate",
         System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
         .CreateDelegate<Action<int,WorldState,DomainState,Record>>(w);
-    foreach(bool refunded in new[]{false,true})
+    foreach(int receiptDay in new[]{0,17,18})
     {
+        bool refunded=receiptDay!=0;
         var frame=w.ReadWorldDay();
         var bid=frame.Rows[Ticket];
         var reverse=frame.Row(Prefix+Buyer+">"+Seller);
@@ -423,10 +424,10 @@ static void SellerProtection()
         reverse.Text["seller"]=Buyer;
         reverse.Text["stage"]=refunded?"refunded":"decline";
         reverse.Numbers["ordered_day"]=2;
-        reverse.Numbers["refunded_day"]=refunded?17:0;
+        reverse.Numbers["refunded_day"]=receiptDay;
         reverse.Numbers["held_silver"]=refunded?0:8;
         review(18,w.State,frame,bid);
-        Check(refunded ? bid.N("offered")==4 && bid.S("mandate_refusal")=="" :
+        Check(receiptDay==17 ? bid.N("offered")==4 && bid.S("mandate_refusal")=="" :
             bid.N("offered")==0 && bid.S("mandate_refusal")=="reverse_purchase",
             "An unheard refusal released the opposite claim or a returned escrow froze trade");
     }

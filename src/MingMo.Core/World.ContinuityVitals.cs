@@ -148,6 +148,9 @@ namespace MingMo.Core
         // have no claim on a meal already consumed here.
         private void CloseNutrition(int day,DomainState frame,DomainState environment)
         {
+            var crews = WithPrefix(frame,Outstation).Select(p => p.Value)
+                .Where(c => c.N("day")==day && c.Numbers.ContainsKey("need_parts_today"))
+                .ToDictionary(c => c.S("origin"),StringComparer.Ordinal);
             var books = new Dictionary<string,NutritionCohorts>(StringComparer.Ordinal);
             foreach (string id in opening.Regions.Keys)
             {
@@ -157,9 +160,10 @@ namespace MingMo.Core
                 if (roster.People != vital.N("exposed") || roster.Adults != roster.People - vital.N("dependents") ||
                     local.N("nutrition_posted") != 0)
                     throw new InvalidOperationException("Nutrition requires the opening census");
-                var result = roster.IssueResidents(local,day);
+                crews.TryGetValue(id,out var crew);
+                var result = roster.IssueResidents(local,day,crew);
                 local.Numbers["nutrition_open_debt"] = local.N("nutrition_debt_total");
-                local.Numbers["nutrition_after_meal"] = result.Debt;
+                local.Numbers["nutrition_after_meal"] = checked(result.Debt + (crew?.N("nutrition_debt_total") ?? 0));
                 result.Census(vital,day);
                 books.Add(id,result);
             }
@@ -222,6 +226,8 @@ namespace MingMo.Core
                         throw new InvalidOperationException("Traveller age and arrival margin disagree");
                     pair.Value.Arrive(incoming);
                 }
+                if (crews.TryGetValue(id,out var crew))
+                    pair.Value.Arrive(NutritionCohorts.Read(crew));
                 pair.Value.Reconcile(people,people - family.N("dependents"),day);
                 if (pair.Value.Debt != checked(local.N("nutrition_after_meal") - vital.N("nutrition_debt_removed") -
                     local.N("nutrition_debt_out") + local.N("nutrition_debt_in")))

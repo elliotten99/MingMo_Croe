@@ -73,7 +73,7 @@ namespace MingMo.Core
                 {
                     if (lead > latest) break;
                     long gap = book.N("bridge_seek");
-                    if (covered >= 2*lead+1 || PendingPurchase(plan,buyer,row.S("seller"))) continue;
+                    if (covered >= 2*lead+1 || PendingPurchase(day,plan,buyer,row.S("seller"))) continue;
                     row.Numbers["food_need"] = gap;
                     row.Numbers["urgent_need"] = Math.Min(book.N("seek"),gap);
                     row.Numbers["local_need"] = account.Need;

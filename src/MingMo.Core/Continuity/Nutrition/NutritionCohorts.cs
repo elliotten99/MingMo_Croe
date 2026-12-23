@@ -144,10 +144,33 @@ namespace MingMo.Core.Continuity
         // These are two disjoint parts of the opening census. The home
         // issue and the pack use different denominators. Combine histories
         // and bounds only after the independent nonlinear responses.
-        internal NutritionCohorts IssueResidents(Record local,int day)
+        internal NutritionCohorts IssueResidents(Record local,int day,Record trip)
         {
             long away = local.N("ration_away");
-            var travelling = away > 0 ? Take(away,day,true) : null;
+            if ((trip == null) != (away == 0) || (away > 0 && trip.N("hands") != away))
+                throw new InvalidOperationException("Missing crew nutrition history");
+            NutritionCohorts travelling = null;
+            if (away > 0)
+            {
+                // The trip records a subset of the single resident ledger.
+                // Only its first meal selects a group. Thereafter subtract
+                // those exact strata before issuing anything at home.
+                if (!trip.Numbers.ContainsKey("nutrition_people"))
+                    travelling = Take(away,day,true);
+                else
+                {
+                    travelling = Read(trip);
+                    if (travelling.Adults != away || travelling.People != away)
+                        throw new InvalidOperationException("Crew census changed en route");
+                    foreach (var p in travelling.groups)
+                    {
+                        if (!groups.TryGetValue(p.Key,out long count) || count < p.Value)
+                            throw new InvalidOperationException("Missing resident exposure for traveller");
+                        if (count == p.Value) groups.Remove(p.Key);
+                        else groups[p.Key] = count - p.Value;
+                    }
+                }
+            }
             var home = Issue(local.N("need"),local.N("eaten"),local.N("treatment_unserved"),day,local);
             if (travelling == null) return home;
             var receipt = new Record();
@@ -156,7 +179,9 @@ namespace MingMo.Core.Continuity
             local.Numbers["nutrition_away_fraction"] = receipt.N("nutrition_fraction");
             foreach (string key in new[]{"nutrition_fed_min","nutrition_fed_max","nutrition_fed_adults"})
                 local.Numbers[key] = checked(local.N(key)+receipt.N(key));
-            home.Arrive(party);
+            // Keep this subset out of local deaths and migration selection
+            // until World reconciles the same census later in this close.
+            party.Write(trip);
             return home;
         }
 
