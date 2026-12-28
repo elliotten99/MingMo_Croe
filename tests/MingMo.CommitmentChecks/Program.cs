@@ -1,0 +1,176 @@
+using MingMo.Core;
+
+const string Lender="jianghuai", Borrower="songjiang", Treasury="treasury:ming";
+int failures=0;
+void Case(string name,Action run)
+{
+    try { run(); Console.WriteLine("PASS "+name); }
+    catch(Exception e) { failures++; Console.Error.WriteLine($"FAIL {name}: {e.Message}"); }
+}
+
+void Market(bool port,string change)
+{
+    var cut=Cut.Monthly();
+    string buyer=port?"joseon":Borrower, seller=port?"private:southeast:port_merchants":Lender;
+    string channel=port?"port_resale":"community_exchange";
+    long units=port?4:1, price=port?3:1;
+    var account=cut.State.Accounts[buyer];
+    account.Grain=0;
+    account.Need=42;
+    account.Silver=port?48:18;
+    cut.State.Accounts[seller].Grain=port?units:500;
+    cut.Prepare(buyer,change=="absent",change=="rent");
+    string source=cut.State.Accounts[seller].Location;
+    var terms=new Record {
+        Text={ ["region"]=source, ["destination"]=buyer },
+        Numbers={ ["grain"]=units, ["unit_price"]=price }
+    };
+    if(port)terms.Text["merchant"]=seller;
+    else
+    {
+        terms.Numbers["community_grain"]=units;
+        terms.Text["arrival_source"]="arrival";
+    }
+    var quote=cut.Receive(port?"port_market_offer":"regional_offer",source,buyer,terms);
+    var input=cut.Input();
+    input.Accounts[buyer].Numbers["v5/committed_grain"]=0;
+    var plan=Economy.Plan(input);
+    var order=plan.Flows.Single(f=>f.Kind=="trade" && f.Purpose==channel && f.Destination==buyer);
+    var choice=plan.Facts.Single(f=>f.Topic=="aggregate_market_choice" && f.Subject==buyer);
+    if(order.Authorization!=quote.Id || order.Silver!=price*units || choice.S("partner")!=seller)
+        throw new InvalidOperationException("Unexpected terms of planned purchase");
+    switch(change)
+    {
+        case "quote alone": plan.Facts.Remove(choice); break;
+        case "wrong seller": choice.Text["partner"]="suzhou"; break;
+        case "wrong batch": order.Basis="other"; break;
+        case "rebound quote":
+            // A second received copy has the same party, batch and terms.
+            // Only the flow changes its source after the buyer chose.
+            var other=input.Known.Values.Single();
+            other.Id+="/copy";
+            cut.State.SignalPools.Add(other.Id,other);
+            order.Authorization=other.Id;
+            break;
+        case "expired": terms.Numbers["post_expires_day"]=89; break;
+        case "unread": quote.Status="in_transit"; break;
+    }
+    cut.Clear(plan,order,change=="valid"?units*price:0,change=="valid"?units:0);
+}
+
+void Loan(string change)
+{
+    var cut=Cut.Monthly();
+    var account=cut.State.Accounts[Lender];
+    account.Grain=400;
+    account.Need=42;
+    account.Silver=90;
+    cut.Prepare(Lender,change=="absent",change=="rent");
+    // The borrower already sent a request. Its later absence cannot revoke
+    // that request or substitute for the lender's own current decision.
+    cut.Prepare(Borrower,true,false);
+    var request=cut.Receive("credit_request",Borrower,Lender,new Record {
+        Text={ ["lender"]=Lender, ["borrower"]=Borrower, ["purpose"]="working_capital" },
+        Numbers={ ["limit"]=6, ["term_months"]=2 }, Refs={ "prior-terms" }
+    });
+    var plan=Economy.Plan(cut.Input());
+    var order=plan.Flows.Single(f=>f.Kind=="loan" && f.Origin==Lender && f.Destination==Borrower);
+    var approval=plan.Facts.Single(f=>f.Topic=="private_finance_authorized" && f.Basis==request.Id);
+    if(order.Silver!=6 || approval.N("limit")!=6)throw new InvalidOperationException("Unexpected credit line");
+    switch(change)
+    {
+        case "no approval": plan.Facts.Remove(approval); break;
+        case "wrong request": approval.Basis="other"; break;
+        case "withdrawn limit": approval.Numbers["limit"]=0; break;
+        case "wrong term": request.Values.Numbers["term_months"]=4; break;
+    }
+    cut.Clear(plan,order,change=="valid"?6:0);
+}
+
+void TreasuryOrder(bool relief,string change)
+{
+    var cut=Cut.Monthly();
+    cut.State.Accounts[Treasury].Silver=cut.Opening.Polities["ming"].N("reserve")+15;
+    if(relief)cut.State.Policies.Add(new Policy {
+        Kind="relief", Polity="ming", Region="shuntian", Purpose="food_relief",
+        Basis="regional-return", StartMonth=3, EndMonth=3, Limit=3
+    });
+    var input=cut.Input();
+    if(!relief)input.State=PublicWorks.Initial(cut.Opening);
+    var plan=relief?Economy.Plan(input):PublicWorks.Plan(input);
+    var order=plan.Flows.Single(f=>f.Origin==Treasury && f.Kind==(relief?"relief":"investment"));
+    long limit=relief?3:2;
+    if(order.Silver!=limit)throw new InvalidOperationException("Unexpected planned amount");
+    switch(change)
+    {
+        case "missing":
+            if(relief)cut.State.Policies.Clear();
+            else plan.Facts.Remove(plan.Facts.Single(f=>f.Topic=="public_appropriation_proposed" && f.S("polity")=="ming"));
+            break;
+        case "wrong basis": order.Basis="other"; break;
+        case "oversize": order.Silver=7; break;
+    }
+    cut.Clear(plan,order,change is "valid" or "oversize"?limit:0);
+}
+
+// Same ordinary quote and travel calendar as MarketDayChecks. Replay the
+// buyer cut from the actual D35 receipt, before the D36 posting window.
+void Cloth(string change)
+{
+    const string buyer="southeast", post="trade/post/songjiang>southeast";
+    var options=Game.PrepareNewOptions(new WorldOptions { StartYear=1627 },Game.WorldBaseline);
+    options.Parameters["v5/atlas"].Numbers["enabled"]=0;
+    var world=Game.Open(options);
+    world.AdvanceToSecond(35L*World.SecondsPerDay+1);
+    var cut=new Cut(world);
+    var original=cut.State.Domains[World.DayFrame].Rows[post];
+    if(original.N("heard_day")!=35 || original.N("total")!=6 || original.N("escrow")!=0)
+        throw new InvalidOperationException("Missing uncommitted quote");
+    cut.Prepare(buyer,change=="absent",change=="rent");
+    var plan=new DomainState();
+    foreach(string id in cut.Opening.Regions.Keys)
+        plan.Rows.Add("local/"+id,cut.Day.Rows["local/"+id]);
+    var account=cut.State.Accounts[buyer];
+    long before=account.Silver;
+    cut.Call("PlanTradeDay",36,cut.State,plan,cut.Routes);
+    cut.Call("ApplyTradeDay",36,cut.State,plan);
+    var ticket=plan.Rows[post];
+    long expected=change=="valid"?6:0;
+    if(before-account.Silver!=expected || ticket.N("escrow")!=expected)
+        throw new InvalidOperationException($"expected {expected}, held {before-account.Silver}");
+    if(expected==0)return;
+
+    // Leave the reply with the broker beyond the delivery deadline.
+    // No signer remains to authorise new orders.
+    cut.Prepare(buyer,true,false);
+    int after=(int)ticket.N("deliver_by")+1;
+    ticket.Text["stage"]="broker";
+    ticket.Numbers["remaining"]=0;
+    var offer=plan.Rows["trade/offer/songjiang"];
+    for(int day=after;day<=after+1;day++)
+    {
+        cut.Call("AdvanceTradePost",day,plan,cut.Routes,offer,ticket);
+        cut.Call("DeliverTradeDay",day,plan);
+        var diary=plan.Rows["trade/buyer/"+buyer];
+        if(account.Silver!=before || ticket.N("escrow")!=0 || diary.N("total_refunded")!=6 ||
+            diary.S("refund_version")!=original.S("version"))
+            throw new InvalidOperationException("Original escrow did not return exactly once");
+    }
+}
+
+foreach(string change in new[]{"valid","absent","rent"})
+    Case("cloth "+change,()=>Cloth(change));
+foreach(string change in new[]{"valid","absent","rent","quote alone","wrong seller","wrong batch","rebound quote","expired","unread"})
+{
+    Case("community "+change,()=>Market(false,change));
+    Case("port resale "+change,()=>Market(true,change));
+}
+foreach(string change in new[]{"valid","absent","rent","no approval","wrong request","withdrawn limit","wrong term"})
+    Case("loan "+change,()=>Loan(change));
+foreach(string change in new[]{"valid","oversize","wrong basis","missing"})
+{
+    Case("appropriation "+change,()=>TreasuryOrder(false,change));
+    Case("relief "+change,()=>TreasuryOrder(true,change));
+}
+Console.WriteLine($"Commitment checks failed: {failures}");
+return failures==0?0:1;
