@@ -4,6 +4,11 @@ internal static class CreditTimeChecks
 {
     const string Lender="jianghuai", Site="songjiang", Other="suzhou";
     const string Claim="credit/7/"+Lender+"/"+Site, Contract="contract/credit/"+Claim;
+    // World identifies the proposed letter before deciding whether to send it.
+    // The loan issued two months later has its own claim number.
+    const string Application="stat/5/region%3A"+Site+"/region%3A"+Lender+"/credit_request/working_capital";
+    const string Terms="stat/3/region%3A"+Lender+"/region%3A"+Site+"/credit_terms/";
+    const string Need="stat/3/region%3A"+Site+"/region%3A"+Site+"/working_capital_request/";
     const long Day=World.SecondsPerDay;
     static void Check(bool ok,string message)
     {
@@ -103,12 +108,15 @@ internal static class CreditTimeChecks
         var decision=s.Batches[5].Facts["economy"].Single(f=>f.Subject==Site && f.Topic=="credit_request_refused");
         Check(local.N("house_light_fit")==2 && local.N("house_care_pool")==2 &&
             local.N("house_care_hold")==2 && decision.S("reason")=="no_signer" &&
-            decision.Basis=="borrow/5/"+Site+"/"+Lender+"/working_capital" &&
-            s.SignalPools.Values.Any(o=>o.Topic=="credit_terms" && o.Source=="region:"+Lender &&
-                o.Recipient=="region:"+Site && o.Status=="received") &&
+            decision.Basis==Application && !decision.Text.ContainsKey("authority/actor") &&
+            !s.Batches[5].Facts["economy"].Any(f=>f.Subject==Site && f.Topic=="credit_request_signed") &&
+            s.SignalPools.Values.Any(o=>o.Id==Terms && o.Topic=="credit_terms" && o.Source=="region:"+Lender &&
+                o.Recipient=="region:"+Site && o.Status=="received" && o.ReceivedMonth==4 && o.Values.N("limit")==8) &&
+            !s.SignalPools.ContainsKey(Application) &&
             !s.SignalPools.Values.Any(o=>o.Topic=="credit_request" && o.Source=="region:"+Site) &&
             !s.Domains["economy"].Rows.ContainsKey("credit/solicitation/"+Site) &&
-            !s.Credits.ContainsKey(Claim) && s.Accounts[Site].Silver==0 && w.Conservation().N("silver")==total,
+            !s.Credits.ContainsKey(Claim) && s.Accounts[Site].Silver==0 && s.Accounts[Site].WorkingCapital==0 &&
+            w.Conservation().N("silver")==total,
             "No available borrower should mean no letter, cooldown or loan");
         Console.WriteLine("PASS D150 both light-duty residents providing care, no request sent, cash 0.");
     }
@@ -125,14 +133,24 @@ internal static class CreditTimeChecks
         var asked=w.State;
         var request=asked.SignalPools.Values.Single(x=>x.Topic=="credit_request" && x.Source=="region:"+Site);
         var signed=asked.Batches[5].Facts["economy"].Single(f=>f.Subject==Site && f.Topic=="credit_request_signed");
-        Check(signed.S("authority/account")==Site && signed.S("authority/other")==Lender &&
+        var mark=asked.Domains["economy"].Rows["credit/solicitation/"+Site];
+        Check(request.Id==Application && request.Recipient=="region:"+Lender && request.Status=="pending" &&
+            request.BatchId==asked.Batches[5].Id && request.SourceMonth==5 && request.Values.N("term_months")==4 &&
+            request.Values.S("purpose")=="working_capital" && request.Values.Refs.SequenceEqual(new[]{Need,Terms}) &&
+            mark.S("request")==Application && mark.S("lender")==Lender && mark.N("month")==5 && mark.N("limit")==8,
+            "outgoing letter, terms and solicitation disagree");
+        Check(signed.Basis==Application && signed.S("authority/basis")==Application &&
+            signed.S("authority/source")==Terms && signed.Refs.SequenceEqual(new[]{Need}) &&
+            signed.S("authority/purpose")=="credit_request/working_capital" && signed.N("authority/limit")==8 &&
+            signed.S("authority/account")==Site && signed.S("authority/other")==Lender &&
             signed.S("authority/actor")=="member/"+Site+"/factor/1" && signed.N("authority/amount")==8 &&
             signed.N("authority/at")==150*Day && request.Values.Refs.Contains(signed.S("authority/source")) &&
             asked.SignalPools[signed.S("authority/source")].Topic=="credit_terms" && w.Conservation().N("silver")==total,
             "application not signed against the borrower's terms");
         Check(request.Values.N("limit")==8 && request.Values.Refs.Any(id=>asked.SignalPools[id].Topic=="credit_terms") &&
             request.Values.Refs.Any(id=>asked.SignalPools[id].Topic=="working_capital_request") &&
-            asked.Accounts[Site].Silver==0 && !asked.Credits.ContainsKey(Claim),"request was spendable or had no basis");
+            asked.Accounts[Site].Silver==0 && asked.Accounts[Site].WorkingCapital==0 &&
+            !asked.Credits.ContainsKey(Claim),"request was spendable or had no basis");
         w.AdvanceTo(210);
         var issued=w.State;
         var advance=issued.FlowPools.Values.Single(p=>p.Basis==Claim && p.Kind=="loan");
