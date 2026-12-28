@@ -37,9 +37,16 @@ internal static class EstateChecks
             plan.State.Rows.Add("credit/offer/"+claim,new Record {
                 Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
                 Numbers={["issue_month"]=i.Month,["term_months"]=1,["limit"]=1},Refs={request.Id}});
-            var rent=i.Observations("region:"+Region,"rent_settled").First(o=>
+            // At M6 the private holder already has the money. The rent
+            // report is still unpublished and cannot inform that proposal.
+            var rents=i.Observations("region:"+Region,"rent_settled").Where(o=>
                 o.Values.S("payee")==Owner && o.Values.N("paid")>0 && o.Values.Refs.Count>0);
-            CreditIntents.Approve(plan,Region,Owner,request.Id,claim,1,rent:rent.Id);
+            if(i.Month==6)
+            {
+                Check(i.Accounts[Owner].Silver==2 && !rents.Any(),"Expected cash before the first rent report.");
+                CreditIntents.Approve(plan,Region,Owner,request.Id,claim,1);
+            }
+            else CreditIntents.Approve(plan,Region,Owner,request.Id,claim,1,rent:rents.First().Id);
             plan.Flows.Add(new FlowProposal{Kind="loan",Origin=Owner,Destination=Region,
                 Purpose="working_capital",Basis=claim,Silver=1});
         }
@@ -133,6 +140,15 @@ internal static class EstateChecks
         var w=Fixture();
         var opening=w.Conservation();
         long silver=opening.N("silver");
+        w.AdvanceTo(179);
+        var paid=w.State;
+        var rent=paid.FlowPools.Values.Single(p=>p.Kind=="rent" && p.Destination==Owner);
+        var report=paid.SignalPools.Values.Single(o=>o.Topic=="rent_settled" && o.Values.Refs.Contains(rent.Id));
+        Check(rent.Status=="settled" && rent.Origin==Region && rent.Silver==2 &&
+            paid.RentClaims[rent.Basis].Paid==2 && paid.Accounts[Owner].Silver==2 &&
+            report.Status=="unpublished" && !paid.Known.Values.Any(o=>o.Id==report.Id) &&
+            !paid.Credits.ContainsKey(Old) && w.Conservation().N("silver")==silver,
+            "The first advance requires actual rent before publication.");
         w.AdvanceToSecond(181*Day-1);
         var before=w.State;
         Check(before.Credits.ContainsKey(Old) && before.Credits[Old].Principal==0 &&
