@@ -348,14 +348,20 @@ namespace MingMo.Core
                 row.Text["stage"] = "expired";
                 return;
             }
-            if (atlas != null ? IsClosed(row.S("back"),CloseAt(day-1)+GrainSigning)
-                : !SendGrainLetter(day, plan, room, row, row.S("back"), "order"))
+            // On the fixed timetable a signed order leaves immediately. Check
+            // the whole path without taking a courier before authorization.
+            bool ready = atlas != null ? !IsClosed(row.S("back"),CloseAt(day-1)+GrainSigning) :
+                IndirectGrain(row) ? ReliefRoom(day,room,GrainPath(row,true),Array.Empty<string>()) > 0 :
+                CanDispatch(CloseAt(day),room,row.S("back"));
+            if (!ready)
             {
                 book.Text["stage"] = "no_route";
                 return;
             }
-            if(ChooseGrainOrder(day,plan,row,book,requested))
-                HoldGrainOrder(day,plan,row,requested,book,fund,deadline);
+            if (!ChooseGrainOrder(day,plan,row,book,requested,relief ? fund : null)) return;
+            if (atlas == null && !SendGrainLetter(day,plan,room,row,row.S("back"),"order"))
+                throw new InvalidOperationException("Authorized grain order lost its courier");
+            HoldGrainOrder(day,plan,row,requested,book,fund,deadline);
         }
 
         private void HoldGrainOrder(int day, DomainState plan,

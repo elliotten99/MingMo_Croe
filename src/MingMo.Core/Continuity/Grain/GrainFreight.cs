@@ -132,6 +132,10 @@ namespace MingMo.Core
                 {
                     var holder = state.Accounts[row.S("buyer")];
                     long amount = row.N("escrow");
+                    if (!plan.Rows.TryGetValue(GrainSignature+row.S("out"),out var receipt) ||
+                        !ConfirmLocal(receipt,day,GrainSigning,row.S("buyer"),row.S("seller"),
+                            ReliefOrder(row) ? "relief_order" : "grain_order",GrainOrderBasis(row),amount))
+                        throw new InvalidOperationException("Unmatched grain authorization");
                     if (ReliefOrder(row)) { MoveRelief(holder,row,amount,false); return; }
                     if (amount <= 0 || amount > UntaggedCapital(holder))
                         throw new InvalidOperationException("Grain buyer cannot spend restricted silver");

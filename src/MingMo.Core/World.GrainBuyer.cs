@@ -28,15 +28,36 @@ namespace MingMo.Core
                 plan.Rows.Add(p.Key,EnvironmentRules.CloneRecord(p.Value));
         }
 
-        private bool ChooseGrainOrder(int day,DomainState plan,Record order,Record book,long quantity)
+        private const string GrainSignature="grain_signed/";
+        private static string GrainOrderBasis(Record order) => Key(order.S("out"),order.S("quote"));
+
+        // Keep this morning's authority at the buyer's desk. Only the original
+        // order travels or survives to authorize a later debit from escrow.
+        private bool ApproveGrainOrder(int day,DomainState plan,Record order,Record book,long quantity,Record fund)
+        {
+            var receipt=new Record();
+            long charge=checked(quantity*order.N("unit_price"));
+            if(!ApproveLocal(plan,day,GrainSigning,order.S("buyer"),order.S("seller"),
+                ReliefOrder(order)?"relief_order":"grain_order",GrainOrderBasis(order),charge,fund?.N("available")??book.N("budget"),receipt,fund))
+            {
+                book.Text["stage"]=fund==null?"no_signer":"no_grant";
+                return false;
+            }
+            if(fund!=null)receipt.Refs.AddRange(fund.Refs);
+            plan.Rows.Add(GrainSignature+order.S("out"),receipt);
+            return true;
+        }
+
+        private bool ChooseGrainOrder(int day,DomainState plan,Record order,Record book,long quantity,Record fund=null)
         {
             // A broker may introduce a seller. Spending the buyer's own
             // silver still requires a local signature on the received terms.
             // Relief alone carries a separate grant and spending authority.
-            if(!PersonalPurchases || ReliefOrder(order))return true;
+            if(!PersonalPurchases || ReliefOrder(order))
+                return ApproveGrainOrder(day,plan,order,book,quantity,fund);
             string home=order.S("buyer"),edge=order.S("out");
             var prior=state.Domains[DayFrame].Rows["local/"+home];
-            if(state.Accounts[home].People==0 || !GrainBuyerAvailable(plan.Rows["local/"+home]))
+            if(!CanSignToday(plan,home))
             {
                 book.Text["stage"]="no_signer";
                 return false;
@@ -95,6 +116,7 @@ namespace MingMo.Core
             n["blind"]=blind?1:0;
             n["exposure"]=exposure;
             n["unfilled"]=unfilled;
+            if(ballot.S("choice")=="sign" && !ApproveGrainOrder(day,plan,order,book,quantity,null))return false;
             plan.Rows.Add(GrainChoice+edge,ballot);
             if(ballot.S("choice")!="sign")return false;
             order.Text["subscriber"]=person.S("id");
