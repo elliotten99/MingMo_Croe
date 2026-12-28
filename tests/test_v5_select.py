@@ -18,6 +18,16 @@ class SelectionTests(unittest.TestCase):
     def names(self, *paths):
         return selector.select(paths)[0]
 
+    def test_shared_authority_reaches_financing_dispatch_and_beneficiary_decisions(self):
+        common = {"CommitmentChecks", "DispatchAuthorityChecks", "WageAuthorityChecks"}
+        for source in ("Continuity/Authority/Commitment", "World.Commitments", "World.CommitmentClearing",
+                       "World.DispatchAuthority", "World.WageAuthority", "World.CreditApplications",
+                       "World.PrivateEmployment", "World.LandingOrders", "World.EmploymentFood",
+                       "World.WorkerFood", "World.ContinuityCanal", "Continuity/Relief/ReturnPost",
+                       "PrivateCredit", "World.ContinuityRelief", "World.GrainBuyer"):
+            with self.subTest(source=source):
+                self.assertTrue(common <= set(self.names(CORE + source + ".cs")))
+
     def test_meal_decisions_reach_land_and_actual_harvest(self):
         for source in ("World.Kitchen", "World.DailyHouseholdFood", "World.ContinuityRations",
                        "LandTenure", "RegionalProduction"):

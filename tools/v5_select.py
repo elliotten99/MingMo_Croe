@@ -86,6 +86,9 @@ ABILITY_READERS = ("Age Vital Vitality Nutrition TransitNutrition Household Kitc
                    "Treatment SocialDay Kin Teaching Health Introduction Faculty CrewHands Rescue")
 PURCHASE_READERS = ("GrainBuyer GrainMandate Introduction MarketDay Freight Trade CreditTime "
                     "CreditResponse ContractDay Tender Relief Granary ProjectDay")
+# One payer, one set of existing duties, three ways to commit new resources.
+# Include the other readers even for edits outside the monthly clearing.
+AUTHORITY = ("CommitmentChecks", "DispatchAuthorityChecks", "WageAuthorityChecks")
 GUARDS = "World Timeline Whole Segment Archive Calendar"
 
 
@@ -177,10 +180,19 @@ def probes(path, available):
                 "World.HouseholdCare", "World.Continuity", "World.Ability"):
             names.extend(name + "Checks" for name in ABILITY_READERS.split())
         if domain == "Authority" or path.stem in (
-                "World.Commitments", "World.Authority", "World.RegionalAuthority",
+                "World.Commitments", "World.CommitmentClearing", "World.CreditApplications",
+                "World.Authority", "World.RegionalAuthority",
                 "World.ContinuityCustody", "World", "Economy", "RegionalMarkets",
                 "PrivateCredit", "PublicWorks", "World.Depth", "World.WorkingCapital"):
             names.extend(name + "Checks" for name in PURCHASE_READERS.split())
+            names.extend(AUTHORITY)
+        elif domain in ("Grain", "Trade", "Foreign", "Contracts"):
+            names.append("CommitmentChecks")
+        elif domain in ("Canal", "Relief") or path.stem in (
+                "World.WageAuthority", "World.DispatchAuthority", "World.PrivateEmployment",
+                "World.EmploymentFood", "World.WorkerFood", "World.LandingOrders",
+                "World.GrainBuyer", "World.GrainMandate", "Nonfarm"):
+            names.extend(AUTHORITY)
     if domain in NEIGHBOURS and not critical:
         return f"{domain} and neighbours", list(dict.fromkeys(names))
 

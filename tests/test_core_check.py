@@ -27,5 +27,11 @@ class CoreCheckTests(unittest.TestCase):
             command = f"dotnet run -c Release --project tests/MingMo.{project}"
             self.assertEqual(commands.count(command), 1, project)
 
+    def test_authority_checks_share_the_offline_tier(self):
+        commands = self.plan("core").stdout.splitlines()
+        for suite in ("Commitment", "DispatchAuthority", "WageAuthority"):
+            self.assertEqual(commands.count("dotnet run -c Release --project tests/MingMo." + suite + "Checks"), 1)
+        self.assertEqual(sum("tools/v6_commitments.py --check" in c for c in commands), 1)
+
     def test_invalid_tier_does_not_fall_back_to_pass(self):
         self.assertNotEqual(self.plan("unknown").returncode, 0)
