@@ -8,9 +8,11 @@ static void Check(bool ok, string why)
     if (!ok) throw new InvalidOperationException(why);
 }
 
-static World Open(bool closed = false, bool moves = true, bool stop = true, int count = 42, bool spare = false)
+static World Open(bool closed = false, bool moves = true, bool stop = true, int count = 42,
+    bool spare = false, bool deferMeals = true)
 {
     var options = new WorldOptions { HistoryEnabled = false };
+    if (!deferMeals) options.Parameters[World.RationPacing] = new Record { Numbers = { ["max_defer_bp"] = 0 } };
     if (closed) options.BlockedRoutes.Add(Edge);
     if (!moves) options.Parameters["v5/settlements"] = new Record { Numbers = { ["moves"] = 0 } };
     for (int i = 0; i < count; i++)
@@ -81,8 +83,10 @@ Console.WriteLine("PASS one relay place with 30 vacancies");
 
 // Same orders, staffing and map. Deny only the ordered leg in the control.
 // Both arms close all corridors after month one to isolate loss of activity.
-var active = Open();
-var blocked = Open(closed: true);
+// Pin the meal policy for the uninterrupted two-shift comparisons. Run
+// the original household policy separately against the same first repair.
+var active = Open(deferMeals: false);
+var blocked = Open(closed: true, deferMeals: false);
 var initial = active.Conservation();
 long market = Seat(active).N("occupied/market"), rural = Seat(active).N("occupied/rural");
 foreach (var w in new[] { active, blocked }) w.AdvanceTo(3);
@@ -140,7 +144,36 @@ Balance(active, initial);
 Balance(blocked, initial);
 Console.WriteLine($"PASS D4/D{crossing} crossings, D{service} maintenance, D{service + 2} paid move, blocked control and partial replay");
 
-var refused = Open(moves: false);
+// The household sometimes defers a portion despite having grain. The
+// preceding meal can postpone starting or interrupt an already held move.
+var paced = Open();
+paced.AdvanceTo(service);
+Check(Seat(paced).N("relay_day") == service && Seat(paced).N("market_active") == 1 &&
+    Carrier(paced).N("through_total") == repaired.N("through_total") &&
+    Carrier(paced).S("completed") == "maintenance" && observed.N("short_meal") == 0,
+    "Meal control lacks a matching first repair");
+for (int shift = 0; shift < 2; shift++)
+{
+    var meal = paced.ReadWorldDay().Rows["local/" + Relay];
+    Check(meal.N("need") - meal.N("eaten") == 1 && meal.N("paced_grain") == 1 &&
+        Seat(paced).N("short_meal") == 1, "Missing deferred meal before interrupted move");
+    paced.AdvanceTo(paced.Day + 1);
+    var delayed = Seat(paced);
+    Check(delayed.S("decision") == "ration_first" && delayed.N("worked_today") == 0 &&
+        delayed.N("held") == shift && delayed.N("progress") == shift * 28800 &&
+        delayed.N("person_seconds") == shift * 28800 && delayed.N("occupied/market") == market &&
+        delayed.N("short_meal") == 0, "Interrupted move spent a shift or lost its reservation");
+    paced.AdvanceTo(paced.Day + 1);
+    var moved = Seat(paced);
+    Check(moved.N("worked_today") == 28800 && moved.N("person_seconds") == (shift + 1) * 28800 &&
+        moved.N("occupied/market") == market + shift && moved.N("occupied/rural") == rural - shift &&
+        moved.N("held") == 1 - shift && moved.N("progress") == (1 - shift) * 28800,
+        "Interrupted move did not consume two distinct shifts");
+}
+Balance(paced, initial);
+Console.WriteLine($"PASS deferred start and interrupted second shift, D{paced.Day} paid market move");
+
+var refused = Open(moves: false, deferMeals: false);
 refused.AdvanceTo(service + 2);
 Check(Seat(refused).N("market_active") == 1 && Seat(refused).S("decision") == "declined" &&
     Seat(refused).N("person_seconds") == 0 && Seat(refused).N("occupied/market") == market, "Forced move");
@@ -149,7 +182,7 @@ light.AdvanceTo(20);
 Check(Carrier(light).N("through_total") == 20 && Carrier(light).N("maintained") == 0 &&
     Seat(light).N("market_active") == 0 && Seat(light).N("moves") == 0, "Unserviced visits attracted residents");
 
-var continued = Open(stop: false);
+var continued = Open(stop: false, deferMeals: false);
 continued.AdvanceTo(30);
 var before = Seat(continued);
 Check(before.N("relay_days") == 1 && before.N("relay_day") == service &&
