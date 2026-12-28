@@ -233,6 +233,10 @@ namespace MingMo.Core
                     plan.Flows.Add(new FlowProposal {Kind="fiber_trade",Origin=offer.Seller,Destination=region.Id,
                         Purpose="textile_input",Basis=offer.Report.BatchId,Authorization=offer.Report.Id,
                         Fiber=units,Silver=cost,Priority=27,Route=offer.Route.Edges.ToList()});
+                    if(Game.ReadBaseline(input.Options)==Game.WorldBaseline)
+                        plan.Facts.Add(new Fact { Topic="fiber_purchase_requested",Subject=region.Id,
+                            Basis=offer.Report.BatchId,Text={["seller"]=offer.Seller,["quote"]=offer.Report.Id},
+                            Numbers={["silver"]=cost,["fiber"]=units} });
                     spendable-=cost;
                 }
                 unmetCash=checked(unmetCash+(wanted-units)*offer.Price);
