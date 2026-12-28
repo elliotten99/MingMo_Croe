@@ -11,7 +11,7 @@ static class DeskCalendarChecks
     static Record Closed(World w,string id)=>w.ReadWorldDay().Rows[id];
     static Record Live(World w,string id)=>w.ReadWorldTime().Rows[id];
 
-    static World Fixture(int duty=0,string save=null,bool overbook=false)
+    static World Fixture(int duty=0,string save=null,bool overbook=false,bool fund=true,bool lend=true,bool limited=true)
     {
         var o=Game.PrepareNewOptions(new WorldOptions(),Game.WorldBaseline);
         var map=Geography.Create(o);
@@ -30,8 +30,13 @@ static class DeskCalendarChecks
             map.Regions[R].Numbers["initial_qualified_bp"]=5000;
         }
         else
+        {
+            // Keep the original two-stage service window under a constrained
+            // roster. The ordinary opening now completes all three by D119.
+            if(limited)o.Parameters[World.RationPacing]=new Record{Numbers={["max_defer_bp"]=3333}};
             foreach(string id in new[]{"shuntian","north_china","jianghuai"})
                 map.Regions[id].Grain+=6*map.Regions[id].NeedPerMonth;
+        }
 
         DomainState Initial(Opening data)
         {
@@ -44,22 +49,29 @@ static class DeskCalendarChecks
             var p=PublicWorks.Plan(i);
             if(court && i.Month==1)
                 foreach(string purpose in new[]{"civil_justice","commission_review"})
+                {
+                    if(fund)p.Facts.Add(new Fact{Topic="public_appropriation_proposed",Subject=R,
+                        Basis="controlled/"+purpose,Text={["polity"]="ming",["purpose"]=purpose},
+                        Numbers={["amount"]=3}});
                     p.Flows.Add(new FlowProposal{Kind="investment",Origin="treasury:ming",Destination=R,
                         Purpose=purpose,Silver=3,Priority=20,Basis="controlled/"+purpose,
                         Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+                }
+            // Three prior public shifts remain booked during this levy period.
+            if(!court && limited && i.Month==3)p.OfficeHoursUsed[N]=p.OfficeHoursUsed.GetValueOrDefault(N)+3;
             if(overbook && i.Month==4)p.OfficeHoursUsed[N]=i.Accounts[N].QualifiedServiceWorkers+1;
             return p;
         }
         var rules=new[]{
             new DomainRule("environment","1",EnvironmentRules.Initial,EnvironmentRules.Plan),
             new DomainRule("public","1",Initial,Office) {
-                ImplementationId=overbook?"desk-overbooking":court?"desk-justice":"desk-levy"
+                ImplementationId=overbook?"desk-overbooking":!fund?"desk-unfunded":court?"desk-justice":limited?"desk-levy-limited":"desk-levy"
             },
             new DomainRule("land","1",LandTenure.Initial,LandTenure.Plan),
             new DomainRule("nonfarm","1",Nonfarm.Initial,Nonfarm.Plan),
             new DomainRule("history","1",History.Initial,History.Plan),
             new DomainRule("polities","1",Polities.Initial,Polities.Plan),
-            new DomainRule("economy","1",Economy.Initial,court?Market:Economy.Plan)};
+            new DomainRule("economy","1",Economy.Initial,court?(lend?Market:WithoutApproval):Economy.Plan)};
         return save==null?new World(map,o,rules):World.Load(save,map,o,rules);
     }
 
@@ -80,14 +92,33 @@ static class DeskCalendarChecks
             p.State.Rows.Add("credit/offer/"+Credit,new Record
                 {Text={["borrower"]=R,["lender"]="suzhou",["purpose"]="working_capital"},
                  Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request}});
+            p.Facts.Add(new Fact{Topic="private_finance_authorized",Subject=R,Basis=request,
+                Text={["lender"]="suzhou",["claim"]=Credit,["purpose"]="working_capital"},
+                Numbers={["limit"]=3}});
             p.Flows.Add(new FlowProposal{Kind="loan",Origin="suzhou",Destination=R,
                 Purpose="working_capital",Basis=Credit,Silver=3,Route={"suzhou>"+R}});
         }
         return p;
     }
 
+    static DomainPlan WithoutApproval(MonthInput i)
+    {
+        var p=Market(i);
+        p.Facts.RemoveAll(f=>f.Topic=="private_finance_authorized");
+        return p;
+    }
+
     static void LevyService()
     {
+        var ordinary=Fixture(limited:false);
+        ordinary.AdvanceTo(119);
+        var early=Closed(ordinary,Levy);
+        Check(early.N("received_day")==117 && early.N("verified")==3 && early.N("served")==3 &&
+            early.N("review_day")==118 && ordinary.State.Accounts[N].TaxRemitted==0,
+            "Earlier review did not preserve the settlement boundary.");
+        ordinary.AdvanceTo(120);
+        Check(Closed(ordinary,Levy).N("unpaid")==1 && ordinary.State.Accounts[N].TaxRemitted==2,
+            "Three completed services overrode the collectible limit.");
         var w=Fixture();
         long silver=w.Conservation().N("silver");
         w.AdvanceTo(119);
@@ -146,6 +177,36 @@ static class DeskCalendarChecks
     static void Court()
     {
         var w=Fixture(3);
+        var unfunded=Fixture(3,fund:false);
+        unfunded.AdvanceTo(30);
+        w.AdvanceTo(30);
+        var funded=w.State;
+        var refusal=unfunded.State;
+        foreach(string purpose in new[]{"civil_justice","commission_review"})
+        {
+            string basis="controlled/"+purpose;
+            var payment=funded.FlowPools.Values.Single(p=>p.Basis==basis);
+            Check(!refusal.FlowPools.Values.Any(p=>p.Basis==basis) && payment.Origin=="treasury:ming" &&
+                payment.Destination==R && payment.Silver==3 && payment.Purpose==purpose &&
+                funded.Batches[1].Facts["settlement"].Single(f=>f.Topic=="commitment_used" &&
+                    f.S("authority/basis")==basis).N("authority/amount")==3,
+                "Public payment did not follow its own appropriation.");
+        }
+        var rejected=Fixture(3,lend:false);
+        rejected.AdvanceTo(90);
+        w.AdvanceTo(90);
+        var denied=rejected.State;
+        var issued=w.State;
+        var request=denied.SignalPools.Values.Single(o=>o.Topic=="credit_request");
+        var approval=issued.Batches[3].Facts["economy"].Single(f=>f.Topic=="private_finance_authorized");
+        Check(request.Status=="received" && denied.Domains["economy"].Rows["credit/offer/"+Credit].Refs.Single()==request.Id &&
+            !denied.Credits.ContainsKey(Credit) && !denied.FlowPools.Values.Any(p=>p.Basis==Credit) &&
+            denied.Accounts["suzhou"].Silver==issued.Accounts["suzhou"].Silver+3 &&
+            approval.Basis==issued.Credits[Credit].Request &&
+            issued.Batches[3].Facts["settlement"].Single(f=>f.Topic=="commitment_used" &&
+                f.S("authority/source")==approval.Basis).N("authority/amount")==3,
+            "A received application substituted for the lender's approval.");
+        Console.WriteLine("PASS two treasury approvals and a separate lender signature, absent approvals paid 0");
         string commission="appointment_case/"+Officer;
         w.AdvanceToSecond(119*Day+17*Hour);
         Check(!w.State.Domains["public"].Rows.ContainsKey(commission),"Read a future commission");
