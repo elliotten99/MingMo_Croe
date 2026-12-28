@@ -92,8 +92,25 @@ namespace MingMo.Core
                 "credit/petition/"+Key(v.S("borrower"),v.S("petition"));
         }
 
+        // A planning callback returns a proposed replacement for its own
+        // domain state. It cannot create, edit or discard World signatures,
+        // even on a quiet month with no new applications to adjudicate.
+        private static bool ApplicationRecord(string key) =>
+            key.StartsWith("credit/petition/",StringComparison.Ordinal) ||
+            key.StartsWith("credit/solicitation/",StringComparison.Ordinal);
+
+        private static void RestoreApplicationRecords(DomainState proposal,DomainState closed)
+        {
+            foreach(string key in proposal.Rows.Keys.Where(ApplicationRecord).ToArray())
+                proposal.Rows.Remove(key);
+            if(closed==null)return;
+            foreach(var item in closed.Rows)
+                if(ApplicationRecord(item.Key))proposal.Rows.Add(item.Key,WorldSave.Copy(item.Value));
+        }
+
         private void ReviewCreditApplications(DomainPlan economy,int month)
         {
+            RestoreApplicationRecords(economy.State,state.Domains["economy"]);
             const string request="credit_request";
             var letters=economy.Signals.Where(x=>x.Topic==request ||
                 x.Topic==PrivateCredit.Withdrawal).ToArray();
@@ -162,8 +179,6 @@ namespace MingMo.Core
                     note.Topic=letter.Topic+"_refused";
                     note.Text["reason"]=reason;
                     foreach(var item in group)economy.Signals.Remove(item);
-                    if(prior!=null)economy.State.Rows[key]=WorldSave.Copy(prior);
-                    else economy.State.Rows.Remove(key);
                 }
                 economy.Facts.Add(note);
             }

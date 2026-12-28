@@ -160,7 +160,12 @@ namespace MingMo.Core
             foreach(var pair in this.rules)
                 state.Domains.Add(pair.Key,WorldSave.Copy(pair.Value.Initial(WorldSave.Copy(this.opening))
                     ?? throw new InvalidOperationException("Domain failed to open")));
-            if(UsesWorldDay){OpenTravelCalendar();OpenWorldDay();}
+            if(UsesWorldDay)
+            {
+                RestoreApplicationRecords(state.Domains["economy"],null);
+                OpenTravelCalendar();
+                OpenWorldDay();
+            }
             else if(options.Parameters.Keys.Any(key=>key.StartsWith("v5/",StringComparison.Ordinal)))
                 throw new ArgumentException("World scenarios require daily-world-v5.");
         }

@@ -359,5 +359,7 @@ foreach(string change in new[]{"valid","oversize","wrong basis","missing"})
     Case("appropriation "+change,()=>TreasuryOrder(false,change));
     Case("relief "+change,()=>TreasuryOrder(true,change));
 }
+Case("application history belongs to World",Custody.NoApplication);
+Case("one petition across omission and reload",Custody.AcrossMonths);
 Console.WriteLine($"Commitment checks failed: {failures}");
 return failures==0?0:1;
