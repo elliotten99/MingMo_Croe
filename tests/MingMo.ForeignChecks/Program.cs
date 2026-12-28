@@ -71,14 +71,78 @@ internal static class Program
         }
     }
 
-    static void Refusal(bool atlas)
+    static WorldOptions FixedService(bool grainMail)
     {
         var options=Fixture(1);
-        if (!atlas)
+        options.Parameters["v5/atlas"].Numbers["enabled"]=0;
+        options.Parameters["v5/foreign"].Numbers["budget"]=20;
+        // A fixed sailing shares berths in both directions. Turning off blind
+        // bids alone still allows enquiries and the replies to occupy them.
+        if(!grainMail)options.Parameters["economy"].Numbers["market_reports_enabled"]=0;
+        return options;
+    }
+
+    static DomainState FirstIssue(Run run,bool? grainMail,string partner,int cost)
+    {
+        long issue=30L*Day+9*3600;
+        run.World.AdvanceToSecond(issue-1);
+        long free=run.World.State.Accounts[Buyer].Silver;
+        Check(run.World.Conservation().N("foreign_escrow")==0,"no foreign hold before market issue");
+        if(grainMail.HasValue)
         {
-            options.Parameters["v5/atlas"].Numbers["enabled"]=0;
-            options.Parameters["v5/foreign"].Numbers["budget"]=20;
+            var map=run.World.ReadWorldMap().Rows;
+            var outward=map["edge/southeast>joseon"];
+            var line=map["corridor/"+outward.S("corridor")];
+            Check(outward.S("corridor")==map["edge/joseon>southeast"].S("corridor") &&
+                outward.N("closed_at_entry")==0 && line.N("base_capacity")+outward.N("capacity_bonus")==2 &&
+                line.N("as_of_day")==30 && line.N("booked_at_close")== (grainMail.Value?2:0),
+                "fixed sea service capacity at the previous close");
+            if(grainMail.Value)
+            {
+                var prior=run.World.ReadWorldDay().Rows;
+                var quote=prior["granary/order/joseon>southeast"];
+                var inquiry=prior["granary/order/southeast>joseon"];
+                Check(quote.S("stage")=="quote" && inquiry.S("stage")=="inquiry" &&
+                    quote.S("edge")=="joseon>southeast" && inquiry.S("edge")==quote.S("edge") &&
+                    quote.N("remaining")>0 && inquiry.N("remaining")>0 &&
+                    prior["road/joseon>southeast"].N("load")==2,"two live grain letters occupy the reverse sailing");
+            }
         }
+        run.Pause(issue);
+        long after=run.World.State.Accounts[Buyer].Silver;
+        Check(run.World.Conservation().N("foreign_escrow")==cost && after==free-cost,
+            "escrow charged once at market issue");
+        var frame=run.At(31);
+        var desk=frame.Rows[Desk];
+        var order=frame.Rows[First];
+        Check(desk.N("attempts")==1 && desk.S("pending")==First && desk.S("authority/account")==Buyer &&
+            desk.S("authority/purpose")=="foreign_order" && desk.S("authority/other")==partner &&
+            desk.S("authority/basis")==First && desk.N("authority/at")==issue && desk.N("authority/amount")==cost &&
+            order.S("partner")==partner && order.N("escrow")==cost && order.N("ordered_day")==31 &&
+            order.S("authority/actor")=="" && order.S("authority/source")=="","one private approval for the chosen order");
+        Console.WriteLine($"D31 09h fixed mail={grainMail} partner={partner} buyer silver {free}->{after}, escrow {cost}");
+        return frame;
+    }
+
+    static void SharedSailing()
+    {
+        var run=new Run(FixedService(true));
+        var frame=FirstIssue(run,true,Inland,8);
+        var order=frame.Rows[First];
+        Check(frame.Rows["foreign/quote/"+House].N("total")==6 && order.S("transport")=="overland" &&
+            order.N("fee")==1 && frame.Rows["road/southeast>middle_yangtze"].N("new_load")>0 &&
+            frame.Rows["road/joseon>southeast"].N("load")==2 && !frame.Rows.ContainsKey(Second) &&
+            frame.Rows[Desk].N("declined/"+House)==0,"no invented sea refusal or double booking");
+        Check(run.At(39).Rows[First].N("cargo")==1 && run.At(46).Rows[First].N("accepted_day")==46,
+            "inland consignment reaches the buyer");
+        frame=run.At(54);
+        Check(frame.Rows[First].N("paid_day")==54 && frame.Rows[First].N("paid")==8 &&
+            frame.Rows[Desk].N("spent")==8,"original inland order paid in full");
+    }
+
+    static void Refusal(bool atlas)
+    {
+        var options=atlas?Fixture(1):FixedService(false);
         int sea=atlas?18:24, land=atlas?31:7;
         int firstCost=2+(sea+6)/7, secondCost=7+(land+6)/7;
         int opened=31+sea+1, refund=opened+sea, retry=refund+1;
@@ -91,17 +155,8 @@ internal static class Program
             map["edge/joseon>southeast"].N("service_days")==sea &&
             map["edge/southeast>middle_yangtze"].N("service_days")==land &&
             map["edge/middle_yangtze>southeast"].N("service_days")==land,"bilateral service days");
-        long issue=30L*Day+9*3600;
-        run.World.AdvanceToSecond(issue-1);
-        long free=run.World.State.Accounts[Buyer].Silver;
-        Check(run.World.Conservation().N("foreign_escrow")==0,"no foreign hold before market issue");
-        run.Pause(issue);
-        Check(run.World.Conservation().N("foreign_escrow")==firstCost &&
-            run.World.State.Accounts[Buyer].Silver==free-firstCost,"escrow charged once at market issue");
-        var frame=run.At(31);
-        Check(frame.Rows[First].S("partner")==House && frame.Rows[First].S("transport")=="sea" &&
-            frame.Rows[First].N("ordered_day")==31 && frame.Rows[First].N("escrow")==firstCost &&
-            frame.Rows[First].N("fee")==firstCost-2 &&
+        var frame=FirstIssue(run,atlas?(bool?)null:false,House,firstCost);
+        Check(frame.Rows[First].S("transport")=="sea" && frame.Rows[First].N("fee")==firstCost-2 &&
             frame.Rows["road/southeast>joseon"].N("new_load")>=1,"outbound order needs a sea slot");
         var sealedOrder=run.At(opened-1).Rows[First];
         Check(sealedOrder.N("order_arrived_at")== (opened-1)*Day && sealedOrder.S("decision")=="",
@@ -210,8 +265,9 @@ internal static class Program
         invalid.Parameters["v5/foreign/"+House].Text["back"]="middle_yangtze>southeast";
         try { Game.Open(invalid); throw new Exception("unmatched station accepted"); }
         catch (ArgumentException) { checks++; }
-        Refusal(true);
+        SharedSailing();
         Refusal(false);
+        Refusal(true);
         Accepted();
         Empty();
         Console.WriteLine($"PASS {checks} synthetic boundary trade checks");
