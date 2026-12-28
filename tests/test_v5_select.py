@@ -18,6 +18,11 @@ class SelectionTests(unittest.TestCase):
     def names(self, *paths):
         return selector.select(paths)[0]
 
+    def test_method_inventory_reaches_both_clock_readers(self):
+        for path in ("tools/v5_coverage.py", "tools/v5_time_scope.py", "docs/V5TimeScope.csv"):
+            self.assertTrue({"python-time-scope", "python-clock-audit"} <= set(self.names(path)))
+        self.assertIn("python-clock-audit", self.names("docs/V5CurrentClock.csv"))
+
     def test_linked_fixtures_select_all_the_projects_that_compile_them(self):
         for filename in ("DirectPost.cs", "CreditIntents.cs"):
             path = "tests/Fixtures/" + filename
@@ -160,10 +165,10 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(["identity"], self.names("tests/MingMo.V5AuditChecks/Program.cs"))
 
     def test_fine_grained_python_steps(self):
-        plan = ["python-coverage", "python-time-scope", "python-select", "python-panel"]
+        plan = ["python-coverage", "python-time-scope", "python-clock-audit", "python-select", "python-panel"]
         for file, expected in (("tools/v5_select.py", ["python-select"]),
                                ("tests/test_v5_panel.py", ["python-panel"]),
-                               ("docs/V5Coverage.csv", plan[:2])):
+                               ("docs/V5Coverage.csv", plan[:3])):
             self.assertEqual(expected, selector.probes(Path(file), plan)[1])
 
     def test_invalid_paths(self):

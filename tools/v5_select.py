@@ -150,9 +150,11 @@ def probes(path, available):
     if path.as_posix() == "tools/v5_clock_probe.py":
         return "clock probe", ["clock"]
     if path.as_posix() in ("docs/V5Domains.csv", "docs/V5Coverage.csv", "tools/v5_coverage.py"):
-        return "coverage inventory", python_checks("coverage", "time_scope")
-    if path.as_posix() == "docs/V5TimeScope.csv":
-        return "time inventory", python_checks("time_scope")
+        return "coverage inventory", python_checks("coverage", "time_scope", "clock_audit")
+    if path.as_posix() in ("docs/V5TimeScope.csv", "tools/v5_time_scope.py"):
+        return "time inventory", python_checks("time_scope", "clock_audit")
+    if path.as_posix() == "docs/V5CurrentClock.csv":
+        return "clock inventory", python_checks("clock_audit")
     if path.as_posix() == "tools/v5_calendar.py":
         return "calendar generator", ["CalendarChecks"]
     if path.as_posix() in ("tools/v5_panel.py", "tools/v5_relays.py"):
