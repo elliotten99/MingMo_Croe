@@ -10,10 +10,16 @@ static partial class WholeChecks
         var accounts = state.Accounts.Values;
         long Held(string prefix, string field) => rows.Where(x =>
             x.Key.StartsWith(prefix, StringComparison.Ordinal)).Sum(x => x.Value.N(field));
+        // The offer holds the deposit and pack only until departure. A travelling
+        // crew keeps copies of the quote as well as its actual remaining balances.
+        long wages = Held("work_offer/", "escrow") + Held("outstation/", "held")
+            + Held("outstation/", "post_held") + Held("member/", "savings");
+        long food = Held("work_offer/", "pack") + Held("outstation/", "stock");
         long cash = accounts.Sum(a => a.Silver + a.N("employment_locked_silver") + a.N("v5/food_relief_silver"))
             + pending.Sum(x => x.Silver) + Held("due/", "held") + Held("canal/", "wage_held")
-            + Held("trade/offer/", "bond") + Held("trade/post/", "escrow") + Held("granary/order/", "escrow");
-        long grain = accounts.Sum(a => a.Grain + a.N("v5/food_relief_grain")) + pending.Sum(p => p.Grain);
+            + Held("trade/offer/", "bond") + Held("trade/post/", "escrow") + Held("granary/order/", "escrow")
+            + Held("foreign/order/", "escrow") + wages;
+        long grain = accounts.Sum(a => a.Grain + a.N("v5/food_relief_grain")) + pending.Sum(p => p.Grain) + food;
         long people = accounts.Sum(a => a.People) + pending.Sum(p => p.People);
         Check(original.N("silver") == cash, $"Silver custody {cash}");
         Check(original.N("people") + accounts.Sum(a => a.Births-a.Deaths) == people, "Population custody");
@@ -21,7 +27,9 @@ static partial class WholeChecks
               $"Grain custody {grain}");
         // Provisions are a subset of Account.Consumed, but a separate
         // receipt alongside household meals on monthly settlement.
-        long net = 0;
+        // Packed crew meals, like migrant rations, are physical uses outside
+        // the resident household meal settlement.
+        long net = -accounts.Sum(a => a.N("escort_grain_eaten"));
         foreach (var batch in state.Batches.Values)
         {
             Check(batch.Facts.TryGetValue("diet", out var meals) && meals.Count == 19 &&
@@ -51,7 +59,7 @@ static partial class WholeChecks
             foreach (string family in new[] { "housing", "public_service", "granary", "waterworks" })
                 Check(state.Assets[site + "/" + family].Basis.Length > 0, "Missing building source " + site);
         }
-        Console.WriteLine($"D{state.Day} assets={state.Assets.Count} people={people} grain={grain} silver={cash} pending={pending.Length}");
+        Console.WriteLine($"D{state.Day} assets={state.Assets.Count} people={people} grain={grain} silver={cash} serviceSilver={wages} serviceGrain={food} pending={pending.Length}");
     }
 
     static void VerifyEvidence(WorldState state)
@@ -141,6 +149,30 @@ static partial class WholeChecks
         var state = resumed.State;
         VerifyStock(state, opening);
         VerifyEvidence(state);
+
+        // Inject one unbacked unit in each service balance, even if the
+        // selected close has no active crew. Historical quote fields on an
+        // outstation are deliberately not live balances.
+        var rows = state.Domains[World.DayFrame].Rows;
+        void RejectExtra(string prefix, string field, string failure)
+        {
+            string key = prefix + "unbacked";
+            rows.Add(key, new Record { Numbers = { [field] = 1 } });
+            try { VerifyStock(state, opening); }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith(failure, StringComparison.Ordinal))
+            {
+                return;
+            }
+            finally { rows.Remove(key); }
+            throw new InvalidOperationException("Unbacked " + prefix + field + " accepted");
+        }
+        RejectExtra("work_offer/", "escrow", "Silver custody");
+        RejectExtra("work_offer/", "pack", "Grain custody");
+        RejectExtra("outstation/", "held", "Silver custody");
+        RejectExtra("outstation/", "post_held", "Silver custody");
+        RejectExtra("outstation/", "stock", "Grain custody");
+        RejectExtra("member/", "savings", "Silver custody");
+        Console.WriteLine("Rejected extra crew deposits, travel food and personal savings");
 
         // A tampered test snapshot must fail even though the real world
         // and its own Conservation result remain untouched.
