@@ -71,6 +71,7 @@ namespace MingMo.Core
                     var approval=SingleDecision(plan,"private_finance_authorized",other,source,
                         f=>f.S("claim")==p.Basis && f.S("purpose")==p.Purpose && f.S("lender")==account);
                     ceiling=Math.Min(approval?.N("limit")??0,Math.Min(offer.N("limit"),request.Values.N("limit")));
+                    if(!CreditMandateOpen(batch,request,account,other,p.Purpose,claim.Silver))return false;
                 }
                 else
                 {

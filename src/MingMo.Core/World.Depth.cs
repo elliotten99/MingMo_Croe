@@ -362,7 +362,7 @@ namespace MingMo.Core
             switch(s.Topic)
             {
                 case "craft_report": case "fiber_offer": case "working_capital_request":owner="nonfarm";break;
-                case "port_market_offer": case "regional_assessment_return": case "credit_terms": case "credit_request": case "credit_dispute":owner="economy";break;
+                case "port_market_offer": case "regional_assessment_return": case "credit_terms": case "credit_request": case PrivateCredit.Withdrawal: case "credit_dispute":owner="economy";break;
                 case "inheritance_petition": case "inheritance_execution_receipt":owner="land";break;
                 case "regional_register_petition": case "regional_office_return":
                 case "justice_award": case "inheritance_warrant": case "justice_service_demand":owner="public";break;

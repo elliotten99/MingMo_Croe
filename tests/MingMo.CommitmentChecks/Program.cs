@@ -213,6 +213,94 @@ foreach(string change in new[]{"valid","absent","wrong lender","no terms","no ne
     "expired","unread","future","wrong address","oversize","unknown term","empty","duplicate"})
     Case("apply "+change,()=>CreditRequest(change));
 
+void CreditExit(string change)
+{
+    const string key="credit/solicitation/"+Borrower;
+    var cut=Cut.Monthly();
+    cut.Prepare(Borrower,change=="unavailable",false);
+    var desk=cut.State.Domains["economy"].Row(key);
+    desk.Text["request"]="outgoing/1";
+    desk.Text["lender"]=Lender;
+    desk.Text["purpose"]="food_purchase";
+    desk.Numbers["month"]=1;
+    desk.Numbers["limit"]=6;
+    if(change=="already sent")desk.Text["withdrawal"]="outgoing/2";
+    var input=cut.Input();
+    input.State.Rows[key]=desk;
+    var a=input.Accounts[Borrower];
+    a.Need=42;
+    a.Grain=change=="cargo only"?0:42;
+    a.Numbers["v5/committed_grain"]=100;
+    var plan=Economy.Plan(input);
+    var letter=plan.Signals.SingleOrDefault(s=>s.Topic=="credit_withdrawal" && s.Sender=="region:"+Borrower);
+    if(change=="cargo only" || change=="already sent")
+    {
+        if(letter!=null)throw new InvalidOperationException("Rescinded without new local evidence or twice");
+        return;
+    }
+    if(letter==null || !letter.Values.Refs.SequenceEqual(new[]{"outgoing/1"}))
+        throw new InvalidOperationException("Improved physical stocks failed to change the decision");
+    if(change=="wrong order")letter.Values.Refs[0]="different";
+    cut.Call("ReviewCreditApplications",plan,3);
+    var held=plan.State.Rows[key];
+    bool send=change=="valid";
+    if(plan.Signals.Contains(letter)!=send || held.S("request")!="outgoing/1" ||
+       (held.S("withdrawal")!="")!=send || desk.S("withdrawal")!="" ||
+       !plan.Facts.Any(f=>f.Topic==(send?"credit_withdrawal_signed":"credit_withdrawal_refused") &&
+                         f.Subject==Borrower))
+        throw new InvalidOperationException("Local refusal or withdrawal changed the wrong request");
+}
+
+// A changed need at home has no effect at the lender until delivery. Prepare
+// the lender's plan first, then move the notice across the final booking cut.
+void Withdrawal(string change)
+{
+    var cut=Cut.Monthly();
+    var bank=cut.State.Accounts[Lender];
+    bank.Grain=400;
+    bank.Need=42;
+    bank.Silver=90;
+    cut.Prepare(Lender,false,false);
+    var request=cut.Receive("credit_request",Borrower,Lender,new Record {
+        Text={ ["lender"]=Lender, ["borrower"]=Borrower, ["purpose"]="working_capital" },
+        Numbers={ ["limit"]=6, ["term_months"]=2 }, Refs={ "prior-terms" }
+    });
+    var plan=Economy.Plan(cut.Input());
+    var order=plan.Flows.Single(f=>f.Kind=="loan" && f.Origin==Lender && f.Destination==Borrower);
+    var letter=new Observation {
+        SourceMonth=2,ReceivedMonth=3,Source=request.Source,Recipient=request.Recipient,
+        Topic="credit_withdrawal",Status=change=="in transit"?"pending":"received",
+        Values=new Record {
+            Text={ ["borrower"]=Borrower, ["lender"]=Lender, ["purpose"]="working_capital",
+                   ["observation_key"]=request.Id },
+            Numbers={ ["post_sent_day"]=60, ["post_received_day"]=89, ["post_readable_day"]=90 },
+            Refs={ request.Id }
+        }
+    };
+    string[] parts={"stat","2",letter.Source,letter.Recipient,letter.Topic,request.Id};
+    letter.Id=(string)cut.Call("Key",(object)parts);
+    switch(change)
+    {
+        case "not read": letter.Values.Numbers["post_readable_day"]=91;break;
+        case "other creditor": letter.Values.Text["lender"]="other";break;
+        case "other order": letter.Values.Refs[0]="other";break;
+        case "other purpose": letter.Values.Text["purpose"]="other";break;
+        case "wrong office": letter.Source="region:other";break;
+    }
+    cut.State.SignalPools[letter.Id]=letter;
+    bool retire=change=="read";
+    cut.Clear(plan,order,retire?0:6);
+    cut.Call("RememberPost",cut.State,letter);
+    var next=Economy.Plan(cut.Input());
+    if(next.Flows.Any(f=>f.Kind=="loan" && f.Origin==Lender && f.Destination==Borrower)==retire)
+        throw new InvalidOperationException("New plan disagrees with the actual delivery cut");
+}
+
+foreach(string change in new[]{"valid","unavailable","wrong order","cargo only","already sent"})
+    Case("reconsider "+change,()=>CreditExit(change));
+foreach(string change in new[]{"read","in transit","not read","other creditor","other order","other purpose","wrong office"})
+    Case("withdraw "+change,()=>Withdrawal(change));
+
 foreach(string change in new[]{"valid","absent","rent"})
     Case("cloth "+change,()=>Cloth(change));
 foreach(string change in new[]{"valid","absent","rent","quote alone","wrong seller","wrong batch","rebound quote","expired","unread"})

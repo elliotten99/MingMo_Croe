@@ -3,6 +3,6 @@ namespace MingMo.Core
 {
     public static class SourceIdentity
     {
-        public const string Sha256 = "4aafa5699002267847fce3661ccf1aa01b005b10ed7a3320f1659dc6ead880fe";
+        public const string Sha256 = "31d871c52777a0cc45f5ad0dbeedbcfd45f6633e7a4072c9048a6f622c19e742";
     }
 }
