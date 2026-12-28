@@ -59,6 +59,7 @@ class WorkWindowsTests(unittest.TestCase):
         rows[3]['frame']['waiting/order'] = dict(Text=dict(region='a', kind='loan'), Numbers=dict(waiting=3))
         rows[3]['frame']['landing_order/a'] = dict(Text=dict(reason='no_free_cash'), Numbers=dict(free_silver=0))
         rows[4]['frame']['settlement/a'] = dict(Numbers=dict(day=4, field_seconds=0, grain_received=4))
+        rows[5]['frame']['local/a']['Numbers'].update(prod_farm=1, weather_farm_lost=trace.panel.SHIFT-600)
         rows[5]['frame']['settlement/a'] = dict(Numbers=dict(day=5, field_seconds=600))
         rows[5]['frame']['carrier/a'] = dict(Numbers=dict(worked_today=100), Text=dict(assignment='through'))
         result = trace.daily(rows, dict(self.key, days=7))
@@ -113,6 +114,69 @@ class WorkWindowsTests(unittest.TestCase):
         self.assertEqual((third['left'], third['before']), ('unpopulated', None))
         self.assertEqual((third['end'], third['zero']['days']), ('right_censored', 2))
         self.assertIsNone(third['recovery'])
+
+    def test_work_union_uses_effective_local_time_and_preserves_controls(self):
+        rows = fixture([2, 1, 0, 3, 1, 1, 0])
+        for day in range(1, len(rows)):
+            for site in 'ab':
+                frame = rows[day]['frame']
+                frame['local/' + site]['Numbers'].update(prod_work_today=0)
+                frame['carrier/' + site] = dict(Numbers=dict(day=day, worked_today=0))
+        rows[1]['frame']['local/a']['Numbers'].update(prod_farm=1)
+        rows[2]['frame']['local/a']['Numbers'].update(prod_farm=1, weather_farm_lost=trace.panel.SHIFT)
+        rows[4]['frame']['local/a']['Numbers'].update(prod_farm=1, weather_farm_lost=5, prod_work_today=1)
+        rows[4]['frame']['carrier/a']['Numbers']['worked_today'] = 54
+        rows[5]['frame']['local/a']['Numbers'].update(prod_work_today_remainder=1)
+        rows[6]['frame']['local/a']['Numbers'].update(prod_prep=1)
+        rows[2]['frame']['local/b']['Numbers'].update(prod_work_today=1)
+        out = trace.daily(rows, dict(self.key, days=7))
+        a = out['regions']['a']
+        self.assertEqual(a['nodes'][4]['farm_effective_seconds'], trace.panel.SHIFT-5)
+        self.assertEqual(a['nodes'][4]['shop_effective_seconds'], trace.panel.SHIFT)
+        self.assertIsNone(a['nodes'][4]['shop_seconds'])
+        one, two = a['windows']
+        self.assertEqual(one['last_work_before'], 1)
+        self.assertEqual(two['last_work_before'], 5)
+        self.assertEqual(one['recovery']['channels']['observed_work'],
+                         dict(observed_days=3, positive_days=2, first_positive=4, last_positive=5))
+        b, = out['regions']['b']['ordinary']
+        self.assertEqual((b['days'], b['channels']['observed_work']['first_positive']), (7, 2))
+        bands = out['activity']
+        self.assertEqual((bands['uninterrupted']['days'], bands['uninterrupted']['unknown_days']), (18*7, 17*7))
+        self.assertEqual(bands['uninterrupted']['positive_days'], 1)
+        self.assertEqual(bands['returned']['positive_days'], 2)
+        self.assertEqual(bands['zero']['days'], 2)
+        self.assertEqual(bands['before_loss']['days'], 2)
+        self.assertEqual(sum(b['days'] for b in bands.values()), out['totals']['populated_days'])
+
+    def test_unknown_is_not_idleness_and_a_departure_ends_the_prior_run(self):
+        rows = fixture([1, None, 1, 0, 1])
+        rows[1]['frame']['settlement/a'] = dict(Numbers=dict(shop_seconds=3))
+        rows[5]['frame']['carrier/a'] = dict(Numbers=dict(worked_today=5))
+        result = trace.daily(rows, dict(self.key, days=5))
+        track = result['regions']['a']
+        self.assertEqual(len(track['ordinary']), 2)
+        self.assertIsNone(track['windows'][0]['last_work_before'])
+        self.assertIsNone(track['nodes'][3]['observed_work'])
+        self.assertEqual(track['nodes'][5]['observed_work'], 1)
+        self.assertEqual(result['activity']['uninterrupted']['days'], 18*5)
+        self.assertEqual(result['activity']['before_loss']['days'], 1)
+        self.assertEqual(result['activity']['partial_population']['positive_days'], 1)
+
+    def test_bad_or_conflicting_work_evidence(self):
+        for field, val in [('prod_farm', True), ('weather_farm_lost', trace.panel.SHIFT+1),
+                           ('prod_work_today', -1), ('prod_work_today_remainder', trace.panel.SHIFT),
+                           ('shop_seconds', 1), ('field_seconds', 1)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                rows = fixture([1])
+                frame = rows[1]['frame']
+                n = frame['local/a']['Numbers']
+                n['prod_work_today'] = 0
+                if field.endswith('_seconds'):
+                    frame['settlement/a'] = dict(Numbers={field: val})
+                else:
+                    n[field] = val
+                trace.daily(rows, dict(self.key, days=1))
 
     def test_broken_stream_cannot_create_a_recovery(self):
         for broken in ('gap', 'clock', 'short', 'extra', 'site', 'cap', 'balance', 'seed', 'whole', 'source'):

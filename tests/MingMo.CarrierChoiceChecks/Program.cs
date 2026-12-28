@@ -12,7 +12,7 @@ static void Check(bool ok,string why)
 
 static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control=false,
                   bool timber=false,int stop=0,string save=null,bool? split=null,
-                  int wood=1,int ore=0,int tools=0,int damage=0,int debt=1,int limit=1)
+                  int wood=1,int ore=0,int tools=0,int damage=0,int debt=1,int limit=1,int extraGrainMonths=0)
 {
     var o=new WorldOptions {StartYear=1627};
     if(control)o.Parameters["v5/autonomy"]=new Record {Numbers={["enabled"]=0}};
@@ -40,6 +40,7 @@ static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control
     var options=Game.PrepareNewOptions(o,Game.WorldBaseline);
     var opening=Geography.Create(options);
     var district=opening.Regions[Home];
+    district.Grain+=extraGrainMonths*district.NeedPerMonth;
     district.SectorStock["timber"]=wood;
     district.SectorStock["iron_tools"]=tools;
     district.SectorStock["ore"]=ore;
@@ -54,15 +55,76 @@ static long Stock(World w)=>w.State.Accounts[Home].SectorStock.GetValueOrDefault
 static bool Same(Record a,Record b)=>a.Numbers.SequenceEqual(b.Numbers) && a.Text.SequenceEqual(b.Text) &&
     a.Refs.SequenceEqual(b.Refs);
 
+// Isolate the steward's alternatives on detached cuts. A work estimate may
+// change the ballot, never book or repair anything outside the World.
 {
+    var world=Open();
+    world.AdvanceTo(1);
+    var before=world.StateHash();
+    var cut=world.State;
+    var choose=typeof(World).GetMethod("ChooseRelayWork",BindingFlags.Instance|BindingFlags.NonPublic)!;
+    Record Vote(long hands,long teams,long wear,long unavailable=0,long pressure=0)
+    {
+        var plan=new DomainState();
+        plan.Row("local/"+Home).Numbers["house_work_cap"]=hands;
+        var relay=new Record {Numbers={
+            ["day"]=1,["wear_unit"]=1,["hands"]=hands,["wear"]=wear,
+            ["households"]=10,["teams"]=teams,["self_carry"]=hands>=2?1:0,
+            ["committed_away"]=unavailable,["investment_memory"]=pressure}};
+        choose.Invoke(world,new object[]{plan,cut,Home,2,relay,hands,1L});
+        Check(relay.N("wear")==wear && relay.N("workers")==0 && relay.N("teams")==teams,
+            "valuation changed the commitment");
+        return plan.Rows[Choice];
+    }
+    var single=Vote(1,1,1);
+    var staged=Vote(1,1,2);
+    var deep=Vote(1,1,100);
+    Check(single.S("choice")=="maintenance" && deep.S("choice")=="keep",
+        "a large repair backlog consumed the last hand without a near recovery of service");
+    Check(single.N("repair_gain")==1 && single.N("repair_shifts")==1 &&
+        staged.N("repair_gain")==0 && staged.N("repair_shifts")==2 &&
+        deep.N("repair_gain")==0 && deep.N("repair_shifts")==100 &&
+        single.N("score:maintenance")>staged.N("score:maintenance") &&
+        staged.N("score:maintenance")>deep.N("score:maintenance"),
+        "first usable service and the effort to reach it were conflated");
+    var saturated=Vote(1,2,1);
+    var absent=Vote(1,1,1,unavailable:1);
+    Check(saturated.S("choice")=="keep" && absent.S("choice")=="keep" &&
+        saturated.N("repair_shifts")==0 && absent.N("repair_shifts")==0,
+        "sold a second place to one hand or ignored an existing commitment");
+    var one=Vote(3,1,0,pressure:30);
+    var three=Vote(5,1,0,pressure:30);
+    Check(one.N("cart_gain")==1 && one.N("team_gain")==1 && one.S("choice")=="organization" &&
+        three.N("cart_gain")==3 && three.S("choice")=="equipment",
+        "capital investment ignored the operator bottleneck");
+    Check(world.StateHash()==before,"the estimate rewrote history");
+    Console.WriteLine("PASS one place vs repair distance, locked hands and marginal cart service");
+}
+
+{
+    // In the original opening a first-month meal shortfall puts fish and
+    // livestock ahead of metalwork in both available sector slots.
+    var hungry=Open(timber:true,damage:20,wood:2,ore:1,debt:31);
+    hungry.AdvanceTo(34);
+    var shop=Row(hungry,"local/"+Home);
+    Check(hungry.State.Accounts[Home].Shortfall>0 && shop.N("prod_wip/04/fish")==1 &&
+        shop.N("prod_wip/04/livestock")==1 && shop.N("prod_wip/04/iron_tools")==0 &&
+        Stock(hungry)==2 && Row(hungry,"canal/"+Home).S("reason")=="ShortStock",
+        "food work did not displace the workshop tool");
+    hungry.AdvanceTo(35);
+    Check(Row(hungry,Choice).N("backed_tools")==0 && Row(hungry,Choice).N("kit_cost")==0 &&
+        Row(hungry).S("assignment")=="equipment","priced a repair without a tool in progress");
+
+    // Give both workshops enough opening grain to reach the first harvest.
     // Each kit takes one tool and one *additional* timber. The two workshops
     // see the same prior work, cash and load. Only kit issue is disabled.
-    var project=Open(timber:true,damage:20,wood:2,ore:1,debt:31);
-    var blocked=Open(timber:true,damage:20,wood:2,ore:1,debt:31,limit:0);
+    var project=Open(timber:true,damage:20,wood:2,ore:1,debt:31,extraGrainMonths:2);
+    var blocked=Open(timber:true,damage:20,wood:2,ore:1,debt:31,extraGrainMonths:2,limit:0);
     foreach(var w in new[]{project,blocked})
     {
         w.AdvanceTo(34);
-        Check(Row(w,"local/"+Home).N("prod_wip/04/iron_tools")==1 && Stock(w)==2 &&
+        Check(w.State.Accounts[Home].Shortfall==0 &&
+            Row(w,"local/"+Home).N("prod_wip/04/iron_tools")==1 && Stock(w)==2 &&
             Row(w,"canal/"+Home).S("reason")=="ShortStock","missing live material conflict");
         w.AdvanceTo(35);
         Console.WriteLine($"D35 {Row(w).S("assignment")} cart {Row(w,Choice).N("score:equipment")} crew {Row(w,Choice).N("score:organization")}");

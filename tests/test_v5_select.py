@@ -34,6 +34,43 @@ class SelectionTests(unittest.TestCase):
             self.assertTrue({"GrainBuyerChecks", "IntroductionChecks", "GrainMandateChecks"} <=
                             set(self.names(CORE + source + ".cs")))
 
+    def test_carriers_and_competing_household_shifts(self):
+        for source in ("World.CarrierChoice", "World.Carriers", "Continuity/Transport/CarrierClock",
+                       "World.WorkTime", "Continuity/Labour/HouseholdShifts",
+                       "Continuity/Labour/LabourPlanner", "Continuity/Households/HouseholdClock"):
+            with self.subTest(source=source):
+                names = self.names(CORE + source + ".cs")
+                self.assertTrue({"CarrierChecks", "CarrierChoiceChecks", "HouseholdChecks",
+                                 "PersonalWorkChecks", "CrewHandsChecks", "RescueChecks",
+                                 "LabourChecks", "WorksiteChecks", "FieldAreaChecks"} <= set(names))
+                if source == "Continuity/Transport/CarrierClock":
+                    self.assertTrue({"clock", "ArchiveChecks", "TimelineChecks"} <= set(names))
+
+    def test_eligibility_reaches_meals_work_and_signers(self):
+        for source in ("World.ContinuityHouseholds", "Continuity/Households/HouseholdClock",
+                       "Continuity/Nutrition/NutritionCohorts", "World.ContinuityVitals",
+                       "Continuity/Health/HealthClock", "World.HouseholdCare"):
+            with self.subTest(source=source):
+                self.assertTrue({"AgeChecks", "NutritionChecks", "HouseholdChecks", "KitchenChecks",
+                                 "GrainBuyerChecks", "LabourChecks", "CarrierChoiceChecks",
+                                 "IntroductionChecks", "FacultyChecks", "CrewHandsChecks",
+                                 "TreatmentChecks", "TeachingChecks"} <= set(self.names(CORE + source + ".cs")))
+
+    def test_new_commitments_and_existing_purchase_routes(self):
+        for source in ("World.Commitments", "World.Authority", "Continuity/Authority/Commitment",
+                       "World.RegionalAuthority",
+                       "World.ContinuityCustody", "World", "Economy", "RegionalMarkets", "PrivateCredit"):
+            with self.subTest(source=source):
+                self.assertTrue({"GrainBuyerChecks", "GrainMandateChecks", "MarketDayChecks",
+                                 "TradeChecks", "CreditTimeChecks", "CreditResponseChecks",
+                                 "ReliefChecks", "TenderChecks", "WorldChecks", "ArchiveChecks",
+                                 "clock"} <= set(self.names(CORE + source + ".cs")))
+
+    def test_relay_audit_and_panel_check_each_other(self):
+        for source in ("tools/v5_relays.py", "tools/v5_panel.py", "tests/MingMo.Panel/Program.cs"):
+            with self.subTest(source=source):
+                self.assertTrue({"python-relays", "python-panel"} <= set(self.names(source)))
+
     def test_reach_and_compound_inputs(self):
         self.assertTrue({"WaterChecks","ReachChecks","WarningChecks"} <=
                         set(self.names(CORE+"Continuity/Water/WaterClock.cs")))

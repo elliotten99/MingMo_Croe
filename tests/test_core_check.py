@@ -21,5 +21,11 @@ class CoreCheckTests(unittest.TestCase):
                     "verify_cli.py", "verify_reference.py", "test_world_reference_query.py",
                     "tools/agent_policy.py lint", "unittest discover", "dotnet run --no-build"):
             self.assertIn(key, r.stdout, key)
+    def test_core_runs_full_nutrition_and_carrier_choice_checks(self):
+        commands = self.plan("core").stdout.splitlines()
+        for project in ("NutritionChecks", "CarrierChoiceChecks"):
+            command = f"dotnet run -c Release --project tests/MingMo.{project}"
+            self.assertEqual(commands.count(command), 1, project)
+
     def test_invalid_tier_does_not_fall_back_to_pass(self):
         self.assertNotEqual(self.plan("unknown").returncode, 0)

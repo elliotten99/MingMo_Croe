@@ -25,11 +25,13 @@ namespace MingMo.Core
             }
         }
 
+        private static long RelayHands(Record local) =>
+            local.N("house_work_cap")-HouseholdShifts.Public(local)-local.N("initiative_workers");
+
         private void SetRoster(string id,Record r,Record local)
         {
             long homes=state.Domains["environment"].Rows["social/"+id].N("household_units");
-            long hands=local.N("house_work_cap")-HouseholdShifts.Public(local)-local.N("initiative_workers");
-            CarrierClock.Roster(r,state.Accounts[id].People,homes,hands);
+            CarrierClock.Roster(r,state.Accounts[id].People,homes,RelayHands(local));
         }
 
         private void PlanCarriers(int day,WorldState closed,DomainState plan)

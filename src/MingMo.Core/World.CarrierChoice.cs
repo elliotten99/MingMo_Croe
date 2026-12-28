@@ -33,19 +33,21 @@ namespace MingMo.Core
             long reserve=1+Math.Min(2,local.N("window_gap"))+(free==1?1:0)+(free<=competing?1:0);
             var choices=new List<Record>{OptionFor("keep","retain_shift",home,home,reserve,0,duty:1)};
 
-            // Model payoffs in units of a free shift. Repairs restore an
-            // existing place with no speculative demand risk. More capacity
-            // takes two shifts per team or three and one timber per cart.
-            // Reassess unfinished work against today's alternatives.
+            // Compare the next usable local service with keeping the shift.
+            // Damage is not a payoff. Even when repair is feasible, the first
+            // usable place may take several shifts. A full operator roster can
+            // also make a new cart less useful than a cheaper team.
+            var offer=CarrierClock.Estimate(relay,RelayHands(local));
             long Remaining(string task)=>RoundUp(CarrierClock.Seconds(task)-relay.N("progress/"+task),WorkLength);
-            if(loss>0)choices.Add(OptionFor("maintenance","repair",home,home,
-                2+loss+2*duty+waiting,Remaining("maintenance")));
+            if(offer.shifts>0)choices.Add(OptionFor("maintenance","repair",home,home,
+                2+Math.Max(1,offer.repair)+2*duty+waiting,offer.shifts));
             // Pooling a first crew against work already handled needs no
             // speculative orders. Unfilled requests could be repeat attempts.
             bool proven=relay.N("teams")==0 && waiting==0 && relay.N("wear")>=Math.Max(3,unit/3);
-            if(gap>0)choices.Add(OptionFor("organization","organize",home,home,
+            if(gap>0 && offer.team>0)choices.Add(OptionFor("organization","organize",home,home,
                 4+Math.Min(3,gap)+waiting+confidence,Remaining("organization"),proven?0:1));
-            string obstacle=relay.N("teams")==0?"no_team":timber==0?"no_timber":gap<3?"insufficient_demand":"";
+            string obstacle=relay.N("teams")==0?"no_team":timber==0?"no_timber":gap<3?"insufficient_demand":
+                offer.cart==0?"no_added_service":"";
             long lost=0,tools=0,kit=0;
             if(obstacle=="")
             {
@@ -63,13 +65,15 @@ namespace MingMo.Core
                     day<=order.N("pledge_through") && yesterday.N("available_cash")>=order.N("wage"))
                     kit=2;
                 choices.Add(OptionFor("equipment","build_cart",home,home,
-                    11+waiting+confidence,Remaining("equipment")+1+RoundUp(lost,WorkLength)+kit,2));
+                    4*offer.cart-1+waiting+confidence,Remaining("equipment")+1+RoundUp(lost,WorkLength)+kit,2));
             }
 
             var result=LocalChoice.Select(actor,day,home,"local_relay",choices);
             result.Text["seat"]=manager.S("seat");
             if(loss==0)result.Text["reason:maintenance"]="no_wear_loss";
+            else if(offer.shifts==0)result.Text["reason:maintenance"]="no_added_service";
             if(gap==0)result.Text["reason:organization"]="no_shortage";
+            else if(offer.team==0)result.Text["reason:organization"]="no_added_service";
             if(obstacle!="")result.Text["reason:equipment"]=obstacle;
             var n=result.Numbers;
             n["observed_day"]=relay.N("day");
@@ -78,6 +82,11 @@ namespace MingMo.Core
             n["investment_demand"]=CarrierClock.InvestmentDemand(relay);
             n["waiting_value"]=waiting;
             n["loss"]=loss;
+            n["projected_places"]=offer.places;
+            n["repair_gain"]=offer.repair;
+            n["repair_shifts"]=offer.shifts;
+            n["team_gain"]=offer.team;
+            n["cart_gain"]=offer.cart;
             n["shortage"]=gap;
             n["free_shifts"]=free;
             n["free_timber"]=timber;

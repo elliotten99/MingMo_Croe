@@ -131,7 +131,38 @@ internal static class Program
         Console.WriteLine("PASS physical partial issue and restore");
     }
 
+    // Recount the prior close. A day's debt is tolerated, then each excess
+    // milli-day costs a fraction of a shift. Round once across all adults.
+    private static void CheckRoster(Record prior, Record today)
+    {
+        const long span = 29000;
+        long adults = 0, lightLoss = 0, fullLoss = 0;
+        foreach (var (key, count) in prior.Numbers)
+        {
+            const string prefix = "nutrition/";
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            char kind = key[prefix.Length];
+            if (kind == 'c') continue;
+            Check(kind is 'a' or 'f', "unrecognized adult stratum");
+            long debt = long.Parse(key.AsSpan(prefix.Length + 1), System.Globalization.CultureInfo.InvariantCulture);
+            long excess = Math.Max(0, debt - 1000);
+            adults += count;
+            lightLoss += count * Math.Min(span, excess);
+            fullLoss += count * Math.Min(span, kind == 'f' ? excess : 2 * excess);
+        }
+        long Fit(long loss) => adults - (loss + span - 1) / span;
+        Check(adults == prior.N("nutrition_adults"), "closed adult strata disagree with census");
+        Check(today.N("house_light_fit") == Fit(lightLoss), "light roster ignored prior adult strata");
+        Check(today.N("house_full_fit") == Fit(fullLoss), "full roster ignored prior adult support");
+    }
+
     private static void Maturity()
+    {
+        MaturityArm(false);
+        MaturityArm(true);
+    }
+
+    private static void MaturityArm(bool supplied)
     {
         const string id = "suzhou";
         var opening = Geography.Create(Options);
@@ -140,6 +171,16 @@ internal static class Program
         opening.NaturePolicy.Numbers["hunger_death_rate_bp"] = 0;
         opening.Regions[id].Numbers["maturity_months"] = 1;
         opening.Regions[id].Numbers["dependent_share_bp"] = 0;
+        if (supplied)
+        {
+            const int extra = 100;
+            var donor = opening.Regions["middle_yangtze"];
+            long total = opening.Regions.Values.Sum(r => r.Grain);
+            Check(donor.Grain >= extra, "maturity control lacks grain to reallocate");
+            donor.Grain -= extra;
+            opening.Regions[id].Grain += extra;
+            Check(opening.Regions.Values.Sum(r => r.Grain) == total, "maturity control created grain");
+        }
         var w = new World(opening,Options,Rules());
         w.AdvanceTo(30);
         var state = w.State;
@@ -147,11 +188,13 @@ internal static class Program
             f.Subject == id && f.Topic == "region_social_settled");
         // A 1 January birth reaches one calendar month on 1 February.
         w.AdvanceTo(31);
-        Check(w.ReadWorldDay().Rows["vital/"+id].N("matured")==0,
+        var prior = w.ReadWorldDay().Rows;
+        Check(prior["vital/"+id].N("matured")==0,
             "made a child eligible on the old thirty-day boundary");
         w.AdvanceTo(32);
         var birthDay = w.ReadWorldDay().Rows;
         var before = birthDay["local/"+id];
+        CheckRoster(prior["local/"+id], before);
         long entering = birthDay["vital/"+id].N("matured");
         Check(entering > 0 && before.N("house_light_fit") <= audit.N("working_age") &&
             before.N("nutrition_adults") == audit.N("working_age") + entering,
@@ -159,10 +202,18 @@ internal static class Program
         w.AdvanceTo(33);
         var after = w.ReadWorldDay().Rows["local/"+id];
         long fixedClaims = audit.N("qualified_service_workers") + audit.N("household_formation_workers");
-        Check(after.N("house_light_fit") == audit.N("working_age") + entering &&
-            after.N("house_occupied") == after.N("house_waiting_present") + fixedClaims,
-            "a prior monthly age ceiling froze actual adult entrants");
-        Console.WriteLine($"PASS D32 maturation changes D33 roster by {entering}");
+        CheckRoster(before, after);
+        long light = after.N("house_light_fit");
+        Check(after.N("house_occupied") == after.N("house_waiting_present") + fixedClaims,
+            "adult roster failed to retain waiting and fixed claims");
+        if (supplied)
+            Check(before.N("nutrition_debt_total") == 0 && light == audit.N("working_age") + entering,
+                "debt-free entrants remained capped at the previous monthly count");
+        else
+            Check(before.N("eaten") < before.N("need") && light < before.N("nutrition_adults"),
+                "original exposure no longer distinguishes fitness from adulthood");
+        Console.WriteLine($"PASS supplied={supplied} D32 entrants={entering} adults={before.N("nutrition_adults")} " +
+            $"D33 light={light} full={after.N("house_full_fit")} occupied={after.N("house_occupied")}");
     }
 
     private static void Stress()

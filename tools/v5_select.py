@@ -77,6 +77,15 @@ NEIGHBOURS = {
     "Wear": "Wear Trade Worksite Household",
 }
 ALIASES = {"Appointment": "Appointments", "Resource": "Resources", "Vital": "Vitals"}
+# Shared decisions cross the local domain boundaries above. Keep the replay
+# guards for standalone World files and previously unclassified domains.
+SHIFT_READERS = ("Carrier CarrierChoice PersonalWork Household Labour Worksite Diet Canal "
+                 "Freight RelayTown Outstation Settlement Tender FieldArea CrewHands Escort Rescue")
+ABILITY_READERS = ("Age Vital Vitality Nutrition TransitNutrition Household Kitchen Ration Diet "
+                   "Labour Worksite Carrier CarrierChoice PersonalWork GrainBuyer GrainMandate "
+                   "Treatment SocialDay Kin Teaching Health Introduction Faculty CrewHands Rescue")
+PURCHASE_READERS = ("GrainBuyer GrainMandate Introduction MarketDay Freight Trade CreditTime "
+                    "CreditResponse ContractDay Tender Relief Granary ProjectDay")
 GUARDS = "World Timeline Whole Segment Archive Calendar"
 
 
@@ -116,7 +125,7 @@ def probes(path, available):
         if path.match("tests/test_v5_*.py"):
             return "V5 test", python_checks(path.stem.removeprefix("test_v5_"))
         if path.parts[1:2] == ("MingMo.Panel",):
-            return "panel", python_checks("panel")
+            return "panel", python_checks("panel", "relays")
         if path.parts[1:2] == ("observations",):
             return "observation catalog", python_checks("sources")
         if path.parts[1:2] == ("MingMo.Tests",):
@@ -140,6 +149,8 @@ def probes(path, available):
         return "time inventory", python_checks("time_scope")
     if path.as_posix() == "tools/v5_calendar.py":
         return "calendar generator", ["CalendarChecks"]
+    if path.as_posix() in ("tools/v5_panel.py", "tools/v5_relays.py"):
+        return "panel and relay audit", python_checks("panel", "relays")
     if path.match("tools/v5_*.py"):
         return "V5 tool", python_checks(path.stem.removeprefix("v5_"))
     if path.suffix.lower() in (".md", ".rst", ".txt") or (
@@ -147,7 +158,8 @@ def probes(path, available):
         return "documentation", ["identity"]
 
     domain = None
-    if path.parts[:2] == ("src", "MingMo.Core") and path.suffix == ".cs":
+    core_source = path.parts[:2] == ("src", "MingMo.Core") and path.suffix == ".cs"
+    if core_source:
         if len(path.parts) == 5 and path.parts[2] == "Continuity":
             domain = path.parts[3]
         elif len(path.parts) == 3 and path.stem.startswith("World.Continuity"):
@@ -157,8 +169,20 @@ def probes(path, available):
     names = [name + "Checks" for name in NEIGHBOURS.get(domain, "").split()]
     if domain and domain + "Checks" in available and domain + "Checks" not in names:
         names.append(domain + "Checks")
+    if core_source:
+        if domain in ("Transport", "Labour", "Households") or path.stem in (
+                "World.CarrierChoice", "World.Carriers", "World.WorkTime", "World.LandingShifts"):
+            names.extend(name + "Checks" for name in SHIFT_READERS.split())
+        if domain in ("Households", "Health", "Nutrition", "Vitals", "TransitNutrition") or path.stem in (
+                "World.HouseholdCare", "World.Continuity", "World.Ability"):
+            names.extend(name + "Checks" for name in ABILITY_READERS.split())
+        if domain == "Authority" or path.stem in (
+                "World.Commitments", "World.Authority", "World.RegionalAuthority",
+                "World.ContinuityCustody", "World", "Economy", "RegionalMarkets",
+                "PrivateCredit", "PublicWorks", "World.Depth", "World.WorkingCapital"):
+            names.extend(name + "Checks" for name in PURCHASE_READERS.split())
     if domain in NEIGHBOURS and not critical:
-        return f"{domain} and neighbours", names
+        return f"{domain} and neighbours", list(dict.fromkeys(names))
 
     # Shared inputs keep the clock/archive checks as well as the crop witness.
     if path.parts[:2] == ("src", "MingMo.Core") and path.stem in (

@@ -2,6 +2,7 @@
 
 Check civil charters against the previous close, replay physical calls and
 returns on the panel's uninterrupted atlas. Public post contributes traffic only.
+Use the matching core checkout for historical investment decisions.
 The panel has no map readout. Limits are reconstructed, not UI observations.
 """
 import argparse
@@ -13,9 +14,9 @@ import json
 from urllib.parse import quote
 
 if __package__:
-    from .v5_panel import atlas, entries, require, SHIFT
+    from .v5_panel import atlas, entries, require, SHIFT, CORE, core_source_digest
 else:
-    from v5_panel import atlas, entries, require, SHIFT
+    from v5_panel import atlas, entries, require, SHIFT, CORE, core_source_digest
 
 KINDS = ('outbound', 'through', 'inbound', 'denied')
 DURATIONS = {'maintenance': SHIFT, 'organization': 2*SHIFT, 'equipment': 3*SHIFT}
@@ -178,6 +179,28 @@ def timber_risk(prior, site, timber):
     return 0,tools,timber
 
 
+def service_offer(n, hands):
+    """Forecast before work and traffic, with the prior household count."""
+    basic = (min(n['households'], hands//2)+2)//3
+    unit = max(1, basic)
+    gross = basic + n['teams'] + 3*n['equipment']
+    away, wear = n['committed_away'], n['wear']
+    def free(extra=0, damage=wear):
+        return max(0, min(hands, gross+extra-damage//unit)-away)
+    places = free()
+    gain = shifts = 0
+    # Find the largest wear still allowing one more place. Only the
+    # first shift pays down the old unit, subsequent shifts use today's.
+    target = away + places + 1
+    if wear >= n['wear_unit'] and target <= min(gross, hands):
+        threshold = (gross-target+1)*unit-1
+        after = wear-n['wear_unit']
+        gain = free(damage=after)-places
+        shifts = 1 + (max(0, after-threshold)+unit-1)//unit
+    return dict(projected_places=places, repair_gain=gain, repair_shifts=shifts,
+                team_gain=free(1)-places, cart_gain=free(3)-places)
+
+
 def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, enabled, policy):
     """Rebuild each feasible local task and compare the steward's actual choice."""
     key = 'judgment/'+site+'/relay'
@@ -199,13 +222,18 @@ def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, en
     reserve = 1+min(2,local['window_gap'])+int(free==1)
     basis = {}
     loss_cost = 0
+    can_build = n['teams'] and gap>=3 and stock
     if policy is not None:
         previous = Counter(prior['frame']['local/'+site]['Numbers'])
         competing = previous['prod_prep']+previous['prod_target']+previous['prod_industry']
         reserve += int(free<=competing)
         denied = min(3,old['denied']-old['grain_repeat']+old['grain_wait_days'])
         lost = tools = kit = 0
-        if n['teams'] and gap>=3 and stock:
+        offer = service_offer(n, free+local['diet_workers'])
+        require(all(type(meta.get(k)) is int and meta[k]==v for k,v in offer.items()),
+                'relay service offer '+site)
+        can_build = can_build and offer['cart_gain']
+        if can_build:
             lost, tools, spare = timber_risk(prior, site, stock)
             canal = prior['frame'].get('canal/'+site, {})
             case = Counter(canal.get('Numbers', {}))
@@ -222,19 +250,36 @@ def relay_decision(site, row, prior, old, n, local, free, stock, gap, legacy, en
     def remaining(action):
         return (DURATIONS[action]-old['progress/'+action]+SHIFT-1)//SHIFT
     scores = {'keep':reserve+care}
-    if loss:
-        scores['maintenance'] = 2+loss+2*duty+denied-remaining('maintenance')
-    if gap>0:
-        proven = not n['teams'] and not denied and old['wear']>=max(3,unit//3)
+    proven = not n['teams'] and not denied and old['wear']>=max(3,unit//3)
+    if policy is None:
+        if loss:
+            scores['maintenance'] = 2+loss+2*duty+denied-remaining('maintenance')
+        cart_value = 10
+    else:
+        basis['organization_risk'] = int(not proven)
+        if offer['repair_shifts']:
+            scores['maintenance'] = 2+max(1,offer['repair_gain'])+2*duty+denied-offer['repair_shifts']
+        cart_value = 4*offer['cart_gain']-2
+    if gap>0 and (policy is None or offer['team_gain']):
         scores['organization'] = 4+min(3,gap)+denied+confidence-remaining('organization')-risk*int(not proven)
-    if n['teams'] and gap>=3 and stock:
-        scores['equipment'] = 10+denied+confidence-remaining('equipment')-2*risk-loss_cost
+    if can_build:
+        scores['equipment'] = cart_value+denied+confidence-remaining('equipment')-2*risk-loss_cost
     best = min(scores,key=lambda k:(-scores[k],k))
+    if policy is not None:
+        reasons = dict(maintenance='no_wear_loss' if not loss else 'no_added_service',
+                       organization='no_shortage' if not gap else 'no_added_service',
+                       equipment='no_team' if not n['teams'] else 'no_timber' if not stock else
+                                 'insufficient_demand' if gap<3 else 'no_added_service')
+        for action, score in scores.items():
+            reasons[action] = ('declined' if score<=0 else 'selected' if action==best else
+                               'tie_break' if score==scores[best] else 'lower_score')
+        require({k[7:]:v for k,v in tags.items() if k.startswith('reason:')}==reasons,
+                'relay reasons '+site)
     basis.update(day=row['day'],observed_day=prior['day'],pressure=old['pressure'],denied=old['denied'],
                  loss=loss,shortage=gap,free_shifts=free,free_timber=stock,duty=duty,confidence=confidence,
                  risk=risk,care=care,reserve_value=reserve,score=scores[best])
     require(tags['actor']==manager['Text']['id'] and tags['seat']==seat and tags['intent']
-            and all(meta[k]==v for k,v in basis.items()) and tags['choice']==best and
+            and all(type(meta.get(k)) is int and meta[k]==v for k,v in basis.items()) and tags['choice']==best and
             {k[6:]:v for k,v in meta.items() if k.startswith('score:')}==scores, 'relay decision '+site)
     return '' if best=='keep' else best
 
@@ -873,6 +918,8 @@ class RelayAudit:
             self.paths, self.contacts = network(self.header)
             self.policy = row['options']['Parameters'] if any(
                 'investment_memory' in r['Numbers'] for _,r in entries(row,'carrier/')) else None
+            require(self.policy is not None or self.header['source'] != core_source_digest(CORE),
+                    'missing relay investment ledger')
             self.enabled = row['options']['Parameters'].get('v5/autonomy',{}).get('Numbers',{}).get('enabled',1)
             require(not row['pending'] and not any(k.startswith(('road/','waiting/','handling/','outstation/','work_offer/',
                     'homeward/','returned/')) for k in row['frame']), 'opening reservations')
