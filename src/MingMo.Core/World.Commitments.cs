@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using MingMo.Core.Continuity;
 
 namespace MingMo.Core
@@ -20,6 +18,11 @@ namespace MingMo.Core
             // A regional mandate is not a census addition. Preserve the role's
             // identity if its seat has already been materialized, including a
             // specified first holder. Do not create a member to make a bid pass.
+            return FactorIdentity(plan,owner);
+        }
+
+        private string FactorIdentity(DomainState plan,string owner)
+        {
             string seat=Key(owner,"factor","1");
             if(plan.Rows.TryGetValue(Member+seat,out var signed))
                 return signed.S("region")==owner && signed.S("role")=="factor" ? signed.S("id") : "";
@@ -38,7 +41,7 @@ namespace MingMo.Core
             if(fund==null)
             {
                 actor=ResidentSigner(plan,owner);
-                if(actor=="")return false;
+                if(actor=="" || purpose=="relief_order")return false;
                 source=Key("local_order",owner,Number(day),purpose,counterparty,basis);
                 free=Math.Min(free,local.N("available_cash"));
             }
@@ -46,7 +49,7 @@ namespace MingMo.Core
             {
                 // The fund is already restricted to readable grants in custody.
                 // Never debit this authority from ordinary free capital.
-                if(purpose!="grain_order" || !ReliefOrder(receipt) ||
+                if(purpose!="relief_order" ||
                    !plan.Rows.TryGetValue(Fund+owner,out var available) ||
                    !ReferenceEquals(fund,available) || fund.Refs.Count==0)return false;
                 actor=Fund+owner;
@@ -59,13 +62,20 @@ namespace MingMo.Core
             return true;
         }
 
-        private static bool ConfirmLocal(Record receipt,int day,int second,string owner,string counterparty,
+        private bool ConfirmLocal(Record receipt,int day,int second,string owner,string counterparty,
             string purpose,string basis,long amount)
         {
             var order=Commitment.Read(receipt);
             long at=checked(CloseAt(day-1)+second);
-            return receipt.N("authority/at")==at && receipt.N("authority/amount")==amount &&
-                order.Allows(at,owner,order.Actor,counterparty,purpose,basis,amount,amount);
+            bool aid=purpose=="relief_order";
+            string source=aid ? Key("relief_order",owner,Number(day),basis) :
+                Key("local_order",owner,Number(day),purpose,counterparty,basis);
+            // Execution uses the signer of the original decision, not a
+            // fresh capacity test after treatment, departure or reassignment.
+            string actor=aid ? Fund+owner : FactorIdentity(state.Domains[DayFrame],owner);
+            return order.Source==source && order.Limit==amount && order.Issued==at && order.Known==at &&
+                order.Until==at+1 && receipt.N("authority/at")==at && receipt.N("authority/amount")==amount &&
+                order.Allows(at,owner,actor,counterparty,purpose,basis,amount,amount);
         }
     }
 }
