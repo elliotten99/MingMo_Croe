@@ -47,6 +47,13 @@ CLI = "src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll"
 # runs through v5_audit, People cases through the explicit matrix below.
 SPECIAL = {"Feedback", "IntakeFinance", "PrivateEmployment", "PrivatePay",
            "WageLivelihood", "WorkerFoodChoice", "V5Audit"}
+# Files linked into several assemblies outside their own project directory.
+# Keep changed-file selection and per-project reuse keyed to the same inputs.
+FIXTURE_USERS = {
+    "tests/Fixtures/DirectPost.cs": ("Justice", "Handover"),
+    "tests/Fixtures/CreditIntents.cs": ("Commitment", "Bequest", "Estate", "DeskCalendar",
+                                       "ContractDay", "Freight", "Handover", "Justice"),
+}
 # Required project stems, resolved against the same tier plan as exact names.
 # Overlap is intentional. Only concrete steps reach the cache and receipts.
 CHECK_GROUPS = {
@@ -152,8 +159,7 @@ def plan(args):
                 if duration is not None:  # archived plans may have used the short default
                     cmd.extend(["--", str(duration)])
             inputs = (project + "/",)
-            if name in {"Justice","Handover"}:
-                inputs += ("tests/Fixtures/DirectPost.cs",)
+            inputs += tuple(source for source, users in FIXTURE_USERS.items() if name in users)
             yield Step(name + "Checks", [cmd], inputs)
     if args.tier in ("extended", "full"):
         suffix = "-whole" if args.whole else ""

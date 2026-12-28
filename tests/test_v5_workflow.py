@@ -1,4 +1,5 @@
 """Exercise the offline runner on disposable Python probes only."""
+import argparse
 import contextlib
 import io
 import json
@@ -40,6 +41,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(summary["passed"], success)
         self.assertNotEqual(summary["audit"], "passed")
         return summary["steps"][-1]
+
+    def test_linked_fixtures_are_inputs_to_their_consumers(self):
+        for name in ("Justice", "Estate", "Household"):
+            self.put(f"tests/MingMo.{name}Checks/MingMo.{name}Checks.csproj", "project")
+        args = argparse.Namespace(tier="v5", core=False, only=None)
+        inputs = {step.name: step.inputs for step in workflow.plan(args)}
+        credit = "tests/Fixtures/CreditIntents.cs"
+        post = "tests/Fixtures/DirectPost.cs"
+        self.assertIn(credit, inputs["JusticeChecks"])
+        self.assertIn(post, inputs["JusticeChecks"])
+        self.assertIn(credit, inputs["EstateChecks"])
+        self.assertNotIn(post, inputs["EstateChecks"])
+        self.assertNotIn(credit, inputs["HouseholdChecks"])
 
     def test_history_metrics_and_python_selection(self):
         for tag in ("a", "b_example"):

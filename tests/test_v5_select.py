@@ -18,6 +18,15 @@ class SelectionTests(unittest.TestCase):
     def names(self, *paths):
         return selector.select(paths)[0]
 
+    def test_linked_fixtures_select_all_the_projects_that_compile_them(self):
+        for filename in ("DirectPost.cs", "CreditIntents.cs"):
+            path = "tests/Fixtures/" + filename
+            projects = {p.parent.name.removeprefix("MingMo.")
+                        for p in (selector.workflow.ROOT / "tests").glob("MingMo.*Checks/*.csproj")
+                        if "../Fixtures/" + filename in p.read_text(encoding="utf8").replace("\\", "/")}
+            self.assertTrue(projects)
+            self.assertEqual(set(self.names(path)), projects | {"identity"})
+
     def test_shared_authority_reaches_financing_dispatch_and_beneficiary_decisions(self):
         common = {"CommitmentChecks", "DispatchAuthorityChecks", "WageAuthorityChecks"}
         for source in ("Continuity/Authority/Commitment", "World.Commitments", "World.CommitmentClearing",
