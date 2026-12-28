@@ -61,20 +61,52 @@ namespace MingMo.Core
             return "";
         }
 
+        // An independently named petition proposes the applicant's own
+        // terms to a known creditor. It cannot claim a received quotation or
+        // replace evidence on the quoted path. Different undertakings can
+        // coexist. Copies and mutually inconsistent versions cannot.
+        private string CheckPetition(DomainPlan economy,Signal letter,int month)
+        {
+            var v=letter.Values;
+            string owner=v.S("borrower"),lender=v.S("lender"),purpose=v.S("purpose"),id=v.S("petition");
+            if(string.IsNullOrWhiteSpace(id) || v.S("observation_key")!=id || v.Refs.Count!=0 ||
+               v.N("as_of")!=month || v.N("limit")<=0 || v.N("term_months")<=0 ||
+               v.N("term_months")>int.MaxValue-month-PrivateCredit.RequestLife ||
+               purpose!="working_capital" && purpose!="food_purchase" || owner==lender ||
+               !opening.Regions.TryGetValue(owner,out var site) ||
+               !state.Accounts.TryGetValue(lender,out var creditor) || letter.Sender!="region:"+owner ||
+               letter.Recipient!="region:"+creditor.Location)return "invalid_petition";
+            if(!site.MarketContacts.Contains(lender) &&
+                !(opening.PrivateHolders.TryGetValue(lender,out var local) && local.Region==owner &&
+                  (local.Role=="land_title" || local.Role=="land_heir")))return "no_contact";
+            var intent=SingleDecision(economy,"credit_petition_proposed",owner,id,f=>true);
+            return intent!=null && intent.S("lender")==lender && intent.S("purpose")==purpose &&
+                intent.N("as_of")==month && intent.N("limit")==v.N("limit") &&
+                intent.N("term_months")==v.N("term_months") ? "" : "missing_petition";
+        }
+
+        private static string ApplicationSlot(Signal letter)
+        {
+            var v=letter.Values;
+            return v.S("petition")=="" ? "credit/solicitation/"+v.S("borrower") :
+                "credit/petition/"+Key(v.S("borrower"),v.S("petition"));
+        }
+
         private void ReviewCreditApplications(DomainPlan economy,int month)
         {
             const string request="credit_request";
             var letters=economy.Signals.Where(x=>x.Topic==request ||
                 x.Topic==PrivateCredit.Withdrawal).ToArray();
             long at=CloseAt(30L*month);
-            foreach(var group in letters.GroupBy(x=>x.Values.S("borrower"),StringComparer.Ordinal))
+            foreach(var group in letters.GroupBy(ApplicationSlot,StringComparer.Ordinal))
             {
                 var letter=group.First();
                 bool revoke=letter.Topic==PrivateCredit.Withdrawal;
                 var terms=letter.Values;
-                string owner=group.Key,lender=terms.S("lender"),purpose=terms.S("purpose");
+                string owner=terms.S("borrower"),lender=terms.S("lender"),purpose=terms.S("purpose");
                 string actor=ResidentSigner(reservedDay,owner);
-                string key="credit/solicitation/"+owner;
+                string key=group.Key;
+                bool direct=terms.S("petition")!="";
                 state.Domains["economy"].Rows.TryGetValue(key,out var prior);
                 string order=Key("stat",Number(month),letter.Sender,letter.Recipient,letter.Topic,
                     terms.S("observation_key"));
@@ -82,8 +114,10 @@ namespace MingMo.Core
                 var note=new Fact { Subject=owner,Basis=order };
                 Observation quote=null,need=null;
                 string reason=actor==""?"no_signer":group.Skip(1).Any()?"competing_requests":
-                    revoke?CheckWithdrawal(letter,prior,month):CheckCreditTerms(letter,month,out quote,out need);
-                if(reason=="" && !revoke && prior!=null && month-prior.N("month")<=PrivateCredit.RequestLife)
+                    revoke?CheckWithdrawal(letter,prior,month):
+                    direct?CheckPetition(economy,letter,month):CheckCreditTerms(letter,month,out quote,out need);
+                if(reason=="" && !revoke && prior!=null &&
+                    (direct || month-prior.N("month")<=PrivateCredit.RequestLife))
                     reason="outstanding_request";
 
                 if(reason=="")
@@ -93,7 +127,7 @@ namespace MingMo.Core
                     // that concern the counterparty travel to the lender.
                     long limit=revoke?prior.N("limit"):terms.N("limit");
                     long until=revoke?at+1:CloseAt(30L*(month+PrivateCredit.RequestLife))+1;
-                    string source=revoke?prior.S("request"):quote.Id;
+                    string source=revoke?prior.S("request"):direct?terms.S("petition"):quote.Id;
                     var mandate=new Commitment(source,owner,actor,lender,scope,order,limit,at,at,until);
                     if(!mandate.Allows(at,owner,actor,lender,scope,order,limit,limit))
                         reason="invalid_limit";
@@ -110,9 +144,13 @@ namespace MingMo.Core
                             mark.Text["purpose"]=purpose;
                             mark.Numbers["month"]=month;
                             mark.Numbers["limit"]=limit;
-                            mark.Numbers["required_cash"]=need.Values.N("required_cash");
+                            if(direct)mark.Text["petition"]=source;
+                            else
+                            {
+                                mark.Numbers["required_cash"]=need.Values.N("required_cash");
+                                note.Refs.Add(need.Id);
+                            }
                             note.Numbers["term_months"]=terms.N("term_months");
-                            note.Refs.Add(need.Id);
                             terms.Numbers["valid_until"]=month+PrivateCredit.RequestLife;
                         }
                         economy.State.Rows[key]=mark;
