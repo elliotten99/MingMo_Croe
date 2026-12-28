@@ -24,15 +24,14 @@ internal static class JusticeChecks
         {
             string id="credit/3/"+lender+"/"+R;
             if(i.Month==1)
-                p.Signals.Add(new Signal{Sender="region:"+R,Recipient="region:"+lender,Topic="credit_request",
-                    Values={Text={["borrower"]=R,["lender"]=lender,["purpose"]="working_capital"},
-                        Numbers={["term_months"]=1,["limit"]=3}}});
+                CreditIntents.Petition(p,i.Month,R,lender,3,1);
             if(i.Month==3)
             {
                 string request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.Recipient=="region:"+lender).Id;
                 p.State.Rows.Add("credit/offer/"+id,new Record
                     {Text={["borrower"]=R,["lender"]=lender,["purpose"]="working_capital"},
                      Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request}});
+                CreditIntents.Approve(p,R,lender,request,id,3);
                 p.Flows.Add(new FlowProposal{Kind="loan",Origin=lender,Destination=R,
                     Purpose="working_capital",Basis=id,Silver=3,Route={lender+">"+R}});
             }
@@ -48,9 +47,13 @@ internal static class JusticeChecks
         {
             if(mode!="forged")Grant("civil_justice",mode=="queue"?6:3);
             if(mode=="normal")Grant("commission_review",2);
-            void Grant(string purpose,long amount)=>p.Flows.Add(new FlowProposal{Kind="investment",
-                Origin="treasury:ming",Destination=R,Purpose=purpose,Silver=amount,Priority=20,
-                Basis="controlled/"+purpose,Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+            void Grant(string purpose,long amount)
+            {
+                string basis="controlled/"+purpose;
+                CreditIntents.Appropriate(p,"ming",R,purpose,basis,amount);
+                p.Flows.Add(new FlowProposal{Kind="investment",Origin="treasury:ming",Destination=R,
+                    Purpose=purpose,Silver=amount,Priority=20,Basis=basis,Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+            }
         }
         if(mode=="queue" && (i.Month==6 || i.Month==7))
         {

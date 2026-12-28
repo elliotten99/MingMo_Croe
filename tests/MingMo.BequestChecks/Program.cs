@@ -26,20 +26,18 @@ internal static class BequestChecks
             "Private registration reached a market planner.");
         var plan=new DomainPlan{State=i.State};
         if(i.Month==IssueMonth-2)
-            plan.Signals.Add(new Signal{Sender="region:"+Region,Recipient="region:"+Region,Topic="credit_request",
-                Values={Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
-                    Numbers={["term_months"]=24,["limit"]=1}}});
+            CreditIntents.Petition(plan,i.Month,Region,Owner,1,24);
         if(i.Month==IssueMonth)
         {
-            var request=i.Known.Values.Single(o=>o.Topic=="credit_request");
+            string source=FormattableString.Invariant($"petition/{i.Month-2}/{Region}/{Owner}/working_capital");
+            var request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.SourceMonth==i.Month-2 &&
+                o.Values.S("lender")==Owner && o.Values.S("petition")==source);
             plan.State.Rows.Add("credit/offer/"+Old,new Record {
                 Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
                 Numbers={["issue_month"]=IssueMonth,["term_months"]=24,["limit"]=1},Refs={request.Id}});
             var rent=i.Observations("region:"+Region,"rent_settled").First(o=>
                 o.Values.S("payee")==Owner && o.Values.N("paid")>0 && o.Values.Refs.Count>0);
-            plan.Facts.Add(new Fact{Topic="private_finance_authorized",Subject=Region,Basis=request.Id,
-                Text={["lender"]=Owner,["claim"]=Old,["purpose"]="working_capital"},
-                Numbers={["limit"]=1},Refs={rent.Id}});
+            CreditIntents.Approve(plan,Region,Owner,request.Id,Old,1,rent:rent.Id);
             plan.Flows.Add(new FlowProposal{Kind="loan",Origin=Owner,Destination=Region,
                 Purpose="working_capital",Basis=Old,Silver=1});
         }

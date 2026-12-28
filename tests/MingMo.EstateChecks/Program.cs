@@ -27,16 +27,26 @@ internal static class EstateChecks
               "Private census or personal instrument escaped to a market planner.");
         var plan=new DomainPlan{State=i.State};
         if(i.Month==4 || i.Month==6)
-            plan.Signals.Add(new Signal{Sender="region:"+Region,Recipient="region:"+Region,Topic="credit_request",
-                Values={Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
-                    Numbers={["term_months"]=1,["limit"]=1}}});
+            CreditIntents.Petition(plan,i.Month,Region,Owner,1,1);
         if(i.Month==6 || i.Month==8)
         {
             string claim="credit/"+i.Month+"/"+Owner+"/"+Region;
-            var request=i.Known.Values.Single(o=>o.Topic=="credit_request");
+            string source=FormattableString.Invariant($"petition/{i.Month-2}/{Region}/{Owner}/working_capital");
+            var request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.SourceMonth==i.Month-2 &&
+                o.Values.S("lender")==Owner && o.Values.S("petition")==source);
             plan.State.Rows.Add("credit/offer/"+claim,new Record {
                 Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
                 Numbers={["issue_month"]=i.Month,["term_months"]=1,["limit"]=1},Refs={request.Id}});
+            // At M6 the private holder already has the money. The rent
+            // report is still unpublished and cannot inform that proposal.
+            var rents=i.Observations("region:"+Region,"rent_settled").Where(o=>
+                o.Values.S("payee")==Owner && o.Values.N("paid")>0 && o.Values.Refs.Count>0);
+            if(i.Month==6)
+            {
+                Check(i.Accounts[Owner].Silver==2 && !rents.Any(),"Expected cash before the first rent report.");
+                CreditIntents.Approve(plan,Region,Owner,request.Id,claim,1);
+            }
+            else CreditIntents.Approve(plan,Region,Owner,request.Id,claim,1,rent:rents.First().Id);
             plan.Flows.Add(new FlowProposal{Kind="loan",Origin=Owner,Destination=Region,
                 Purpose="working_capital",Basis=claim,Silver=1});
         }
@@ -130,6 +140,15 @@ internal static class EstateChecks
         var w=Fixture();
         var opening=w.Conservation();
         long silver=opening.N("silver");
+        w.AdvanceTo(179);
+        var paid=w.State;
+        var rent=paid.FlowPools.Values.Single(p=>p.Kind=="rent" && p.Destination==Owner);
+        var report=paid.SignalPools.Values.Single(o=>o.Topic=="rent_settled" && o.Values.Refs.Contains(rent.Id));
+        Check(rent.Status=="settled" && rent.Origin==Region && rent.Silver==2 &&
+            paid.RentClaims[rent.Basis].Paid==2 && paid.Accounts[Owner].Silver==2 &&
+            report.Status=="unpublished" && !paid.Known.Values.Any(o=>o.Id==report.Id) &&
+            !paid.Credits.ContainsKey(Old) && w.Conservation().N("silver")==silver,
+            "The first advance requires actual rent before publication.");
         w.AdvanceToSecond(181*Day-1);
         var before=w.State;
         Check(before.Credits.ContainsKey(Old) && before.Credits[Old].Principal==0 &&

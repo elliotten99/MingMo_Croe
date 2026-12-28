@@ -83,18 +83,16 @@ static class DeskCalendarChecks
         var p=new DomainPlan{State=i.State};
         p.State.Row("assessment_period").Numbers["month"]=i.Month;
         if(i.Month==1)
-            p.Signals.Add(new Signal{Sender="region:"+R,Recipient="region:suzhou",Topic="credit_request",
-                Values={Text={["borrower"]=R,["lender"]="suzhou",["purpose"]="working_capital"},
-                    Numbers={["term_months"]=1,["limit"]=3}}});
+            CreditIntents.Petition(p,i.Month,R,"suzhou",3,1);
         if(i.Month==3)
         {
-            string request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.Recipient=="region:suzhou").Id;
+            string request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.Recipient=="region:suzhou" &&
+                o.SourceMonth==1 && o.Values.S("lender")=="suzhou" &&
+                o.Values.S("petition")=="petition/1/"+R+"/suzhou/working_capital").Id;
             p.State.Rows.Add("credit/offer/"+Credit,new Record
                 {Text={["borrower"]=R,["lender"]="suzhou",["purpose"]="working_capital"},
                  Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request}});
-            p.Facts.Add(new Fact{Topic="private_finance_authorized",Subject=R,Basis=request,
-                Text={["lender"]="suzhou",["claim"]=Credit,["purpose"]="working_capital"},
-                Numbers={["limit"]=3}});
+            CreditIntents.Approve(p,R,"suzhou",request,Credit,3);
             p.Flows.Add(new FlowProposal{Kind="loan",Origin="suzhou",Destination=R,
                 Purpose="working_capital",Basis=Credit,Silver=3,Route={"suzhou>"+R}});
         }

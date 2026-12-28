@@ -118,6 +118,9 @@ def probes(path, available):
         steps = ["python-" + module.replace("_", "-") for module in modules]
         return steps if all(name in available for name in steps) else ["python-v5"]
 
+    if path.as_posix() in workflow.FIXTURE_USERS:
+        users = workflow.FIXTURE_USERS[path.as_posix()]
+        return "shared controlled fixture", [name + "Checks" for name in users]
     if path.parts[:2] == ("tests", "MingMo.Compound") or path.as_posix() == "src/MingMo.Core/Continuity/CompoundExperiment.cs":
         return "compound pressure and receipts", ["CompoundChecks", *python_checks("compound")]
     if path.parts[0] == "tests":
