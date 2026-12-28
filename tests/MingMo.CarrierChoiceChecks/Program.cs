@@ -12,7 +12,7 @@ static void Check(bool ok,string why)
 
 static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control=false,
                   bool timber=false,int stop=0,string save=null,bool? split=null,
-                  int wood=1,int ore=0,int tools=0,int damage=0,int debt=1,int limit=1)
+                  int wood=1,int ore=0,int tools=0,int damage=0,int debt=1,int limit=1,int extraGrainMonths=0)
 {
     var o=new WorldOptions {StartYear=1627};
     if(control)o.Parameters["v5/autonomy"]=new Record {Numbers={["enabled"]=0}};
@@ -40,6 +40,7 @@ static World Open(int risk=1,int care=0,int duty=1,bool whole=false,bool control
     var options=Game.PrepareNewOptions(o,Game.WorldBaseline);
     var opening=Geography.Create(options);
     var district=opening.Regions[Home];
+    district.Grain+=extraGrainMonths*district.NeedPerMonth;
     district.SectorStock["timber"]=wood;
     district.SectorStock["iron_tools"]=tools;
     district.SectorStock["ore"]=ore;
@@ -101,14 +102,29 @@ static bool Same(Record a,Record b)=>a.Numbers.SequenceEqual(b.Numbers) && a.Tex
 }
 
 {
+    // In the original opening a first-month meal shortfall puts fish and
+    // livestock ahead of metalwork in both available sector slots.
+    var hungry=Open(timber:true,damage:20,wood:2,ore:1,debt:31);
+    hungry.AdvanceTo(34);
+    var shop=Row(hungry,"local/"+Home);
+    Check(hungry.State.Accounts[Home].Shortfall>0 && shop.N("prod_wip/04/fish")==1 &&
+        shop.N("prod_wip/04/livestock")==1 && shop.N("prod_wip/04/iron_tools")==0 &&
+        Stock(hungry)==2 && Row(hungry,"canal/"+Home).S("reason")=="ShortStock",
+        "food work did not displace the workshop tool");
+    hungry.AdvanceTo(35);
+    Check(Row(hungry,Choice).N("backed_tools")==0 && Row(hungry,Choice).N("kit_cost")==0 &&
+        Row(hungry).S("assignment")=="equipment","priced a repair without a tool in progress");
+
+    // Give both workshops enough opening grain to reach the first harvest.
     // Each kit takes one tool and one *additional* timber. The two workshops
     // see the same prior work, cash and load. Only kit issue is disabled.
-    var project=Open(timber:true,damage:20,wood:2,ore:1,debt:31);
-    var blocked=Open(timber:true,damage:20,wood:2,ore:1,debt:31,limit:0);
+    var project=Open(timber:true,damage:20,wood:2,ore:1,debt:31,extraGrainMonths:2);
+    var blocked=Open(timber:true,damage:20,wood:2,ore:1,debt:31,extraGrainMonths:2,limit:0);
     foreach(var w in new[]{project,blocked})
     {
         w.AdvanceTo(34);
-        Check(Row(w,"local/"+Home).N("prod_wip/04/iron_tools")==1 && Stock(w)==2 &&
+        Check(w.State.Accounts[Home].Shortfall==0 &&
+            Row(w,"local/"+Home).N("prod_wip/04/iron_tools")==1 && Stock(w)==2 &&
             Row(w,"canal/"+Home).S("reason")=="ShortStock","missing live material conflict");
         w.AdvanceTo(35);
         Console.WriteLine($"D35 {Row(w).S("assignment")} cart {Row(w,Choice).N("score:equipment")} crew {Row(w,Choice).N("score:organization")}");
