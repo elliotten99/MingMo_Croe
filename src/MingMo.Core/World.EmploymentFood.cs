@@ -116,6 +116,12 @@ namespace MingMo.Core
                 if(!first && wallet.Grain==0)continue;
                 long available=first && WorkerBuys ? Math.Max(0,seller.Grain-need-RetailReserve(state,seller)-sold) : 0;
                 var row=TrialFoodAction(wallet,seller,day,available,need-eaten,referenceNeed,denominator);
+                if(UsesWorldDay && row.N("silver_spent")>0 && !ApproveTrialPurchase(wallet,seller,row,day))
+                {
+                    row.Numbers["silver_spent"]=row.Numbers["grain_bought"]=0;
+                    row.Text["choice"]="wait";
+                    row.Text["reason"]="no_purchase_authority";
+                }
                 eaten=checked(eaten+row.N("grain_eaten"));
                 sold=checked(sold+row.N("grain_bought"));
                 credit=checked(credit+row.N("silver_spent"));

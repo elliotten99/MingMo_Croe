@@ -17,6 +17,7 @@ namespace MingMo.Core
         private sealed class WageReservation
         {
             public Fact Offer, Labor, Choice, Agreement;
+            public Continuity.Commitment? Deposit;
             public Record Share;
             public People.Nature.ShiftLaborAllocation Allocation;
             public string Region;
@@ -240,6 +241,7 @@ namespace MingMo.Core
                     if(used>0){job.Funds.Add(id,used);left-=used;}
                 }
                 if(left!=0)throw new InvalidOperationException("Referenced cotton proceeds cannot fund this offer");
+                if(UsesWorldDay && !ApproveWageDeposit(job,local,input.Day,free))continue;
                 local.Silver-=job.ReservedSilver;
                 view.Silver-=job.ReservedSilver;
                 job.Labor=environment.Facts.SingleOrDefault(f=>f.Topic=="private_wage_labor_available"&&f.Subject==rid);
@@ -315,6 +317,7 @@ namespace MingMo.Core
             {
                 if(job.Choice!=null)journal.Add(job.Choice);
                 var reserved=WageEntry(job,"private_wage_reserved");
+                job.Deposit?.Stamp(reserved,CloseAt(job.Month*30L),job.ReservedSilver);
                 reserved.Numbers["reserved_silver"]=job.ReservedSilver;reserved.Numbers["offered_hours"]=job.OfferedUnits;
                 foreach(var part in job.Funds)reserved.Numbers["funding/"+part.Key]=part.Value;
                 if(UsesDailyWagePayment)
@@ -393,7 +396,7 @@ namespace MingMo.Core
                             recipients.Text["last_wage_basis"]=paid.Basis;
                             // The wallet retains older earnings. This permission covers only
                             // the latest paid shift; trial willingness proves no continuity.
-                            if(UsesDailyWagePayment)
+                            if(UsesDailyWagePayment || UsesWorldDay)
                                 recipients.Numbers[WageGroupCustody.Unspent]=paid.N("paid_silver");
                             recipients.Numbers["last_wage_month"]=job.Month;
                             recipients.Numbers["last_wage_hours"]=job.WorkedUnits;
