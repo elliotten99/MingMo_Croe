@@ -2,6 +2,10 @@
 
 [协作区](README.md) · [实时任务表](BOARD.md) · [设计](DESIGN.md)
 
+## 2026-12-28　恢复推进
+
+[PR #37](https://github.com/elliotten99/MingMo_Croe/pull/37) 合入 `9832af54da10b7d22838ba4eaa91843a3c3dcf3a`，[主线检查](https://github.com/elliotten99/MingMo_Croe/actions/runs/51501723159) 通过。运行核心仍为下列指纹。依据项目方复工指令解开 8 项暂停，按原依赖接续。以下 12 月 24 日的暂停记录仅描述当时状态。
+
 ## 复核基线
 
 **2026-12-24　仅更新设计与计划。** [PR #36](https://github.com/elliotten99/MingMo_Croe/pull/36) 已合入 [31b036f](https://github.com/elliotten99/MingMo_Croe/commit/31b036f0b14c9ef02721630acf735223e0bf0893)，与受审头 `66ed353` 同树。[合入后 CI](https://github.com/elliotten99/MingMo_Croe/actions/runs/51270640736) 已通过。沿用采集源 `ac730929` 和同一核心 `ffc85a45348801313468699bb3d9182061bd0b2fc8206effeb5fae122551bcce` 的既有记录。以下为原账复核、静态计算和待验证问题，本次文档更新没有重演世界。第一关保持开放。
