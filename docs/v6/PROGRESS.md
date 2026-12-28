@@ -6,6 +6,14 @@
 
 [PR #37](https://github.com/elliotten99/MingMo_Croe/pull/37) 合入 `9832af54da10b7d22838ba4eaa91843a3c3dcf3a`，[主线检查](https://github.com/elliotten99/MingMo_Croe/actions/runs/51501723159) 通过。运行核心仍为下列指纹。依据项目方复工指令解开 8 项暂停，按原依赖接续。以下 12 月 24 日的暂停记录仅描述当时状态。
 
+## 复工基线与复算
+
+**V6-004。** 复工基线 `9832af5` 的 C# 核心与下文 [#36 的四组原档](#复核基线)相同。逐份校验压缩摘要、开局、清单和采集器 `170fe43ddcbb3a5233be757dd3e141e44eb8bc240e7dac0fd51f4fb81e7a1c2e`。19 地、17 流域、66 条有向线路，每组开局人口 4,295、粮 3,116、银 1,825。合成量不能直接换成户丁、石或两。未开独立播种、外加断路、前季产量和唯一食源敏感性选项。
+
+- `python -B tools/v5_time_scope.py --current` 和 `python -B tools/v5_clock_audit.py` 对照 124 个编号、职责与依据。另带原件用 `--book` 核七卷。旧表与当前表有 84 行源码定位、93 行时钟标签不同。88 条不同的复跑命令只按实际执行范围记结果。历史留出 7 条转录、11 份快照核对通过，独立盲比留在 W02。
+- 旧四种开局以冻结参照和同一组 1640 种子 0 输入核至第 181 日，每种 14 个对照点，按[原复跑边界](../V5_HANDOFF.md)排除自身版本摘要。旧核 `64ff34f6` 的第 359 日原档由同版续推到第 361 日第 3,723 秒，与原直推记录相同。新核拒读异版。保留对应旧包，未证无损迁移。PR7 的第 33 日夹具只用于迁移诊断。
+- `python -B tools/v5_clock_probe.py` 核事件前后、月界、收付互斥、实际移交、播种和地图开关。复跑 `dotnet run -c Release --project tests/MingMo.NutritionChecks` 时，原第 33 日断言误将成年人数当作轻劳适任人数。保留欠食原臂，另设两地守恒调粮的受控臂。两臂均于第 32 日由 230 名成人增加 3 人。按前夜各组重算，次日轻劳和整班分别为 226 和 221、233 和 233，两臂既有占用均为 8。该项只改验证，不改生产规则。
+
 ## 复核基线
 
 **2026-12-24　仅更新设计与计划。** [PR #36](https://github.com/elliotten99/MingMo_Croe/pull/36) 已合入 [31b036f](https://github.com/elliotten99/MingMo_Croe/commit/31b036f0b14c9ef02721630acf735223e0bf0893)，与受审头 `66ed353` 同树。[合入后 CI](https://github.com/elliotten99/MingMo_Croe/actions/runs/51270640736) 已通过。沿用采集源 `ac730929` 和同一核心 `ffc85a45348801313468699bb3d9182061bd0b2fc8206effeb5fae122551bcce` 的既有记录。以下为原账复核、静态计算和待验证问题，本次文档更新没有重演世界。第一关保持开放。
