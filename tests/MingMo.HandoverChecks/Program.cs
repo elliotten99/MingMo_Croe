@@ -31,7 +31,7 @@ internal static class HandoverChecks
         return p;
     }
 
-    static World Fixture(int candidates=1,int revoke=213,string save=null,bool paid=false,bool changed=false)
+    static World Fixture(int candidates=1,int revoke=213,string save=null,bool paid=false,bool changed=false,bool older=false)
     {
         var options=Game.PrepareNewOptions(new WorldOptions(),Game.WorldBaseline);
         options.Parameters["economy"]=new Record{Numbers={["voluntary_repayment_enabled"]=paid?1:0,["private_credit_enabled"]=0}};
@@ -51,7 +51,13 @@ internal static class HandoverChecks
                 Numbers={["from"]=189*Day+1,["until"]=244*Day}};
         }
         if(paid)DirectPost.ExcludeDetours(opening,options,"suzhou",R,180,210);
-        // With six at opening, day 186 has 17 in cash and 15 reserved.
+        // A second control uses the single five-silver courier obligation
+        // from TravelKindChecks. It falls due on the last closed day, to the
+        // same creditor. Its handover cannot count towards the disputed loan.
+        if(older)options.Parameters["v5/debt/earlier"]=new Record {
+            Text={["claim"]="earlier",["from"]=R,["to"]="suzhou",["route"]="songjiang>suzhou"},
+            Numbers={["silver"]=5,["due_day"]=185,["start_second"]=123}};
+
         opening.Regions[R].Silver=paid?6:1000;
         // Controlled eligibility only. Both offices must still be won through
         // the normal settled relief, tax and report path.
@@ -197,11 +203,41 @@ internal static class HandoverChecks
         Console.WriteLine("PASS dispatch 240, arrival 241, handover 242 at 17h, review 243, hearing 244, payment 3, withheld and reload controls");
     }
 
+    static World Reopen(bool older)
+    {
+        var w=Fixture(3,paid:true,older:older);
+        long silver=w.Conservation().N("silver");
+        w.AdvanceTo(184);
+        Check(w.State.Accounts[R].Silver==22 && w.State.Credits[Credit].Repaid==0,
+            "Reopening controls diverged before the older obligation fell due");
+        w.AdvanceTo(185);
+        if(older)
+        {
+            var held=w.ReadWorldDay().Rows["due/earlier"];
+            Check(held.S("state")=="await_reopening" && held.N("held")==5 && held.N("sent_day")==0 &&
+                w.State.Accounts[R].Silver==17,"The earlier remittance escaped its closed route");
+        }
+        var phase=w.CommitDayPhase(186,"P1",w.DayPhaseToken());
+        var resumed=Fixture(3,save:w.Save(),paid:true,older:older);
+        resumed.CommitDayPhase(186,"P2",phase.ResultToken);
+        resumed.CommitDayPhase(186,"P2",phase.ResultToken);
+        w.CommitDayPhase(186,"P2",phase.ResultToken);
+        Check(resumed.StateHash()==w.StateHash() && resumed.Conservation().N("silver")==silver,
+            "Restoring or retrying the reopening cut duplicated a debit");
+        return resumed;
+    }
+
     static void Partial()
     {
-        var w=Fixture(3,paid:true);
+        // The original opening can now fund all three. Retain that history
+        // alongside the partial payment and compare both physical receipts.
+        var full=Reopen(false);
+        var funded=full.ReadWorldDay().Rows["contract/credit/"+Credit];
+        Check(funded.N("cash_before")==22 && funded.N("protected")==15 && funded.N("fund_today")==3 &&
+            full.State.Credits[Credit].InRepayment==3 && full.State.Credits[Credit].Repaid==0,
+            "The original reopening lost its full repayment");
+        var w=Reopen(true);
         var route=w.ReadMapRoute("suzhou",R);
-        w.AdvanceTo(186);
         var payment=w.ReadWorldDay().Rows["contract/credit/"+Credit];
         var loan=w.State.Credits[Credit];
         Check(loan.Principal==3 && loan.InRepayment==2 && loan.Repaid==0 &&
@@ -214,6 +250,15 @@ internal static class HandoverChecks
         var petition=w.State.SignalPools[pending.Id].Values;
         Check(!w.ReadWorldDay().Rows.ContainsKey("justice/"+Credit),"Court filed before the reading cut");
         w.AdvanceTo(188);
+        full.AdvanceTo(188);
+        var original=full.State;
+        var partial=w.State;
+        var earlier=w.ReadWorldDay().Rows["due/earlier"];
+        Check(earlier.N("sent_day")==186 && earlier.N("paid_day")>186 && earlier.N("held")==0 &&
+            earlier.N("funded")==5 && partial.Credits[Credit].Repaid==2 && original.Credits[Credit].Repaid==3 &&
+            partial.Accounts["suzhou"].Silver==original.Accounts["suzhou"].Silver+4 &&
+            partial.Accounts[R].Silver==original.Accounts[R].Silver-4,
+            "The two loans and the older courier payment did not reconcile");
         var filed=Closed(w);
         Check(filed.S("petition_id")==pending.Id && filed.S("stage")=="filed","Court did not file the delivered petition");
         w.AdvanceTo(212);
