@@ -213,6 +213,50 @@ foreach(string change in new[]{"valid","absent","wrong lender","no terms","no ne
     "expired","unread","future","wrong address","oversize","unknown term","empty","duplicate"})
     Case("apply "+change,()=>CreditRequest(change));
 
+void DirectRequest(string change)
+{
+    var cut=Cut.Monthly();
+    cut.Prepare(Borrower,change=="no signer",false);
+    var plan=new DomainPlan();
+    CreditIntents.Petition(plan,3,Borrower,Lender,4,1);
+    var form=plan.Signals.Single();
+    var intent=plan.Facts.Single();
+    string id=intent.Basis;
+    switch(change)
+    {
+        case "unsigned": plan.Facts.Clear(); break;
+        case "duplicate": plan.Signals.Add(form); break;
+        case "wrong owner": intent.Subject="suzhou"; break;
+        case "wrong creditor": form.Values.Text["lender"]="suzhou"; break;
+        case "wrong place": form.Recipient="region:suzhou"; break;
+        case "wrong purpose": form.Values.Text["purpose"]="food_purchase"; break;
+        case "requote": form.Values.Refs.Add("unknown"); break;
+        case "higher": form.Values.Numbers["limit"]=5; break;
+        case "term": form.Values.Numbers["term_months"]=2; break;
+        case "earlier": intent.Numbers["as_of"]=2; break;
+        case "two principals": CreditIntents.Petition(plan,3,Borrower,"suzhou",2,3); break;
+    }
+    int expected=change=="two principals"?2:change=="valid"?1:0;
+    cut.Call("ReviewCreditApplications",plan,3);
+    var signed=plan.Facts.Where(f=>f.Topic=="credit_request_signed").ToList();
+    if(signed.Count!=expected || plan.Signals.Count!=expected ||
+       signed.Select(f=>f.S("authority/source")).Distinct().Count()!=expected ||
+       expected>0 && !signed.Any(f=>f.S("authority/source")==id && f.S("authority/other")==Lender) ||
+       plan.State.Rows.ContainsKey("credit/solicitation/"+Borrower))
+        throw new InvalidOperationException("Petition was confused with a quote or another business");
+    if(expected!=1)return;
+    cut.State.Domains["economy"]=plan.State;
+    var retry=new DomainPlan();
+    retry.Signals.Add(form);
+    retry.Facts.Add(intent);
+    cut.Call("ReviewCreditApplications",retry,3);
+    if(retry.Signals.Count!=0)throw new InvalidOperationException("Same petition dispatched twice");
+}
+
+foreach(string change in new[]{"valid","two principals","unsigned","duplicate","wrong owner",
+    "wrong creditor","wrong place","wrong purpose","requote","higher","term","earlier","no signer"})
+    Case("petition "+change,()=>DirectRequest(change));
+
 void CreditExit(string change)
 {
     const string key="credit/solicitation/"+Borrower;
