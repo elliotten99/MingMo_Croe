@@ -67,6 +67,87 @@ class RelayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'reservation'):
             audit.check_room(paths, limits, Counter({'a>b':-1}), Counter())
 
+    def test_projected_service_obeys_staffing_bookings_and_repair_clock(self):
+        n = Counter(households=6, teams=1, wear_unit=2, wear=10, committed_away=1)
+        # With three places and one away, five whole losses must fall to one.
+        self.assertEqual(audit.service_offer(n, 12), dict(
+            projected_places=0, repair_gain=0, repair_shifts=4, team_gain=0, cart_gain=0))
+        n['teams'] = 3
+        self.assertEqual(audit.service_offer(n, 12), dict(
+            projected_places=0, repair_gain=0, repair_shifts=2, team_gain=0, cart_gain=2))
+        # The closed ticket clears two wear, then each new shift clears one.
+        n['teams'], n['wear'] = 4, 5
+        self.assertEqual(audit.service_offer(n, 3), dict(
+            projected_places=0, repair_gain=1, repair_shifts=1, team_gain=0, cart_gain=2))
+        n['wear'] = 2
+        self.assertEqual(audit.service_offer(n, 3), dict(
+            projected_places=2, repair_gain=0, repair_shifts=0, team_gain=0, cart_gain=0))
+
+    def test_service_ticket_is_bound_to_its_rules_and_all_scores(self):
+        site, seat = 'a', 'member/a/steward/1'
+        old = Counter(households=41, wear_unit=14, wear=28, teams=1, pressure=15,
+                      investment_memory=15, **{'progress/organization':audit.SHIFT})
+        prior = dict(day=56, frame={'local/a':dict(Numbers={}), seat:dict(Numbers=dict(relay_confidence=2))})
+        profile = dict(public_duty=1, risk_basis=1, care_basis=0)
+        tags = dict(actor=seat, seat=seat, intent='intent', choice='organization',
+                    **{'reason:keep':'lower_score', 'reason:organization':'selected',
+                       'reason:maintenance':'lower_score', 'reason:equipment':'no_timber'})
+        offer = dict(projected_places=13, repair_gain=1, repair_shifts=1, team_gain=1, cart_gain=3)
+        meta = dict(day=57, observed_day=56, pressure=15, investment_demand=15, denied=0,
+                    waiting_value=0, loss=2, shortage=2, free_shifts=114, free_timber=0,
+                    duty=1, risk=1, care=0, confidence=2, competing_shifts=0, work_at_risk_seconds=0,
+                    backed_tools=0, kit_cost=0, reserve_value=1, organization_risk=1, score=6, **offer,
+                    **{'score:keep':1, 'score:maintenance':4, 'score:organization':6})
+        row = dict(day=57, frame={seat:dict(Text=dict(id=seat), Numbers=profile),
+                                  'judgment/a/relay':dict(Numbers=meta, Text=tags)})
+        def review():
+            return audit.relay_decision(site,row,prior,old,old.copy(),Counter(),114,0,2,
+                                        'maintenance',True,{})
+        self.assertEqual(review(), 'organization')
+        for k in [*offer,'score:maintenance']:
+            meta[k] += 1
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                review()
+            meta[k] -= 1
+        tags['reason:equipment'] = 'no_added_service'
+        with self.assertRaises(ValueError):
+            review()
+        tags['reason:equipment'] = 'no_timber'
+        for k in offer:
+            del meta[k]
+        with self.assertRaisesRegex(ValueError, 'relay service offer'):
+            review()
+
+    def test_cart_needs_operators_even_with_timber_and_demand(self):
+        seat = 'member/a/steward/1'
+        old = Counter(households=9, wear_unit=1, hands=5, teams=1, pressure=12, investment_memory=12)
+        prior = dict(day=1, frame={'local/a':dict(Numbers={})}, accounts={'a':dict(SectorStock=dict(timber=1))})
+        tags = dict(actor=seat, seat=seat, intent='intent', choice='organization',
+                    **{'reason:keep':'lower_score', 'reason:organization':'selected',
+                       'reason:maintenance':'no_wear_loss', 'reason:equipment':'declined'})
+        meta = dict(day=2, observed_day=1, pressure=12, investment_demand=12, denied=0,
+                    waiting_value=0, loss=0, shortage=3, free_shifts=3, free_timber=1,
+                    duty=1, risk=1, care=0, confidence=0, competing_shifts=0, work_at_risk_seconds=0,
+                    backed_tools=0, kit_cost=0, reserve_value=1, organization_risk=1, score=4,
+                    projected_places=2, repair_gain=0, repair_shifts=0, team_gain=1, cart_gain=1,
+                    **{'score:keep':1, 'score:equipment':-3, 'score:organization':4})
+        profile = dict(public_duty=1, risk_basis=1, care_basis=0)
+        row = dict(day=2, frame={seat:dict(Text=dict(id=seat), Numbers=profile),
+                                 'judgment/a/relay':dict(Numbers=meta, Text=tags)})
+        def review(hands):
+            return audit.relay_decision('a',row,prior,old,old.copy(),Counter(),hands,1,3,
+                                        'equipment',True,{})
+        self.assertEqual(review(3), 'organization')
+        meta.update(free_shifts=2, team_gain=0, cart_gain=0, score=1)
+        tags.update(choice='keep', **{'reason:keep':'selected', 'reason:organization':'no_added_service',
+                                      'reason:equipment':'no_added_service'})
+        # Reject a scored option even if it loses and leaves the same assignment.
+        del meta['score:organization']
+        with self.assertRaisesRegex(ValueError, 'relay decision'):
+            review(2)
+        del meta['score:equipment']
+        self.assertEqual(review(2), '')
+
     def test_stock_and_spent_shift(self):
         old = Counter(teams=1, pressure=30, hands=20, self_carry=4, wear_unit=4,
                       **{'progress/equipment': 57600})
