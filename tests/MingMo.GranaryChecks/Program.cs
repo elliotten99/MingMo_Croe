@@ -274,8 +274,12 @@ internal static class GranaryChecks
         // A licensed seller still needs a real surplus after reserving
         // resident meals through the first crop. The other branch keeps
         // precisely the original stock and should withhold a normal offer.
-        if (mode == "monthly") opening.Regions[A].Grain = 270;
-        bool report = mode == "monthly" || mode == "monthly-low";
+        // One month of meals covers the closed corridor, not the signing
+        // or the return trip. Keep the original empty buyer as a control.
+        if (mode == "monthly-stocked") opening.Regions[B].Grain = opening.Regions[B].NeedPerMonth;
+        bool surplus = mode == "monthly" || mode == "monthly-stocked";
+        if (surplus) opening.Regions[A].Grain = 270;
+        bool report = surplus || mode == "monthly-low";
         if (report || mode == "licensed") opening.Polities["ming"].Seat = A;
         if (report || mode == "stopped" || mode == "expired")
         {
@@ -423,21 +427,94 @@ internal static class GranaryChecks
                 o.Recipient=="region:"+B).Values.N("grain")==0, "advertised pre-harvest reserve as ordinary surplus");
         low.AdvanceTo(33);
         Check(!low.ReadWorldDay().Rows.ContainsKey(Ticket), "created unsecured order");
-        var w = Pair("monthly");
+        RegionalOrder("monthly", false);
+        RegionalOrder("monthly-stocked", true);
+    }
+
+    static void RegionalOrder(string mode, bool staffed)
+    {
+        const string signature = "grain_signed/"+Out;
+        var w = Pair(mode);
+        var first = w.Conservation();
         w.AdvanceTo(30);
         var note = w.State.SignalPools.Values.Single(o => o.Topic == "regional_offer" &&
             o.Source == "region:"+A && o.Recipient == "region:"+B);
-        var withheld = Pair("monthly", w.Save());
+        var withheld = Pair(mode, w.Save());
         withheld.WithholdStatistic(note.Id, "block-grain-offer");
         w.AdvanceTo(32);
-        Check(!w.ReadWorldDay().Rows.ContainsKey(Ticket), "received quote used the same day");
+        var snapshot = w.State;
+        var received = snapshot.SignalPools[note.Id];
+        long cash = snapshot.Accounts[B].Silver;
+        Check(snapshot.Accounts[B].Grain == 0, "the closure reserve removed the buyer's need");
+        Check(received.Status == "received" && received.Values.N("post_received_day") == 32 &&
+            received.Values.N("post_readable_day") == 33 && received.Values.N("grain") == 15 &&
+            received.Values.N("unit_price") == 2 && !w.ReadWorldDay().Rows.ContainsKey(Ticket),
+            "missing quote or received quote used the same day");
+        long at = 32L*Day+10*3600;
+        w.AdvanceToSecond(at-1);
+        Check(w.State.Accounts[B].Silver == cash && !w.ReadWorldTime().Rows.ContainsKey(Journey) &&
+            w.Conservation().N("grain_escrow") == 0, "regional order signed early");
+        w.AdvanceToSecond(at);
+        if (staffed)
+            Check(w.State.Accounts[B].Silver == cash-30 && w.Conservation().N("grain_escrow") == 30 &&
+                w.ReadWorldTime().Rows[Journey].S("stage") == "signed", "unfunded regional signature");
+        else
+            Check(w.State.Accounts[B].Silver == cash && w.Conservation().N("grain_escrow") == 0 &&
+                !w.ReadWorldTime().Rows.ContainsKey(Journey), "unsigned order took cash or carriage");
+        Conserved(w, first);
         w.AdvanceTo(33);
-        Check(Order(w).S("quote") == note.Id && Order(w).N("ordered_day") == 33,
-            "regional letter not used at the next signing");
+        withheld.AdvanceTo(33);
+        Check(!withheld.ReadWorldDay().Rows.ContainsKey(Ticket) &&
+            withheld.State.Accounts[B].Silver == cash && withheld.Conservation().N("grain_escrow") == 0,
+            "withheld letter committed money at signing");
+        var rows = w.ReadWorldDay().Rows;
+        var book = rows["granary/"+B];
+        var local = rows["local/"+B];
+        var order = Order(w);
+        Check(order.S("quote") == note.Id && order.N("heard_day") == 32, "lost regional letter");
+        if (staffed)
+        {
+            var signed = rows[signature];
+            Check(order.N("ordered_day") == 33 && order.N("requested") == 15 && order.N("escrow") == 30 &&
+                signed.S("authority/account") == B && signed.S("authority/other") == A &&
+                signed.S("authority/actor") == "member/"+B+"/factor/1" &&
+                signed.N("authority/at") == at && signed.N("authority/amount") == 30,
+                "regional letter not used at the next signing");
+            w.AdvanceTo(38);
+            var arrival = Order(w);
+            var delivered = w.State;
+            Check(arrival.N("dispatched_day") == 36 && arrival.N("delivered_day") == 38 &&
+                delivered.Accounts[B].Grain == 15 && delivered.FlowPools[arrival.S("payment")].Status == "in_transit",
+                "goods and payment reached their destinations together");
+            w.AdvanceTo(39);
+            long prior = w.State.Accounts[A].Silver;
+            w.AdvanceTo(40);
+            Check(w.State.Accounts[A].Silver == prior+30 && Order(w).N("paid_day") == 40,
+                "seller did not receive the remittance on its return");
+        }
+        else
+        {
+            Check(local.N("house_care_pool") == 0 && local.N("house_no_food_streak") == 32 &&
+                book.N("budget") >= 30 && book.S("refused/"+Out) == "no_signer" &&
+                !rows.ContainsKey(signature) && order.N("ordered_day") == 0 && order.N("escrow") == 0 &&
+                book.N("pending") == 0, "empty roster signed a visible quote");
+        }
         w.AdvanceTo(60);
         withheld.AdvanceTo(60);
-        Check(w.State.FlowPools.Values.Count(p => p.Kind == "trade" && p.Authorization == note.Id) == 1 &&
-            !withheld.State.FlowPools.Values.Any(p => p.Kind == "trade"), "quote withheld, reused or unseen");
+        var flows = w.State.FlowPools.Values;
+        Check(!withheld.State.FlowPools.Values.Any(p => p.Kind == "trade") &&
+            withheld.Conservation().N("grain_escrow") == 0, "withheld letter funded an order");
+        if (staffed)
+        {
+            var goods = flows.Single(p => p.Kind == "trade" && p.Authorization == note.Id);
+            var paid = flows.Single(p => p.Kind == "payment" && p.Basis == goods.Id);
+            Check(goods.Status == "settled" && goods.Grain == 15 && paid.Status == "settled" &&
+                paid.Silver == 30 && paid.Origin == B && paid.Destination == A, "regional delivery or remittance diverged");
+        }
+        else Check(!flows.Any(p => p.Kind == "trade") && w.State.Accounts[B].Silver == cash,
+            "unsigned letter became a purchase");
+        Conserved(w, first);
+        Conserved(withheld, first);
     }
 
     static void Boundaries()
