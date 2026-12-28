@@ -12,14 +12,47 @@ namespace MingMo.Core.Continuity
         internal const string Traffic="traffic/", OnEdge="traffic_edge/";
         private const int Shift=8*3600;
 
+        private static long SelfCarry(long homes,long hands)
+        {
+            long participating=Math.Min(homes,hands/2);
+            return participating==0?0:(participating+2)/3;
+        }
+
+        private static long Places(long hands,long gross,long loss) =>
+            Math.Min(hands,Math.Max(0,gross-loss));
+
+        // An estimate uses the local roster now known, before today's traffic,
+        // weather and attrition. The first repair works off the outstanding
+        // unit on the closed ticket. Later shifts assume this roster persists.
+        // Do not issue a vehicle, book a passage or change any progress here.
+        internal static (long places,long repair,long shifts,long team,long cart) Estimate(Record r,long hands)
+        {
+            long basic=SelfCarry(r.N("households"),hands);
+            long unit=Math.Max(1,basic), booked=r.N("committed_away");
+            long gross=checked(basic+r.N("teams")+3*r.N("equipment"));
+            long wear=r.N("wear"), work=r.N("wear_unit");
+            long Free(long size,long damage) => Math.Max(0,Places(hands,size,damage/unit)-booked);
+            long current=Free(gross,wear);
+            long gain=0, shifts=0;
+            if(wear>=work && Free(gross,0)>current)
+            {
+                // To release the next place the remaining whole loss must be
+                // strictly less than the unused gross capacity.
+                long left=wear-work;
+                gain=Free(gross,left)-current;
+                shifts=1+Math.Max(0,left/unit-(gross-booked-current)+1);
+            }
+            return (current,gain,shifts,Free(checked(gross+1),wear)-current,
+                Free(checked(gross+3),wear)-current);
+        }
+
         // Households can carry their own small consignments before there is
         // a specialist industry. At least two fit hands permit one such pool.
         // A local organization can handle more, but still needs operators.
         internal static void Roster(Record r,long people,long homes,long hands)
         {
             hands=Math.Max(0,Math.Min(hands,people));
-            long participating=Math.Min(homes,hands/2);
-            long basic=participating==0?0:(participating+2)/3;
+            long basic=SelfCarry(homes,hands);
             long organization=checked(r.N("teams")+3*r.N("equipment"));
             long maintenance=Math.Max(1,basic);
             long loss=r.N("wear")/maintenance;
@@ -30,7 +63,7 @@ namespace MingMo.Core.Continuity
             n["wear_unit"]=maintenance;
             n["wear_loss"]=loss;
             n["specialist_places"]=organization;
-            n["places"]=Math.Min(hands,Math.Max(0,basic+organization-loss));
+            n["places"]=Places(hands,checked(basic+organization),loss);
         }
 
         // Today's requests cannot alter today's offer. Idleness disperses an
