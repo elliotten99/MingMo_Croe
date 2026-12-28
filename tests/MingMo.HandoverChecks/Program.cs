@@ -17,15 +17,14 @@ internal static class HandoverChecks
         var p=new DomainPlan{State=i.State};
         p.State.Row("assessment_period").Numbers["month"]=i.Month;
         if(i.Month==1)
-            p.Signals.Add(new Signal{Sender="region:"+R,Recipient="region:suzhou",Topic="credit_request",
-                Values={Text={["borrower"]=R,["lender"]="suzhou",["purpose"]="working_capital"},
-                    Numbers={["term_months"]=1,["limit"]=3}}});
+            CreditIntents.Petition(p,i.Month,R,"suzhou",3,1);
         if(i.Month==3)
         {
             var request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.Recipient=="region:suzhou");
             p.State.Rows.Add("credit/offer/"+Credit,new Record
                 {Text={["borrower"]=R,["lender"]="suzhou",["purpose"]="working_capital"},
                  Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request.Id}});
+            CreditIntents.Approve(p,R,"suzhou",request.Id,Credit,3);
             p.Flows.Add(new FlowProposal{Kind="loan",Origin="suzhou",Destination=R,
                 Purpose="working_capital",Basis=Credit,Silver=3,Route={"suzhou>songjiang"}});
         }
@@ -76,18 +75,27 @@ internal static class HandoverChecks
             if(i.Jurisdictions[R].Controller=="northwest" && i.Jurisdictions[R].ControllerSince==i.Month)
             {
                 foreach(string service in new[]{"civil_justice","commission_review"})
+                {
+                    string basis="controlled/new/"+service;
+                    long amount=service=="civil_justice"?1:2;
+                    CreditIntents.Appropriate(p,"northwest",R,service,basis,amount);
                     p.Flows.Add(new FlowProposal{Kind="investment",Origin="treasury:northwest",Destination=R,
-                        Purpose=service,Silver=service=="civil_justice"?1:2,Priority=1,Basis="controlled/new/"+service,
+                        Purpose=service,Silver=amount,Priority=1,Basis=basis,
                         Route={"shaanxi_frontier>shanxi","shanxi>central_plains","central_plains>jianghuai","jianghuai>songjiang"}});
+                }
             }
             if(i.Month==1)
             {
                 Grant("civil_justice",3);
                 Grant("commission_review",2*candidates);
             }
-            void Grant(string purpose,long amount)=>p.Flows.Add(new FlowProposal{Kind="investment",
-                Origin="treasury:ming",Destination=R,Purpose=purpose,Silver=amount,Priority=20,
-                Basis="controlled/"+purpose,Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+            void Grant(string purpose,long amount)
+            {
+                string basis="controlled/"+purpose;
+                CreditIntents.Appropriate(p,"ming",R,purpose,basis,amount);
+                p.Flows.Add(new FlowProposal{Kind="investment",Origin="treasury:ming",Destination=R,
+                    Purpose=purpose,Silver=amount,Priority=20,Basis=basis,Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+            }
             return p;
         }
         static DomainPlan Civil(MonthInput i)

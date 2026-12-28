@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Fixtures/DirectPost.cs" Link="DirectPost.cs" />
+    <Compile Include="../Fixtures/CreditIntents.cs" Link="CreditIntents.cs" />
     <ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" />
   </ItemGroup>
 </Project>
