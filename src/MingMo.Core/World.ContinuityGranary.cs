@@ -371,7 +371,7 @@ namespace MingMo.Core
             row.Numbers["requested"] = requested;
             row.Numbers["ordered_day"] = day;
             row.Numbers["held_silver"] = row.Numbers["escrow"] = charge;
-            if (ReliefOrder(row)) ReserveRelief(fund,row,charge);
+            if (ReliefOrder(row)) ReserveRelief(fund,row,plan.Rows[GrainSignature+row.S("out")],charge);
             else
             {
                 Add(plan.Rows["local/"+row.S("buyer")], "available_cash", -charge);

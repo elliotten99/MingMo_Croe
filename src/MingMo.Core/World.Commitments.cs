@@ -51,7 +51,7 @@ namespace MingMo.Core
                 // Never debit this authority from ordinary free capital.
                 if(purpose!="relief_order" ||
                    !plan.Rows.TryGetValue(Fund+owner,out var available) ||
-                   !ReferenceEquals(fund,available) || fund.Refs.Count==0)return false;
+                   !ReferenceEquals(fund,available) || !SignGrantParts(day,holder,fund,receipt,amount))return false;
                 actor=Fund+owner;
                 source=Key("relief_order",owner,Number(day),basis);
                 free=Math.Min(free,Math.Min(holder.N(GrantBalance),fund.N("available")));

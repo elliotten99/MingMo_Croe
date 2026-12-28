@@ -136,7 +136,13 @@ namespace MingMo.Core
                         !ConfirmLocal(receipt,day,GrainSigning,row.S("buyer"),row.S("seller"),
                             ReliefOrder(row) ? "relief_order" : "grain_order",GrainOrderBasis(row),amount))
                         throw new InvalidOperationException("Unmatched grain authorization");
-                    if (ReliefOrder(row)) { MoveRelief(holder,row,amount,false); return; }
+                    if (ReliefOrder(row))
+                    {
+                        if(!ConfirmGrantParts(day,holder,row,receipt,amount))
+                            throw new InvalidOperationException("Unmatched relief authorization");
+                        MoveRelief(holder,row,amount,false);
+                        return;
+                    }
                     if (amount <= 0 || amount > UntaggedCapital(holder))
                         throw new InvalidOperationException("Grain buyer cannot spend restricted silver");
                     holder.Silver -= amount;

@@ -40,10 +40,9 @@ namespace MingMo.Core
             if(!ApproveLocal(plan,day,GrainSigning,order.S("buyer"),order.S("seller"),
                 ReliefOrder(order)?"relief_order":"grain_order",GrainOrderBasis(order),charge,fund?.N("available")??book.N("budget"),receipt,fund))
             {
-                book.Text["stage"]=fund==null?"no_signer":"no_grant";
+                book.Text["refused/"+order.S("out")]=book.Text["stage"]=fund==null?"no_signer":"no_grant";
                 return false;
             }
-            if(fund!=null)receipt.Refs.AddRange(fund.Refs);
             plan.Rows.Add(GrainSignature+order.S("out"),receipt);
             return true;
         }
@@ -59,7 +58,7 @@ namespace MingMo.Core
             var prior=state.Domains[DayFrame].Rows["local/"+home];
             if(!CanSignToday(plan,home))
             {
-                book.Text["stage"]="no_signer";
+                book.Text["refused/"+order.S("out")]=book.Text["stage"]="no_signer";
                 return false;
             }
             var person=Participant(plan,home,"factor",1,day);

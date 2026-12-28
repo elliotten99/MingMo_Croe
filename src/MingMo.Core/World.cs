@@ -625,6 +625,7 @@ namespace MingMo.Core
                 }
             }
             plans["economy"]=Plan("economy",market);
+            if(UsesWorldDay)ReviewCreditApplications(plans["economy"],month);
             if(EarnedLivelihood)PrivateEmployment.OfferWorkerFood(market,plans["economy"]);
             foreach(var use in plans["economy"].OfficeHoursUsed)
             {

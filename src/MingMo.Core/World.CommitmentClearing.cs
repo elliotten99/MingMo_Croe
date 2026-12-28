@@ -24,7 +24,8 @@ namespace MingMo.Core
 
         private static bool TermsCurrent(Observation terms,int day) => terms!=null &&
             terms.Status=="received" && PostCurrent(terms,day) &&
-            (!IsPost(terms) || terms.Values.N("post_readable_day")>0 &&
+            (!IsPost(terms) || terms.Values.N("post_received_day")>=terms.Values.N("post_sent_day") &&
+                terms.Values.N("post_readable_day")>terms.Values.N("post_received_day") &&
                 terms.Values.N("post_readable_day")<=day);
 
         private bool BindCommitment(WorldState draft,Batch batch,DomainPlan plan,Claim claim,
