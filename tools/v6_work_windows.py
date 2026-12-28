@@ -27,6 +27,9 @@ LIMITS = [
     'recorded choices and performed work are separate. No inference of refusal or intent.',
     'Field seconds cover farm shifts after weather losses. They exclude prep. Harvest is '
     'posted at batch close only. Shop, carrier and handling evidence can overlap.',
+    'Observed work is the union of effective farm, workshop and carrier time per populated '
+    'day, not unique people, net output, all occupations, or proof of a feasible alternative. '
+    'Local work covers days without a settlement record. A missing input is not a zero.',
     'Waiting counts outstanding units at close. A queue, an order, work and reception '
     'are different events. Today’s closing receipts cannot explain today’s roster.',
     'Short meals include deferral. Local warnings and orders do not establish remote '
@@ -60,11 +63,33 @@ TEXT = {
     'landing_order': 'reason',
     'work_shift': 'result',
 }
-CHANNELS = ('field_seconds', 'shop_seconds', 'worked_today', 'grain_received', 'waiting_units')
+WORK = ('farm_effective_seconds', 'shop_effective_seconds', 'worked_today')
+CHANNELS = ('observed_work', *WORK[:2], 'field_seconds', 'shop_seconds', 'worked_today', 'grain_received', 'waiting_units')
 
 
 def count(value):
     return type(value) is int and value >= 0
+
+
+def work_evidence(local, cut, site):
+    # Match SettlementClock on days with both sources. Optional sub-shift keys
+    # are sparse zeros. An absent whole-day counter is not a sparse zero.
+    lost = local.get('weather_farm_lost', 0)
+    part = local.get('prod_work_today_remainder', 0)
+    farm, shop = local.get('prod_farm'), local.get('prod_work_today')
+    panel.require(count(lost) and lost <= panel.SHIFT and count(part) and part < panel.SHIFT and
+                  all(v is None or count(v) for v in (farm, shop, cut['worked_today'])),
+                  'invalid work inputs ' + site)
+    for key, raw, value in (
+        ('farm_effective_seconds', 'field_seconds', None if farm is None else farm * (panel.SHIFT - lost)),
+        ('shop_effective_seconds', 'shop_seconds', None if shop is None else shop * panel.SHIFT + part)
+    ):
+        posted = cut[raw]
+        panel.require(posted is None or (count(posted) and (value is None or value == posted)),
+                      'inconsistent ' + key + ' ' + site)
+        cut[key] = posted if value is None else value
+    times = [cut[k] for k in WORK]
+    cut['observed_work'] = 1 if any(times) else (None if None in times else 0)
 
 
 def observation(row, site, prior, waiting):
@@ -88,6 +113,7 @@ def observation(row, site, prior, waiting):
         panel.require(numbers.get('day', day) == day, 'stale ' + group + '/' + site)
         cut.update({k: numbers.get(k) for k in names.split()})
         cut.update({k: record.get('Text', {}).get(k) for k in TEXT.get(group, '').split()})
+    work_evidence(local, cut, site)
     panel.require(all(cut[k] is None or count(cut[k]) for k in CHANNELS),
                   'invalid observation ' + site)
     return cut
@@ -111,7 +137,8 @@ class Region:
     def __init__(self):
         self.counts = Counter(populated_days=0, zero_days=0, spells=0, recoveries=0,
                               relapses=0, exits=0, open_zero=0, open_positive=0)
-        self.previous = self.active = None
+        self.previous = self.active = self.positive = None
+        self.ordinary = []
         self.windows = []
         self.nodes = {}
 
@@ -133,15 +160,26 @@ class Region:
             self.active = None
         if today == 'zero' and prior != 'zero':
             self.counts['spells'] += 1
-            self.active = dict(left=prior, before=self.remember(self.previous) if prior == 'positive' else None,
+            prior_span = None
+            if prior == 'positive':
+                # A previous return may end in this new spell. Never reach
+                # through a preceding loss or a population exit.
+                prior_span = self.positive
+            self.active = dict(last_work_before=(prior_span['channels']['observed_work']['last_positive']
+                                                 if prior_span else None),
+                               left=prior, before=self.remember(self.previous) if prior == 'positive' else None,
                                zero=span(self.remember(cut)), recovery=None)
             self.windows.append(self.active)
-        if self.active:
-            if today == 'positive' and prior == 'zero':
+        if today == 'positive':
+            if prior == 'zero':
                 self.counts['recoveries'] += 1
                 self.remember(self.previous)
-                self.active['recovery'] = span(self.remember(cut))
-            period = self.active['recovery'] or self.active['zero']
+                self.positive = self.active['recovery'] = span(self.remember(cut))
+            elif prior != 'positive':
+                self.positive = span(day)
+                self.ordinary.append(self.positive)
+        if today != 'unpopulated':
+            period = self.positive if today == 'positive' else self.active['zero']
             period['last'] = day
             period['days'] += 1
             for key, stats in period['channels'].items():
@@ -161,7 +199,38 @@ class Region:
             self.counts['open_' + state(self.previous)] = 1
         panel.require(all(self.counts[name] == reference[name] for name in ('zero_days', 'recoveries')),
                       'disagreement with V5 shortages')
-        return dict(counts=self.counts, windows=self.windows, nodes=self.nodes)
+        return dict(counts=self.counts, windows=self.windows, ordinary=self.ordinary, nodes=self.nodes)
+
+
+def activity(results, days, populated):
+    # A never-interrupted control must have a populated positive dawn every day.
+    totals = {band: Counter(days=0, segments=0, positive_days=0, unknown_days=0)
+              for band in ('uninterrupted', 'before_loss', 'partial_population', 'returned', 'zero')}
+
+    def add(band, period):
+        stats = period['channels']
+        union = stats['observed_work']
+        totals[band].update(segments=1, days=period['days'], positive_days=union['positive_days'],
+                            unknown_days=period['days']-union['observed_days'])
+        for key in WORK:
+            totals[band][key + '_positive_days'] += stats[key]['positive_days']
+            totals[band][key + '_unknown_days'] += period['days']-stats[key]['observed_days']
+
+    for r in results.values():
+        before = {w['before'] for w in r['windows']}
+        for period in r['ordinary']:
+            if period['days'] == days:
+                add('uninterrupted', period)
+            elif period['last'] in before:
+                add('before_loss', period)
+            else:
+                add('partial_population', period)
+        for w in r['windows']:
+            add('zero', w['zero'])
+            if w['recovery']:
+                add('returned', w['recovery'])
+    panel.require(sum(t['days'] for t in totals.values()) == populated, 'lost or duplicate activity day')
+    return totals
 
 
 def daily(rows, manifest):
@@ -206,7 +275,8 @@ def daily(rows, manifest):
     totals = Counter()
     for track in regions.values():
         totals.update(track.counts)
-    return dict(manifest=manifest, **identity, totals=totals, regions=results, limitations=LIMITS)
+    return dict(manifest=manifest, **identity, totals=totals, regions=results, limitations=LIMITS,
+                activity=activity(results, manifest['days'], totals['populated_days']))
 
 
 def analyze(path, expect_core=None, expect_runner=None):
