@@ -14,6 +14,7 @@ namespace MingMo.Core {
     public class Account { public long Silver; }
     class Quote { public long Silver; }
     class FlowProposal { public int Amount; }
+    namespace Continuity { public struct Commitment { } }
     class World {
         void Debit(Wallet a) { a.Silver -= 2; }
         void Debit(Quote q) { q.Silver -= 2; }
@@ -24,6 +25,7 @@ namespace MingMo.Core {
             Debit(q);
             Debit(b);
             var proposal = new FlowProposal { Amount = 3 };
+            var mandate = new Continuity.Commitment();
         }
         void Run(Wallet b) {
             Plan(b);
@@ -56,7 +58,7 @@ class CommitmentTests(unittest.TestCase):
             ignored.mkdir()
             (ignored / "bad.cs").write_text("broken")
         rows = self.scan(SAMPLE)
-        self.assertCountEqual(["write", "call", "call", "create"], [r[0] for r in rows])
+        self.assertCountEqual(["write", "call", "call", "create", "create"], [r[0] for r in rows])
         self.assertEqual(rows.keys(), self.scan(SAMPLE.replace("a.Silver", "\n a /* x */ . Silver")).keys())
         changes = self.scan(SAMPLE.replace("Debit(b);", """
             Debit(b); Debit(b); System.Action<Wallet> f = Debit;

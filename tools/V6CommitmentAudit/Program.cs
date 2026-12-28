@@ -38,7 +38,8 @@ var records = new HashSet<string> {
     "MingMo.Core.FlowProposal", "MingMo.Core.Policy", "MingMo.Core.ProvisionOrder",
     "MingMo.Core.World.Claim", "MingMo.Core.World.WageReservation", "MingMo.Core.RentAccount",
     "MingMo.Core.CreditAccount", "MingMo.Core.ServiceAccount", "MingMo.Core.AssetProject",
-    "MingMo.Core.People.Decisions.DecisionPermission", "MingMo.Core.Continuity.OfficeGrant"
+    "MingMo.Core.People.Decisions.DecisionPermission", "MingMo.Core.Continuity.OfficeGrant",
+    "MingMo.Core.Continuity.Commitment"
 };
 var rows = new List<string[]>();
 var entries = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
