@@ -158,6 +158,61 @@ void Cloth(string change)
     }
 }
 
+void CreditRequest(string change)
+{
+    const string key="credit/solicitation/"+Borrower;
+    var cut=Cut.Monthly();
+    var account=cut.State.Accounts[Borrower];
+    account.Silver=0;
+    account.WorkingCapital=0;
+    cut.Prepare(Borrower,change=="absent",false);
+    var prior=cut.State.Domains["economy"].Row(key);
+    prior.Numbers["month"]=-2;
+    prior.Text["lender"]="former";
+    var need=cut.Receive("working_capital_request",Borrower,Borrower,new Record {
+        Numbers={ ["limit"]=7, ["required_cash"]=7 }
+    });
+    var line=cut.Receive("credit_terms",Lender,Borrower,new Record {
+        Text={ ["borrower"]=Borrower, ["lender"]=Lender },
+        Numbers={ ["limit"]=6 }
+    });
+    var input=cut.Input();
+    var plan=Economy.Plan(input);
+    var letter=plan.Signals.Single(s=>s.Topic=="credit_request" && s.Sender=="region:"+Borrower);
+    var order=letter.Values;
+    if(order.N("limit")!=6 || !order.Refs.SequenceEqual(new[]{need.Id,line.Id}))
+        throw new InvalidOperationException("Missing real request");
+    switch(change)
+    {
+        case "duplicate": plan.Signals.Add(letter); break;
+        case "wrong lender": line.Values.Text["lender"]="other"; break;
+        case "no terms": order.Refs.Clear(); break;
+        case "no need": order.Refs.Remove(need.Id); break;
+        case "closed shop": need.Status="withheld"; break;
+        case "expired": line.Values.Numbers["post_expires_day"]=89; break;
+        case "unread": line.Values.Numbers["post_readable_day"]=91; break;
+        case "future": line.ReceivedMonth=4; break;
+        case "wrong address": letter.Recipient=letter.Sender; break;
+        case "oversize": order.Numbers["limit"]=7; break;
+        case "unknown term": order.Numbers["term_months"]=1; break;
+        case "empty": order.Numbers["limit"]=0; break;
+    }
+    cut.Call("ReviewCreditApplications",plan,3);
+    bool send=change=="valid";
+    var proof=plan.Facts.Single(f=>f.Topic==(send?"credit_request_signed":"credit_request_refused") &&
+        f.Subject==Borrower);
+    var mark=plan.State.Rows[key];
+    if(plan.Signals.Contains(letter)!=send || account.Silver!=0 || (send?
+        proof.S("authority/source")!=line.Id || proof.N("authority/amount")!=6 ||
+        proof.S("authority/actor")=="" || mark.N("month")!=3 || mark.S("request")=="" :
+        mark.N("month")!=-2 || mark.S("lender")!="former" || proof.S("reason")==""))
+        throw new InvalidOperationException("Request, credit or cooldown changed without matching authority");
+}
+
+foreach(string change in new[]{"valid","absent","wrong lender","no terms","no need","closed shop",
+    "expired","unread","future","wrong address","oversize","unknown term","empty","duplicate"})
+    Case("apply "+change,()=>CreditRequest(change));
+
 foreach(string change in new[]{"valid","absent","rent"})
     Case("cloth "+change,()=>Cloth(change));
 foreach(string change in new[]{"valid","absent","rent","quote alone","wrong seller","wrong batch","rebound quote","expired","unread"})
