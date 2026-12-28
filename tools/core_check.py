@@ -31,6 +31,8 @@ def steps(tier: str, py: str) -> list[list[str]]:
          "--", "participation"],
         ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.GrainMandateChecks",
          "--", "presentation"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.NutritionChecks"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.CarrierChoiceChecks"],
         [py, "tools/check_opening_migration.py", "--cli", CLI],
         [py, TESTS + "/verify_cli.py", "--cli", CLI, "--legacy", FIXTURE, "--timeout", "120"],
         [py, TESTS + "/verify_reference.py", "--cli", CLI],
