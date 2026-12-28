@@ -128,15 +128,14 @@ internal static class ContractDayChecks
     {
         var p=new DomainPlan{State=i.State};
         if(i.Month==1)
-            p.Signals.Add(new Signal{Sender="region:songjiang",Recipient="region:suzhou",Topic="credit_request",
-                Values={Text={["borrower"]="songjiang",["lender"]="suzhou",["purpose"]="working_capital"},
-                    Numbers={["term_months"]=1,["limit"]=3}}});
+            CreditIntents.Petition(p,i.Month,"songjiang","suzhou",3,1);
         if(i.Month==3)
         {
             string request=i.Known.Values.Single(o=>o.Topic=="credit_request").Id;
             p.State.Rows.Add("credit/offer/"+Credit,new Record
                 {Text={["borrower"]="songjiang",["lender"]="suzhou",["purpose"]="working_capital"},
                  Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request}});
+            CreditIntents.Approve(p,"songjiang","suzhou",request,Credit,3);
             p.Flows.Add(new FlowProposal{Kind="loan",Origin="suzhou",Destination="songjiang",
                 Purpose="working_capital",Basis=Credit,Silver=3,Route={"suzhou>songjiang"}});
         }
@@ -161,9 +160,12 @@ internal static class ContractDayChecks
         // Limit the suit to two units of a real three-unit debt. Finance
         // the district's actual sessions without injecting a signed order.
         if(i.Month==1 && i.Options.Parameters.ContainsKey("contract_checks/award"))
+        {
+            CreditIntents.Appropriate(p,"ming","songjiang","civil_justice","controlled/court-budget",3);
             p.Flows.Add(new FlowProposal{Kind="investment",Origin="treasury:ming",Destination="songjiang",
                 Purpose="civil_justice",Silver=3,Priority=20,Basis="controlled/court-budget",
                 Route={"shuntian>jianghuai","jianghuai>songjiang"}});
+        }
         return p;
     }
 

@@ -214,7 +214,13 @@ namespace MingMo.Core
                 units=Math.Min(1,Math.Min(units,budget/price));
                 if(units<=0)continue;
                 long silver=checked(units*price);
-                if(UsesDailyWagePayment && group.S("last_wage_basis")==pay.Basis)
+                Continuity.Commitment? purchase=null;
+                if(UsesWorldDay)
+                {
+                    purchase=GroupPurchase(b,natural,bid,offer,quote,pay,seller,group,priorHolder,silver);
+                    if(!purchase.HasValue)continue;
+                }
+                if((UsesDailyWagePayment || UsesWorldDay) && group.S("last_wage_basis")==pay.Basis)
                 {
                     long remaining=group.N(WageGroupCustody.Unspent)-silver;
                     if(remaining<0)throw new InvalidOperationException("Wage share spent twice.");
@@ -229,6 +235,7 @@ namespace MingMo.Core
                 f.Text["buyer"]=group.Id;f.Text["seller"]=rid;f.Numbers["as_of"]=b.Month;
                 f.Numbers["grain"]=units;f.Numbers["silver"]=silver;f.Numbers["unit_price"]=price;
                 f.Numbers["reserved_grain"]=reserved;f.Numbers["seller_available_before"]=available;
+                purchase?.Stamp(f,CloseAt(b.CutoffExclusive),silver);
                 RetainWorkerChoice(f,bid);
                 f.Refs.AddRange(new[]{quote.Id,pay.Basis,bid.Basis,offer.Basis});
                 if(UsesDailyHouseholdFood)

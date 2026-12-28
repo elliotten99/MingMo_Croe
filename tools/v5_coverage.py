@@ -51,7 +51,12 @@ def anchor(read, folder, ref):
         raise ValueError(f"Invalid anchor {ref}")
     path, method = match.groups()
     source = read(folder + "/" + path).decode("utf-8-sig")
-    declaration = rf"^\s*(?:(?:public|internal|private|static)\s+)+\w+(?:<[\w.,<>? \t]+>)?\s+{method}\s*\("
+    # Source inventories locate methods, including decisions that return
+    # a tuple of proposal and limit. A call or field initializer is not one.
+    simple = r"\w+(?:<[\w.,<>? \t]+>)?"
+    item = rf"{simple}(?:\s+\w+)?"
+    result = rf"(?:{simple}|\(\s*{item}(?:\s*,\s*{item})+\s*\))"
+    declaration = rf"^\s*(?:(?:public|internal|private|static)\s+)+{result}\s+{method}\s*\("
     if not re.search(declaration, source, re.MULTILINE):
         raise ValueError(f"Missing declaration {ref}")
 

@@ -22,6 +22,11 @@ def steps(tier: str, py: str) -> list[list[str]]:
         cli,
         [py, "tools/agent_policy.py", "lint"],
         identity,
+        # Review changed entry points and run the actual World decisions.
+        [py, "tools/v6_commitments.py", "--check"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.CommitmentChecks"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.DispatchAuthorityChecks"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.WageAuthorityChecks"],
         # Ordinary meal, land and labor choices can invalidate one another
         # even when every legacy opening and monthly fixture still agrees.
         ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.FieldAreaChecks"],

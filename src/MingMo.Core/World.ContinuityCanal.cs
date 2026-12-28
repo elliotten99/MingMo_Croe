@@ -108,12 +108,19 @@ namespace MingMo.Core
                         order.Numbers["care_mask"] = care.CoveredMask;
                     }
                     if (!choice.Accepted) continue;
-                    if (bid.Route != null && !StartCanalLeg(day,room, plan, bid.Route))
+                    if (bid.Route != null && !CanDispatch(BookingAt(day,CanalIssue),room,bid.Route.Id))
                     {
                         DeniedCarrier(plan, room, bid.Route.Id, BookingAt(day,CanalIssue));
                         order.Text["reason"] = "route_full";
                         continue;
                     }
+                    if (!FundCanal(day,plan,bid,choice.Worker,choice.Reserved))
+                    {
+                        order.Text["reason"] = "contribution_withheld";
+                        continue;
+                    }
+                    if (bid.Route != null && !StartCanalLeg(day,room,plan,bid.Route))
+                        throw new InvalidOperationException("Canal release lost its booked route");
                     var payer = plan.Rows["local/" + order.S("site")];
                     Add(payer, "available_cash", -choice.Reserved);
                     BookCrew(plan, home, bid.Route == null ? "shift" : "away");
@@ -340,6 +347,14 @@ namespace MingMo.Core
             }
             else if (decision.Stage == OfficeStage.Released)
             {
+                // Exclude unfunded offers before they can displace another
+                // district bidding for the same worker.
+                Participant(plan,site,"steward",1,day);
+                if (AuthorizedSteward(plan,site)==null || order.S("payer")!=site)
+                {
+                    order.Text["reason"]="contribution_withheld";
+                    return;
+                }
                 RouteSpec road = null;
                 if (home != site && (road = CanalRoad(day,home, site, room)) == null)
                 {
@@ -380,7 +395,7 @@ namespace MingMo.Core
                 {
                     long wage = order.N("wage_held");
                     var sponsor = state.Accounts[site];
-                    if (wage != order.N("wage") || wage <= 0 || wage > UntaggedCapital(sponsor) ||
+                    if (!CanalFunded(day,plan,site,order) || wage != order.N("wage") || wage <= 0 || wage > UntaggedCapital(sponsor) ||
                         order.S("release_grant") == "" || order.S("authority") != closed.Jurisdictions[site].Controller ||
                         order.N("offer_day") >= day || plan.Rows["local/" + site].N("available_cash") < 0)
                         throw new InvalidOperationException("Invalid canal release");

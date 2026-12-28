@@ -13,7 +13,7 @@ namespace MingMo.Core.Continuity
         internal const long Bond = 1;
         internal const int MemoryDays = 90;
 
-        internal static void Decide(int day, Account local, Record cash, Record policy, Record diary,
+        internal static (Record bid,long authorized) Decide(int day, Account local, Record cash, Record policy, Record diary,
             Record[] letters, Record[] purchases, long ordered, bool selling)
         {
             long need = cash.N(WearClock.Need,TradeRules.Need(local.People));
@@ -77,7 +77,7 @@ namespace MingMo.Core.Continuity
             }
             var choice=TradeRules.Choose(options,demand,authorized);
             diary.Text["result"]=choice.Status.ToString();
-            if(choice.Status!=TradeStatus.Filled)return;
+            if(choice.Status!=TradeStatus.Filled)return default;
 
             var chosen=selected[choice.Item];
             var goods=chosen.N("ask");
@@ -88,16 +88,11 @@ namespace MingMo.Core.Continuity
             if(sale.Status!=TradeStatus.Filled)
             {
                 diary.Text["result"]=sale.Status.ToString();
-                return;
+                return default;
             }
             long held=checked(sale.Payments[local.Id]+buyer.Fees);
             if(held!=chosen.N("total") || held>authorized)throw new InvalidOperationException("Invalid escrow");
-            cash.Numbers["available_cash"]=available-held;
-            chosen.Text["tier"]=diary.S("tier");
-            chosen.Numbers["escrow"]=held;
-            chosen.Numbers["ordered_day"]=day;
-            diary.Text["result"]="Ordered";
-            diary.Text["last_order"]=chosen.S("version");
+            return (chosen,authorized);
         }
 
         internal static bool Ordinary(string grade) => grade=="coarse" || grade=="unknown";

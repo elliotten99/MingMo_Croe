@@ -150,6 +150,8 @@ namespace MingMo.Core
                             grain:picked.Value,silver:price,purpose:funding == null ? "port_procurement" : "port_reinvestment",
                             authorization:bid.Offer.Id);
                         var fact=new Fact{Topic="merchant_procurement_authorized",Subject=picked.Key,Basis=bid.Offer.Id};
+                        if(Game.ReadBaseline(input.Options)==Game.WorldBaseline)
+                            fact.Text["purpose"]=funding==null?"port_procurement":"port_reinvestment";
                         fact.Text["supplier"]=region.Key;fact.Numbers["grain"]=picked.Value;fact.Numbers["price"]=bid.Price;
                         fact.Refs.Add(result.State.Rows["port_company/"+picked.Key].S("demand_report"));
                         result.Facts.Add(fact);

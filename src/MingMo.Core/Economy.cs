@@ -419,6 +419,7 @@ namespace MingMo.Core
                             var fact = new Fact { Topic = "aggregate_market_choice", Subject = buyer, Basis = b.Offer.BatchId };
                             fact.Text["partner"] = seller;
                             fact.Text["mechanism"]=channel;
+                            if(Game.ReadBaseline(input.Options)==Game.WorldBaseline)fact.Text["quote"]=b.Offer.Id;
                             fact.Text["transport"]=string.Join("+",b.Path.Edges.Select(e=>input.Opening.Routes[e].S("route_transport_class","unclassified")).Distinct());
                             if(b.Community)fact.Refs.Add(b.Offer.Values.S("arrival_source"));
                             fact.Numbers["unit_price"] = b.Price; fact.Numbers["requested_grain"] = share.Value;

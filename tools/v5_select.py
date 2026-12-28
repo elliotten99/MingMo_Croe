@@ -86,6 +86,9 @@ ABILITY_READERS = ("Age Vital Vitality Nutrition TransitNutrition Household Kitc
                    "Treatment SocialDay Kin Teaching Health Introduction Faculty CrewHands Rescue")
 PURCHASE_READERS = ("GrainBuyer GrainMandate Introduction MarketDay Freight Trade CreditTime "
                     "CreditResponse ContractDay Tender Relief Granary ProjectDay")
+# One payer, one set of existing duties, three ways to commit new resources.
+# Include the other readers even for edits outside the monthly clearing.
+AUTHORITY = ("CommitmentChecks", "DispatchAuthorityChecks", "WageAuthorityChecks")
 GUARDS = "World Timeline Whole Segment Archive Calendar"
 
 
@@ -115,6 +118,9 @@ def probes(path, available):
         steps = ["python-" + module.replace("_", "-") for module in modules]
         return steps if all(name in available for name in steps) else ["python-v5"]
 
+    if path.as_posix() in workflow.FIXTURE_USERS:
+        users = workflow.FIXTURE_USERS[path.as_posix()]
+        return "shared controlled fixture", [name + "Checks" for name in users]
     if path.parts[:2] == ("tests", "MingMo.Compound") or path.as_posix() == "src/MingMo.Core/Continuity/CompoundExperiment.cs":
         return "compound pressure and receipts", ["CompoundChecks", *python_checks("compound")]
     if path.parts[0] == "tests":
@@ -144,9 +150,11 @@ def probes(path, available):
     if path.as_posix() == "tools/v5_clock_probe.py":
         return "clock probe", ["clock"]
     if path.as_posix() in ("docs/V5Domains.csv", "docs/V5Coverage.csv", "tools/v5_coverage.py"):
-        return "coverage inventory", python_checks("coverage", "time_scope")
-    if path.as_posix() == "docs/V5TimeScope.csv":
-        return "time inventory", python_checks("time_scope")
+        return "coverage inventory", python_checks("coverage", "time_scope", "clock_audit")
+    if path.as_posix() in ("docs/V5TimeScope.csv", "tools/v5_time_scope.py"):
+        return "time inventory", python_checks("time_scope", "clock_audit")
+    if path.as_posix() == "docs/V5CurrentClock.csv":
+        return "clock inventory", python_checks("clock_audit")
     if path.as_posix() == "tools/v5_calendar.py":
         return "calendar generator", ["CalendarChecks"]
     if path.as_posix() in ("tools/v5_panel.py", "tools/v5_relays.py"):
@@ -177,10 +185,19 @@ def probes(path, available):
                 "World.HouseholdCare", "World.Continuity", "World.Ability"):
             names.extend(name + "Checks" for name in ABILITY_READERS.split())
         if domain == "Authority" or path.stem in (
-                "World.Commitments", "World.Authority", "World.RegionalAuthority",
+                "World.Commitments", "World.CommitmentClearing", "World.CreditApplications",
+                "World.Authority", "World.RegionalAuthority",
                 "World.ContinuityCustody", "World", "Economy", "RegionalMarkets",
                 "PrivateCredit", "PublicWorks", "World.Depth", "World.WorkingCapital"):
             names.extend(name + "Checks" for name in PURCHASE_READERS.split())
+            names.extend(AUTHORITY)
+        elif domain in ("Grain", "Trade", "Foreign", "Contracts"):
+            names.append("CommitmentChecks")
+        elif domain in ("Canal", "Relief") or path.stem in (
+                "World.WageAuthority", "World.DispatchAuthority", "World.PrivateEmployment",
+                "World.EmploymentFood", "World.WorkerFood", "World.LandingOrders",
+                "World.GrainBuyer", "World.GrainMandate", "Nonfarm"):
+            names.extend(AUTHORITY)
     if domain in NEIGHBOURS and not critical:
         return f"{domain} and neighbours", list(dict.fromkeys(names))
 

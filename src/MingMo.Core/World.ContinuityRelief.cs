@@ -60,11 +60,11 @@ namespace MingMo.Core
         {
             receipt = "";
             if (!closed.FlowPools.TryGetValue(id, out var pool) || !IsGrant(pool) ||
-                pool.Destination != buyer || pool.Status != "settled") return false;
+                pool.Id != id || pool.Silver <= 0 || pool.Destination != buyer || pool.Status != "settled") return false;
             string local = "region:"+buyer;
             receipt = Key("stat", Number(pool.SettledMonth), pool.Origin, local, "relief_arrived", FoodGrant);
-            return closed.SignalPools.TryGetValue(receipt, out var letter) && letter.Status == "received" &&
-                IsPost(letter) && PostCurrent(letter, day) && letter.Values.N("post_readable_day") <= day &&
+            return closed.SignalPools.TryGetValue(receipt, out var letter) && letter.Id == receipt &&
+                letter.Topic == "relief_arrived" && IsPost(letter) && TermsCurrent(letter,day) &&
                 letter.Recipient == local && letter.Source == pool.Origin && letter.Values.Refs.Contains(id);
         }
 
@@ -85,21 +85,64 @@ namespace MingMo.Core
             }
         }
 
-        // Reserve each source once even if several replies are read together.
-        // The actual transfer into the existing grain escrow occurs at signing.
-        private static void ReserveRelief(Record fund, Record order, long charge)
+        // Sign an exact split, in the order of the authoritative account keys.
+        // A reference in a proposed purse is not evidence of readable money.
+        private const string GrantPart = "authority/part/";
+        private bool SignGrantParts(int day,Account holder,Record fund,Record receipt,long charge)
         {
-            Add(fund, "available", -charge);
-            foreach (var share in fund.Numbers.Where(p => p.Value > 0 &&
-                p.Key.StartsWith(GrantShare, StringComparison.Ordinal)).ToArray())
+            long balance=fund.N("available");
+            if(charge<=0 || charge>balance || balance>holder.N(GrantBalance))return false;
+            foreach(var share in fund.Numbers)
             {
-                long take = Math.Min(charge, share.Value);
-                order.Numbers[share.Key] = take;
-                Add(fund, share.Key, -take);
-                charge -= take;
-                if (charge == 0) return;
+                if(!share.Key.StartsWith(GrantShare,StringComparison.Ordinal) || share.Value==0)continue;
+                string id=share.Key.Substring(GrantShare.Length);
+                if(share.Value<0 || share.Value>balance || share.Value>holder.N(share.Key) ||
+                   !ReadableGrant(state,holder.Id,id,day,out string note) || !fund.Refs.Contains(note) ||
+                   holder.N(share.Key)>state.FlowPools[id].Silver)return false;
+                balance-=share.Value;
+                if(charge==0)continue;
+                long take=Math.Min(charge,share.Value);
+                receipt.Numbers[GrantPart+share.Key]=take;
+                if(!receipt.Refs.Contains(note))receipt.Refs.Add(note);
+                charge-=take;
             }
-            throw new InvalidOperationException("Food order exceeds received authority");
+            return balance==0 && charge==0;
+        }
+
+        private static void ReserveRelief(Record fund,Record order,Record receipt,long charge)
+        {
+            Add(fund,"available",-charge);
+            foreach(var part in receipt.Numbers.Where(p=>p.Key.StartsWith(GrantPart,StringComparison.Ordinal)))
+            {
+                string key=part.Key.Substring(GrantPart.Length);
+                if(part.Value<=0 || part.Value>charge || part.Value>fund.N(key))
+                    throw new InvalidOperationException("Food order exceeds received authority");
+                order.Numbers[key]=part.Value;
+                Add(fund,key,-part.Value);
+                charge-=part.Value;
+            }
+            if(charge!=0)throw new InvalidOperationException("Food order missing grant allocation");
+        }
+
+        // Several grants can cover one purchase. Equal totals do not permit
+        // changing grants in escrow, which would also misdirect a later refund.
+        private bool ConfirmGrantParts(int day,Account holder,Record order,Record receipt,long charge)
+        {
+            int parts=0;
+            var proofs=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var share in order.Numbers.Where(p=>p.Key.StartsWith(GrantShare,StringComparison.Ordinal)))
+            {
+                string id=share.Key.Substring(GrantShare.Length);
+                if(share.Value<=0 || share.Value>charge || share.Value>holder.N(share.Key) ||
+                    receipt.N(GrantPart+share.Key)!=share.Value ||
+                    !ReadableGrant(state,holder.Id,id,day,out string note) || !receipt.Refs.Contains(note))
+                    return false;
+                proofs.Add(note);
+                parts++;
+                charge-=share.Value;
+            }
+            return charge==0 && proofs.Count==receipt.Refs.Count &&
+                parts==receipt.Numbers.Keys.Count(k=>k.StartsWith(GrantPart,StringComparison.Ordinal));
         }
 
         private static void MoveRelief(Account holder, Record order, long amount, bool refund)

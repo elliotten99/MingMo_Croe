@@ -19,20 +19,27 @@ internal static class FreightChecks
             {
                 result.Signals.Add(new Signal{Sender="region:suzhou",Recipient="region:songjiang",Topic="regional_offer",
                     Values={Text={["region"]="suzhou"},Numbers={["as_of"]=1,["unit_price"]=1,["grain"]=2}}});
-                result.Signals.Add(new Signal{Sender="region:songjiang",Recipient="region:suzhou",Topic="credit_request",
-                    Values={Text={["borrower"]="songjiang",["lender"]="suzhou",["purpose"]="working_capital"},
-                        Numbers={["term_months"]=1,["limit"]=3}}});
+                CreditIntents.Petition(result,input.Month,"songjiang","suzhou",3,1);
             }
             if(input.Month==3)
             {
-                string Read(string topic)=>input.Known.Values.Single(n=>n.Topic==topic).Id;
+                string request=input.Known.Values.Single(n=>n.Topic=="credit_request" && n.Recipient=="region:suzhou").Id;
                 result.State.Rows.Add("credit/offer/"+id,new Record
                     {Text={["borrower"]="songjiang",["lender"]="suzhou",["purpose"]="working_capital"},
-                     Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={Read("credit_request")}});
+                     Numbers={["issue_month"]=3,["term_months"]=1,["limit"]=3},Refs={request}});
+                CreditIntents.Approve(result,"songjiang","suzhou",request,id,3);
                 result.Flows.Add(new FlowProposal{Kind="loan",Origin="suzhou",Destination="songjiang",
                     Purpose="working_capital",Basis=id,Silver=3,Route={"suzhou>songjiang"}});
+
+                var quote=input.Known.Values.Single(n=>n.Topic=="regional_offer" && n.Source=="region:suzhou" &&
+                    n.Recipient=="region:songjiang");
+                long price=quote.Values.N("unit_price"),grain=quote.Values.N("grain");
+                Check(price==1 && grain==2,"unexpected freight offer");
+                result.Facts.Add(new Fact{Topic="aggregate_market_choice",Subject="songjiang",Basis=quote.BatchId,
+                    Text={["partner"]="suzhou",["mechanism"]="market",["quote"]=quote.Id},
+                    Numbers={["unit_price"]=price,["requested_grain"]=grain,["offer_month"]=quote.SourceMonth}});
                 result.Flows.Add(new FlowProposal{Kind="trade",Origin="suzhou",Destination="songjiang",
-                    Purpose="market",Basis="offer",Authorization=Read("regional_offer"),Grain=2,Silver=2,
+                    Purpose="market",Basis=quote.BatchId,Authorization=quote.Id,Grain=grain,Silver=price*grain,
                     Route={"suzhou>songjiang"}});
             }
             if(input.Month==5)

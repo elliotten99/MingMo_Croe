@@ -285,12 +285,70 @@ namespace MingMo.Core
             return cost > cash ? new Need { Amount = cost - cash, Purpose = "food_purchase", Source = grain } : null;
         }
 
+        internal const int RequestLife=3;
+        internal const string Withdrawal="credit_withdrawal";
+
+        internal static int Term(RegionSpec region,string purpose) =>
+            purpose=="working_capital" && region.N("seasonal_working_credit_allowed")>0 ? 4 : 2;
+
+        // A local clerk may retract a still-live order when the actual shortage
+        // has gone away. A vanished report, projected purchase or loan on the
+        // road is not evidence of recovery. No access to the creditor's book.
+        private static void Reconsider(MonthInput i,DomainPlan plan,string borrower,Record prior)
+        {
+            string request=prior.S("request"),lender=prior.S("lender"),purpose=prior.S("purpose");
+            if(request=="" || prior.S("withdrawal")!="" || i.Month<=prior.N("month") ||
+                Place(i,lender)=="" || Books(plan.State,"credit/debtor/").Any(c=>c.S("debtor")==borrower &&
+                c.S("creditor")==lender && c.S("purpose")==purpose && c.N("principal")>c.N("repaid")))return;
+            var account=i.Accounts[borrower];
+            if(purpose=="food_purchase")
+            {
+                if(account.Need<=0 || account.Grain<account.Need)return;
+            }
+            else
+            {
+                long target=prior.N("required_cash");
+                if(purpose!="working_capital" || target<=0)return;
+                var shop=Known(i,borrower,"working_capital_request",RequestLife)
+                    .FirstOrDefault(o=>o.Source==Region(borrower));
+                if(shop!=null)target=Math.Max(target,shop.Values.N("required_cash"));
+                long cash=Math.Max(0,BalanceAfterProposals(i,plan,borrower)-Math.Max(2,account.Need/3));
+                if(cash<target-account.WorkingCapital)return;
+            }
+            var letter=new Signal { Sender=Region(borrower),Recipient=Region(Place(i,lender)),Topic=Withdrawal };
+            letter.Values.Text["borrower"]=borrower;
+            letter.Values.Text["lender"]=lender;
+            letter.Values.Text["purpose"]=purpose;
+            letter.Values.Text["observation_key"]=request;
+            letter.Values.Refs.Add(request);
+            plan.Signals.Add(letter);
+        }
+
+        internal static bool Withdraws(Observation mail,Observation request,int day)
+        {
+            if(mail==null || mail.Topic!=Withdrawal || mail.Status!="received" ||
+               mail.SourceMonth<=request.SourceMonth || mail.ReceivedMonth<mail.SourceMonth ||
+               mail.Source!=request.Source || mail.Recipient!=request.Recipient ||
+               mail.Values.Refs.Count!=1 || mail.Values.Refs[0]!=request.Id ||
+               mail.Values.S("observation_key")!=request.Id ||
+               mail.Values.S("borrower")!=request.Values.S("borrower") ||
+               mail.Values.S("lender")!=request.Values.S("lender") ||
+               mail.Values.S("purpose")!=request.Values.S("purpose"))return false;
+            long sent=mail.Values.N("post_sent_day"),received=mail.Values.N("post_received_day");
+            long read=mail.Values.N("post_readable_day");
+            return sent==30L*mail.SourceMonth && received>=sent && read>received && read<=day;
+        }
+
         private static void Requests(MonthInput i, DomainPlan plan)
         {
             foreach (var borrower in i.Opening.Regions.Keys)
             {
                 var previous = Previous(i, "credit/solicitation/" + borrower);
-                if (i.Month - previous.N("month", -10) < 4) continue;
+                if (i.Month - previous.N("month", -10) <= RequestLife)
+                {
+                    Reconsider(i,plan,borrower,previous);
+                    continue;
+                }
                 var need = FinancingNeed(i, plan, borrower);
                 if (need == null || Books(plan.State,"credit/debtor/").Any(c => c.S("debtor") == borrower && c.S("purpose") == need.Purpose &&
                       c.N("repaid") < c.N("principal") && i.Month <= c.N("due_month"))) continue;
@@ -313,8 +371,7 @@ namespace MingMo.Core
                 row.Text["lender"] = row.Text["creditor"] = lender;
                 row.Text["purpose"] = row.Text["observation_key"] = need.Purpose;
                 row.Numbers["as_of"] = i.Month; row.Numbers["limit"] = Math.Min(need.Amount, quote.Values.N("limit"));
-                row.Numbers["term_months"] = need.Purpose == "working_capital" &&
-                    i.Opening.Regions[borrower].N("seasonal_working_credit_allowed") > 0 ? 4 : 2;
+                row.Numbers["term_months"] = Term(i.Opening.Regions[borrower],need.Purpose);
                 row.Refs.Add(need.Source.Id); row.Refs.Add(quote.Id);
                 if (i.Opening.PrivateHolders.ContainsKey(lender)) row.Refs.AddRange(quote.Values.Refs);
                 plan.Signals.Add(new Signal { Sender = Region(borrower), Recipient = Region(Place(i,lender)), Topic = "credit_request", Values = row, Lag = 1 });
@@ -359,8 +416,14 @@ namespace MingMo.Core
                 }
                 var bids = new Dictionary<string, Observation>(Id);
                 var wants = new Dictionary<string, long>(Id);
-                foreach (var request in Known(i, address, "credit_request", 3))
+                foreach (var request in Known(i, address, "credit_request", RequestLife))
                 {
+                    if(Known(i,address,Withdrawal,RequestLife).Any(m=>Withdraws(m,request,i.Day)))
+                    {
+                        if(request.Values.S("lender")==lender)
+                            plan.Facts.Add(new Fact { Topic="credit_request_retired",Subject=lender,Basis=request.Id });
+                        continue;
+                    }
                     var v = request.Values; var borrower = v.S("borrower"); var purpose = v.S("purpose");
                     if (bids.ContainsKey(borrower) || request.Source != Region(borrower) || v.S("lender") != lender ||
                         !limits.TryGetValue(borrower, out var line) || line <= 0 || v.N("limit") <= 0 || v.Refs.Count == 0 ||

@@ -4,6 +4,11 @@ internal static class CreditTimeChecks
 {
     const string Lender="jianghuai", Site="songjiang", Other="suzhou";
     const string Claim="credit/7/"+Lender+"/"+Site, Contract="contract/credit/"+Claim;
+    // World identifies the proposed letter before deciding whether to send it.
+    // The loan issued two months later has its own claim number.
+    const string Application="stat/5/region%3A"+Site+"/region%3A"+Lender+"/credit_request/working_capital";
+    const string Terms="stat/3/region%3A"+Lender+"/region%3A"+Site+"/credit_terms/";
+    const string Need="stat/3/region%3A"+Site+"/region%3A"+Site+"/working_capital_request/";
     const long Day=World.SecondsPerDay;
     static void Check(bool ok,string message)
     {
@@ -16,8 +21,9 @@ internal static class CreditTimeChecks
 
     // All seven native planners. Two old cross-region obligations make
     // cash scarce first and plentiful later, if the return actually arrives.
-    // Only the stock sensitivity adds supplier fibre to the synthetic opening.
-    static World Open(int start=0,int end=0,bool stock=true,string save=null)
+    // Give the positive control one extra month of food to leave a signer.
+    // The refusal retains the original endowment and the same debt calendar.
+    static World Open(int start=0,int end=0,bool stock=true,string save=null,int foodMonths=1)
     {
         var o=Game.PrepareNewOptions(new WorldOptions{StartYear=1627},Game.WorldBaseline);
         // Keep the synthetic debt and credit holds on their original travel calendar.
@@ -28,6 +34,7 @@ internal static class CreditTimeChecks
             Text={["lender"]=Lender,["borrower"]=Site},
             Numbers={["issue_month"]=7,["from_day"]=start,["through_day"]=end} };
         var opening=Geography.Create(o);
+        opening.Regions[Site].Grain+=foodMonths*opening.Regions[Site].NeedPerMonth;
         if(stock)opening.Regions[Lender].Fiber+=50;
         var rules=new[]{
             new DomainRule("environment","1",EnvironmentRules.Initial,EnvironmentRules.Plan),
@@ -89,16 +96,61 @@ internal static class CreditTimeChecks
         Console.WriteLine("PASS same 10 face, 800 fine. Minimum 600 paid 7, minimum 900 paid 0.");
     }
 
+    // The original opening still has readable terms but both light-duty
+    // residents are providing care. A failed request cannot start a cooldown.
+    static void NoSigner()
+    {
+        var w=Open(220,340,foodMonths:0);
+        long total=w.Conservation().N("silver");
+        w.AdvanceTo(150);
+        var s=w.State;
+        var local=w.ReadWorldDay().Rows["local/"+Site];
+        var decision=s.Batches[5].Facts["economy"].Single(f=>f.Subject==Site && f.Topic=="credit_request_refused");
+        Check(local.N("house_light_fit")==2 && local.N("house_care_pool")==2 &&
+            local.N("house_care_hold")==2 && decision.S("reason")=="no_signer" &&
+            decision.Basis==Application && !decision.Text.ContainsKey("authority/actor") &&
+            !s.Batches[5].Facts["economy"].Any(f=>f.Subject==Site && f.Topic=="credit_request_signed") &&
+            s.SignalPools.Values.Any(o=>o.Id==Terms && o.Topic=="credit_terms" && o.Source=="region:"+Lender &&
+                o.Recipient=="region:"+Site && o.Status=="received" && o.ReceivedMonth==4 && o.Values.N("limit")==8) &&
+            !s.SignalPools.ContainsKey(Application) &&
+            !s.SignalPools.Values.Any(o=>o.Topic=="credit_request" && o.Source=="region:"+Site) &&
+            !s.Domains["economy"].Rows.ContainsKey("credit/solicitation/"+Site) &&
+            !s.Credits.ContainsKey(Claim) && s.Accounts[Site].Silver==0 && s.Accounts[Site].WorkingCapital==0 &&
+            w.Conservation().N("silver")==total,
+            "No available borrower should mean no letter, cooldown or loan");
+        Console.WriteLine("PASS D150 both light-duty residents providing care, no request sent, cash 0.");
+    }
+
     static void Lifecycle()
     {
         var w=Open(220,340);
         var total=w.Conservation().N("silver");
+        w.AdvanceTo(149);
+        var prior=w.State.Accounts[Site];
+        Check(prior.Silver==0 && prior.WorkingCapital==0 && w.ReadWorldDay().Rows["due/old"].N("paid_day")==3,
+            "old debt had not cleared before the request");
         w.AdvanceTo(150);
         var asked=w.State;
         var request=asked.SignalPools.Values.Single(x=>x.Topic=="credit_request" && x.Source=="region:"+Site);
+        var signed=asked.Batches[5].Facts["economy"].Single(f=>f.Subject==Site && f.Topic=="credit_request_signed");
+        var mark=asked.Domains["economy"].Rows["credit/solicitation/"+Site];
+        Check(request.Id==Application && request.Recipient=="region:"+Lender && request.Status=="pending" &&
+            request.BatchId==asked.Batches[5].Id && request.SourceMonth==5 && request.Values.N("term_months")==4 &&
+            request.Values.S("purpose")=="working_capital" && request.Values.Refs.SequenceEqual(new[]{Need,Terms}) &&
+            mark.S("request")==Application && mark.S("lender")==Lender && mark.N("month")==5 && mark.N("limit")==8,
+            "outgoing letter, terms and solicitation disagree");
+        Check(signed.Basis==Application && signed.S("authority/basis")==Application &&
+            signed.S("authority/source")==Terms && signed.Refs.SequenceEqual(new[]{Need}) &&
+            signed.S("authority/purpose")=="credit_request/working_capital" && signed.N("authority/limit")==8 &&
+            signed.S("authority/account")==Site && signed.S("authority/other")==Lender &&
+            signed.S("authority/actor")=="member/"+Site+"/factor/1" && signed.N("authority/amount")==8 &&
+            signed.N("authority/at")==150*Day && request.Values.Refs.Contains(signed.S("authority/source")) &&
+            asked.SignalPools[signed.S("authority/source")].Topic=="credit_terms" && w.Conservation().N("silver")==total,
+            "application not signed against the borrower's terms");
         Check(request.Values.N("limit")==8 && request.Values.Refs.Any(id=>asked.SignalPools[id].Topic=="credit_terms") &&
             request.Values.Refs.Any(id=>asked.SignalPools[id].Topic=="working_capital_request") &&
-            asked.Accounts[Site].Silver==0 && !asked.Credits.ContainsKey(Claim),"request was spendable or had no basis");
+            asked.Accounts[Site].Silver==0 && asked.Accounts[Site].WorkingCapital==0 &&
+            !asked.Credits.ContainsKey(Claim),"request was spendable or had no basis");
         w.AdvanceTo(210);
         var issued=w.State;
         var advance=issued.FlowPools.Values.Single(p=>p.Basis==Claim && p.Kind=="loan");
@@ -119,8 +171,17 @@ internal static class CreditTimeChecks
             "live freeze leaked into previous close or was delayed");
         w.AdvanceTo(240);
         var held=CheckLedger(w,total);
-        Check(held.WorkingBalance==8 && held.WorkingSpent==0 && w.State.Accounts[Site].Silver==8 &&
-            w.State.Domains["nonfarm"].Rows[Site].N("working_capital_shortfall")==10,
+        var frozen=w.State;
+        var sale=frozen.FlowPools.Values.Single(p=>p.Kind=="trade" && p.Origin==Site &&
+            p.Destination=="southeast" && p.StartMonth==7);
+        var payment=frozen.FlowPools.Values.Single(p=>p.Kind=="payment" && p.Basis==sale.Id);
+        var rent=frozen.FlowPools.Values.Single(p=>p.Kind=="rent" && p.Origin==Site && p.StartMonth==8);
+        Check(sale.Status=="settled" && sale.Silver==4 && payment.Origin==sale.Destination &&
+            payment.Destination==Site && payment.Status=="settled" && payment.Silver==sale.Silver &&
+            rent.Status=="settled" && rent.Silver==2 && rent.WorkingCapitalUses.Count==0 &&
+            frozen.Accounts[Site].Silver==held.WorkingBalance+payment.Silver-rent.Silver &&
+            held.WorkingBalance==8 && held.WorkingSpent==0 &&
+            frozen.Domains["nonfarm"].Rows[Site].N("working_capital_shortfall")==10,
             "frozen proceeds used for raw materials");
         w.AdvanceTo(340);
         var mature=CheckLedger(w,total);
@@ -200,6 +261,7 @@ internal static class CreditTimeChecks
         try { Open(12,11); throw new InvalidOperationException("accepted reversed dates"); }
         catch(ArgumentException) {}
         Tender();
+        NoSigner();
         Lifecycle();
     }
 }

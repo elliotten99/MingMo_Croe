@@ -92,10 +92,30 @@ namespace MingMo.Core
                     x.N("escrow")>0 && x.N("accepted_day")==0);
                 var board=plan.Row(TradeMarket+id);
                 bool selling=board.N("quoted_day")>(day-1)/30*30 || plan.Rows.ContainsKey(TradeOffer+id);
-                ClothDemand.Decide(day,closed.Accounts[id],plan.Rows["local/"+id],TradePolicy(id),
-                    plan.Row(TradeBook+id),mail,history,pending,selling);
+                var cash=plan.Rows["local/"+id];
+                var diary=plan.Row(TradeBook+id);
+                var (bid,authorized)=ClothDemand.Decide(day,closed.Accounts[id],cash,TradePolicy(id),
+                    diary,mail,history,pending,selling);
+                if(bid!=null)
+                {
+                    long total=bid.N("total");
+                    if(ApproveLocal(plan,day,MarketIssue,id,bid.S("seller"),"cloth_bid",bid.S("version"),
+                        total,authorized,diary))
+                    {
+                        Add(cash,"available_cash",-total);
+                        bid.Text["tier"]=diary.S("tier");
+                        bid.Numbers["escrow"]=total;
+                        bid.Numbers["ordered_day"]=day;
+                        diary.Text["result"]="Ordered";
+                        diary.Text["last_order"]=bid.S("version");
+                    }
+                    else diary.Text["result"]="NoSigner";
+                }
                 foreach(var ticket in mail.OrderByDescending(x=>x.N("escrow")))
                 {
+                    // Leave a blocked bid visible for another sitting. Genuine
+                    // refusals need no new authority and may still travel.
+                    if(ticket==bid && ticket.N("ordered_day")!=day)continue;
                     if(!StartTradeLeg(day,plan,room,ticket,ticket.S("back")))
                     {
                         if(ticket.N("escrow")>0)throw new InvalidOperationException("No return space for a signed order");
@@ -196,6 +216,14 @@ namespace MingMo.Core
                     (atlas==null?CanDispatch(BookingAt(day,MarketIssue),room,e.Id):e.Listed && !options.BlockedRoutes.Contains(e.Id)))
                     .OrderBy(e=>e.TravelDays).ThenBy(e=>e.Id,StringComparer.Ordinal).FirstOrDefault();
                 if(back==null)continue;
+                // Multiple contacts receive copies of one market offer. The
+                // bond is due once, before the first copy claims a courier.
+                if(copies.Count==0 && !ApproveLocal(plan,day,MarketIssue,id,Key("cloth_market",id),
+                    "cloth_offer",version,ClothDemand.Bond,cash.N("available_cash"),board))
+                {
+                    board.Text["result"]="NoSigner";
+                    return;
+                }
                 var letter=new Record();
                 if(!StartTradeLeg(day,plan,room,letter,route.Id))continue;
                 long fee=1+(route.TravelDays-1)/7;
@@ -397,11 +425,21 @@ namespace MingMo.Core
             foreach(var offer in newlyOffered)
             {
                 string id=offer.S("seller");
+                if(!ConfirmLocal(plan.Rows[TradeMarket+id],day,MarketIssue,id,Key("cloth_market",id),
+                    "cloth_offer",offer.S("version"),offer.N("bond")) || offer.N("bond")!=ClothDemand.Bond)
+                    throw new InvalidOperationException("Unmatched cloth offer authorization");
                 HoldTradeCash(state.Accounts[id],ClothDemand.Bond);
                 PostTradeCloth(id,offer.S("grade"),-1);
             }
             foreach(var letter in TradeRows(plan,TradePost))
-                if(letter.N("ordered_day")==day)HoldTradeCash(state.Accounts[letter.S("buyer")],letter.N("escrow"));
+            {
+                if(letter.N("ordered_day")!=day)continue;
+                string id=letter.S("buyer");
+                if(!ConfirmLocal(plan.Rows[TradeBook+id],day,MarketIssue,id,letter.S("seller"),
+                    "cloth_bid",letter.S("version"),letter.N("escrow")))
+                    throw new InvalidOperationException("Unmatched cloth bid authorization");
+                HoldTradeCash(state.Accounts[id],letter.N("escrow"));
+            }
         }
 
         private static void HoldTradeCash(Account holder,long amount)

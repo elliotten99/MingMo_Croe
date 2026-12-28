@@ -14,6 +14,16 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 coverage.anchor(lambda _: text, "water", "File.cs#Pending")
 
+    def test_tuple_result_needs_a_real_method(self):
+        for result in (b"(Record bid,long authorized)", b"(int, long)", b"(Record bid,\n long authorized)"):
+            coverage.anchor(lambda _: b"internal static " + result + b" Decide(int day)",
+                            "trade", "Buyer.cs#Decide")
+        for text in (b"// internal static (Record, long) Decide()", b"return (bid, Decide());",
+                     b"internal static (Record, long) result = Decide();",
+                     b"internal static (Record only) Decide()", b"private (Record, long) ReDecide()"):
+            with self.assertRaises(ValueError):
+                coverage.anchor(lambda _: text, "trade", "Buyer.cs#Decide")
+
     def test_all_links_and_limits(self):
         report = coverage.inventory()
         self.assertEqual(len(report["domains"]), 11)

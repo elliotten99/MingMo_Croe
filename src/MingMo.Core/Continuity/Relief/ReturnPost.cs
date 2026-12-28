@@ -1,29 +1,44 @@
 using System;
 using System.IO;
+using System.Linq;
 using MingMo.Core.Continuity;
 
 namespace MingMo.Core
 {
     public sealed partial class World
     {
+        private const string PostMandate="return_mandate/";
+        private static string PostBasis(Record order) => Key(order.S("purchase_intent"),order.S("quote"),
+            order.S("seller"),order.S("back"),Number(order.N("ordered_day")));
+
         // At close the signer knows the local posting failed. Authorize a
         // contingent fee, never a second purchase or a claim on grant money.
         // An old signature without this separate decision grants no authority.
         private void AuthorizeReturnPost(int day,DomainState frame)
         {
             if(!PersonalPurchases)return;
-            foreach(var order in Orders(frame))
+            foreach(var order in Orders(frame).Where(o=>o.S("stage")=="await_letter").ToArray())
             {
-                if(order.N("ordered_day")!=day || order.S("stage")!="await_letter" ||
-                    IndirectGrain(order) || order.S("purchase_intent")=="")continue;
+                if(IndirectGrain(order) || order.S("purchase_intent")=="")continue;
                 string buyer=order.S("buyer"),edge=order.S("out");
+                if(order.N("ordered_day")!=day)
+                {
+                    if(state.Domains[DayFrame].Rows.TryGetValue(PostMandate+edge,out var prior))
+                        frame.Rows.Add(PostMandate+edge,EnvironmentRules.CloneRecord(prior));
+                    continue;
+                }
                 var factor=frame.Rows[order.S("purchase_seat")];
                 var signature=frame.Rows[GrainChoice+edge];
                 if(signature.S("choice")!="sign" || signature.S("actor")!=factor.S("id") ||
                     signature.S("intent")!=order.S("purchase_intent") || signature.S("basis")!=order.S("quote") ||
                     signature.N("day")!=day || factor.S("id")!=order.S("subscriber"))
                     throw new InvalidOperationException("Missing grain subscription");
-                if(frame.Rows[Pantry+buyer].N("budget")<1)continue;
+                long available=frame.Rows[Pantry+buyer].N("budget");
+                if(available<1 || order.N("last_send_day")<day || !CanSignToday(frame,buyer) ||
+                    !frame.Rows.TryGetValue(GrainSignature+edge,out var signed) ||
+                    signed.S("authority/actor")!=factor.S("id") ||
+                    !ConfirmLocal(signed,day,GrainSigning,buyer,order.S("seller"),"grain_order",
+                        GrainOrderBasis(order),order.N("escrow")))continue;
                 var local=frame.Rows["local/"+buyer];
                 var actor=Outlook(factor,local,day,0);
                 var approval=LocalChoice.Select(actor,day,buyer,"post_signed_order",new[]{
@@ -32,6 +47,13 @@ namespace MingMo.Core
                     OptionFor("wait","await_carrier",edge,buyer,1,0,duty:1)});
                 order.Text["return_choice"]=approval.S("choice");
                 if(approval.S("choice")!="entrust")continue;
+                long at=CloseAt(day);
+                var mandate=new Commitment(approval.S("intent"),buyer,factor.S("id"),edge,"return_post",
+                    PostBasis(order),1,at,at,CloseAt(order.N("last_send_day"))+1);
+                if(!mandate.Allows(at,buyer,approval.S("actor"),edge,"return_post",PostBasis(order),1,available))
+                    continue;
+                // The limit is contingent until a returning courier accepts.
+                mandate.Stamp(frame.Row(PostMandate+edge),at,0);
                 order.Text["return_authority"]=approval.S("intent");
                 order.Numbers["return_fee_limit"]=1;
             }
@@ -56,11 +78,18 @@ namespace MingMo.Core
             var account=state.Accounts[buyer];
             long free=FreePrivateCash(state,buyer)-NearObligations(frame,buyer,day);
             if(FrozenEstate(account) || book.N("budget")<1 || free<=Math.Max(2,account.Need/3))return;
+            var receipt=frame.Rows[PostMandate+edge];
+            var mandate=Commitment.Read(receipt);
+            long available=Math.Min(book.N("budget"),free-Math.Max(2,account.Need/3));
             for(int i=0;i<crew.N("hands");i++)
             {
-                var courier=frame.Rows[crew.S("member/"+Number(i))];
+                string seat=crew.S("member/"+Number(i));
+                var courier=frame.Rows[seat];
+                if(courier.S("role")!="household" || courier.S("region")!=crew.S("origin") ||
+                    courier.S("seat")!=seat || crew.Refs[0]!=edge)continue;
                 long fee=courier.N("wage_floor");
-                if(fee>order.N("return_fee_limit"))continue;
+                if(!mandate.Allows(CloseAt(day),buyer,order.S("subscriber"),edge,"return_post",
+                    PostBasis(order),fee,available,receipt.N("authority/amount")))continue;
                 // They know their own standing duties, not the household
                 // ledger of either the host region or their distant home.
                 var actor=new Record { Text={["id"]=courier.S("id")},
@@ -69,6 +98,9 @@ namespace MingMo.Core
                     OptionFor("carry","deliver_order",order.S("return_authority"),buyer,fee,0),
                     OptionFor("leave","return_empty",edge,buyer,0,0,duty:1)});
                 if(answer.S("choice")!="carry")continue;
+                mandate.Stamp(receipt,CloseAt(day),fee);
+                receipt.Text["courier"]=courier.S("id");
+                receipt.Text["consent"]=answer.S("intent");
                 account.Silver-=fee;
                 Add(book,"budget",-fee);
                 crew.Numbers["post_held"]=fee;
@@ -101,13 +133,22 @@ namespace MingMo.Core
             ReceiveGrainLetter(day,order);
         }
 
-        private static bool AuthorizedReturnPost(DomainState frame,Record order) =>
-            !IndirectGrain(order) && order.N("ordered_day")>0 &&
+        private static bool SignedPostTerms(Record order) =>
+            !IndirectGrain(order) && order.N("ordered_day")>0 && order.S("subscriber")!="" &&
             order.S("purchase_intent")!="" && order.S("return_choice")=="entrust" &&
-            order.S("return_authority")!="" && order.N("return_fee_limit")==1 &&
-            frame.Rows.TryGetValue(order.S("purchase_seat"),out var factor) &&
-            factor.S("role")=="factor" && factor.S("region")==order.S("buyer") &&
-            factor.S("id")==order.S("subscriber");
+            order.S("return_authority")!="" && order.N("return_fee_limit")==1;
+
+        private static bool AuthorizedReturnPost(DomainState frame,Record order)
+        {
+            if(!SignedPostTerms(order) || !frame.Rows.TryGetValue("local/"+order.S("buyer"),out var local) ||
+                !frame.Rows.TryGetValue(PostMandate+order.S("out"),out var receipt))return false;
+            var mandate=Commitment.Read(receipt);
+            return mandate.Source==order.S("return_authority") && mandate.Limit==order.N("return_fee_limit") &&
+                mandate.Issued==CloseAt(order.N("ordered_day")) && mandate.Known==mandate.Issued &&
+                mandate.Until==CloseAt(order.N("last_send_day"))+1 && receipt.N("authority/amount")==0 &&
+                mandate.Allows(CloseAt(local.N("day")),order.S("buyer"),order.S("subscriber"),order.S("out"),
+                    "return_post",PostBasis(order),1,1);
+        }
 
         private static void CheckReturnPost(DomainState frame,Record crew)
         {
@@ -118,7 +159,7 @@ namespace MingMo.Core
             for(int i=0;i<crew.N("hands");i++)
                 if(crew.S("member/"+Number(i))==crew.S("post_courier"))aboard=true;
             if(!aboard || key!=GrainOrder+crew.S("service") || !frame.Rows.TryGetValue(key,out var order) ||
-                !AuthorizedReturnPost(frame,order) || order.S("return_authority")!=crew.S("post_authority") ||
+                !SignedPostTerms(order) || order.S("return_authority")!=crew.S("post_authority") ||
                 order.S("return_courier")!=crew.S("post_courier") || order.S("return_intent")=="" ||
                 order.S("return_intent")!=crew.S("post_intent") ||
                 crew.N(delivered?"post_paid":"post_held")!=1 || crew.N(delivered?"post_held":"post_paid")!=0 ||

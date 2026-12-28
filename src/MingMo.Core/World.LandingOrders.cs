@@ -91,6 +91,12 @@ namespace MingMo.Core
                 long gap=LandingMealGap(day,account);
                 docket.Numbers["meal_gap"]=gap;
                 var manager=Participant(frame,home,"steward",1,day);
+                string subscriber=AuthorizedSteward(frame,home);
+                if(subscriber==null)
+                {
+                    docket.Text["reason"]="no_steward";
+                    continue;
+                }
                 var alternatives=new List<Record>();
                 var offersById=new Dictionary<string,Record>(StringComparer.Ordinal);
                 foreach(var item in group)
@@ -98,6 +104,15 @@ namespace MingMo.Core
                     var call=item.Item.Value;
                     string id=item.Item.Key,edge=call.S("service");
                     bool away=item.Remote;
+                    if(call.N("observed_at")<=0 || call.N("observed_at")>CloseAt(day) ||
+                        call.Refs.Count==0 || call.Refs[0]!=edge ||
+                        id!=(away?HeardAtHome:AtCounter)+StationAddress(call) ||
+                        away && (call.N("read_day")<=0 || call.N("delivered_at")<=call.N("sent_at") ||
+                            call.N("delivered_at")>CloseAt(day-1) || call.N("sent_at")<call.N("observed_at")))
+                    {
+                        docket.Text["hold/"+id]="unverified_report";
+                        continue;
+                    }
                     long unpaid=call.N("waiting");
                     if(away && (across.Contains(home) || IsClosed(edge,CloseAt(day))))
                     {
@@ -208,9 +223,20 @@ namespace MingMo.Core
                 docket.Text["reason"]=chosen.S("reason");
                 if(!offersById.TryGetValue(chosen.S("choice"),out var offer))continue;
                 offer.Text["decision"]=chosen.S("intent");
+                // The charter can pay the addressed workers and pack food
+                // from home. The consignment's principal remains untouched.
+                long at=CloseAt(day);
+                string evidence=offer.S("evidence");
+                string basis=Key(evidence,offer.S("service"),Number(offer.N("observed_at")),offer.S("undertaking"));
+                string source=offer.S("decision"),other=offer.S("site");
+                var packReceipt=new Record();
+                if(chosen.S("actor")!=subscriber || chosen.S("target")!=other ||
+                    !SignDispatch(docket,at,source,home,subscriber,other,"landing_wage",basis,offer.N("escrow"),cash) ||
+                    offer.N("pack")>0 && !SignDispatch(packReceipt,at,source,home,subscriber,other,"landing_pack",
+                        basis,offer.N("pack"),FreePack(home,local)))
+                    throw new InvalidOperationException("Unfunded landing charter");
+                if(offer.N("pack")>0)frame.Rows.Add("landing_pack/"+home,packReceipt);
                 AuthorizeReplyWindow(day,actor,offer);
-                if(offer.N("escrow")>FreePrivateCash(state,home) || offer.N("pack")>FreePack(home,local))
-                    throw new InvalidOperationException("Unaffordable rescue");
                 account.Silver-=offer.N("escrow");
                 account.Grain-=offer.N("pack");
                 frame.Rows.Add(WorkOffer+home,offer);

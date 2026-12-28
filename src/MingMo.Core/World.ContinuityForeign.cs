@@ -32,12 +32,21 @@ namespace MingMo.Core
             var candidates = Foreign.Candidates(desk,cash.N("available_cash"),TradeRows(plan,Foreign.Quote));
             foreach (var quote in candidates)
             {
+                if (!CanDispatch(BookingAt(day,MarketIssue),room,quote.S("out"))) continue;
+                long amount = quote.N("total");
+                long free = Math.Min(cash.N("available_cash"),desk.N("budget")-desk.N("spent"));
+                string id = Foreign.Order+Number(checked(desk.N("attempts")+1));
+                if (!ApproveLocal(plan,day,MarketIssue,desk.S("buyer"),quote.S("partner"),
+                    "foreign_order",id,amount,free,desk))
+                {
+                    desk.Numbers["no_signer_day"]=day;
+                    return;
+                }
                 var bill = EnvironmentRules.CloneRecord(quote);
-                if (!SendForeign(day,plan,room,bill,"order","out")) continue;
-                long amount = bill.N("total");
+                if (!SendForeign(day,plan,room,bill,"order","out"))
+                    throw new InvalidOperationException("Authorized foreign order lost its courier");
                 Add(cash,"available_cash",-amount);
                 Add(desk,"attempts",1);
-                string id = Foreign.Order+Number(desk.N("attempts"));
                 bill.Text["version"]=desk.Text["pending"]=id;
                 bill.Text["buyer"]=desk.S("buyer");
                 bill.Text["previous"]=desk.S("last_read");
@@ -143,7 +152,13 @@ namespace MingMo.Core
         private void ApplyForeign(int day, DomainState plan)
         {
             foreach (var bill in TradeRows(plan,Foreign.Order))
-                if (bill.N("ordered_day")==day) HoldTradeCash(state.Accounts[bill.S("buyer")],bill.N("escrow"));
+            {
+                if (bill.N("ordered_day")!=day) continue;
+                if (!ConfirmLocal(plan.Rows[Foreign.Desk],day,MarketIssue,bill.S("buyer"),bill.S("partner"),
+                    "foreign_order",bill.S("version"),bill.N("escrow")))
+                    throw new InvalidOperationException("Unmatched foreign authorization");
+                HoldTradeCash(state.Accounts[bill.S("buyer")],bill.N("escrow"));
+            }
         }
 
         private void DeliverForeign(int day, DomainState frame)

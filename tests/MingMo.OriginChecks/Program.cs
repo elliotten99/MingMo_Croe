@@ -122,11 +122,22 @@ internal static class Program
     private static void Main()
     {
         Registration();
+        int places=Reports(0);
+        Reports(places-1);
+    }
+
+    private static int Reports(int debts)
+    {
         // Same displayed label, two inspected domestic production sites.
         // Other shops have an ordinary weave, no inspection declaration.
         var run = new Run((o,v) => {
-            // Both reports otherwise depart together. Hold only the Suzhou
-            // service for one booking day to exercise independent dispatch.
+            // The D153 closure stops a D151 traveller en route. To force
+            // separate bookings, leave just one place after old remittances.
+            for(int i=0;i<debts;i++)
+                v.Parameters["v5/debt/report"+i]=new Record {
+                    Text={["from"]="songjiang",["to"]="suzhou",["claim"]="report"+i,["route"]="songjiang>suzhou"},
+                    Numbers={["silver"]=1,["due_day"]=151,["start_second"]=i+1}
+                };
             v.Parameters["v5/closure/review"]=new Record {
                 Text={["corridor"]="songjiang:suzhou"},
                 Numbers={["from"]=152L*World.SecondsPerDay,["until"]=153L*World.SecondsPerDay}
@@ -180,6 +191,19 @@ internal static class Program
         var quote=run.Frame(121).Rows[Letter];
         Check(quote.S("craft_lot")==source.S("craft_lot") && quote.N("ask")==TradeRules.Ask(4,0).Ceiling(),
             "signed piece at opening price");
+        // The buyer cut proposes an order. Only the signed reply debits the purse.
+        var heard=run.At(123);
+        var signed=run.At(124);
+        var order=signed.Domains[World.DayFrame].Rows;
+        var buyer=order["trade/buyer/songjiang"];
+        long price=quote.N("total");
+        Check(heard.Domains[World.DayFrame].Rows[Letter].N("escrow")==0 &&
+            order[Letter].N("ordered_day")==124 && order[Letter].N("escrow")==price && price>0 &&
+            buyer.S("result")=="Ordered" && buyer.S("authority/basis")==quote.S("version") &&
+            buyer.S("authority/purpose")=="cloth_bid" && buyer.N("authority/amount")==price &&
+            heard.Accounts["songjiang"].Silver-signed.Accounts["songjiang"].Silver==price &&
+            heard.Domains[World.DayFrame].Rows["local/songjiang"].N("available_cash")-
+                order["local/songjiang"].N("available_cash")==price,"one signed order and one debit");
         var delivered=run.Frame(130).Rows;
         var purchase=delivered[Purchase];
         Check(quote.N("days")==2 && purchase.N("accepted_day")>purchase.N("departed_day") &&
@@ -198,51 +222,91 @@ internal static class Program
         Check(use.N("paid_day")==132 && use.N("used_day")==150 && use.N("sound_on_use")==10 &&
             used[Site+"suzhou"].N("verified_day")==132 && used[Site+"suzhou"].S("verified_via")=="receipt" &&
             used[Site+"songjiang"].S("sample_lot")==source.S("craft_lot"),"home use and matched sample");
-        // The two reports compete for transport after the same use. Observe
-        // dispatch independently of the route clock and the buyer's decision.
-        int day=150;
-        var queued=used;
-        while(day<179 && queued[Review+"suzhou"].N("sent_day")==0 &&
-            queued[Review+"jianghuai"].N("sent_day")==0)
-            queued=run.Frame(++day).Rows;
-        var first=queued[Review+"jianghuai"];
-        Check(queued[Review+"suzhou"].N("sent_day")==0 && queued[Review+"suzhou"].N("received_day")==0 &&
-            first.N("sent_day")==day && first.N("used_day")==use.N("used_day") && day>150,
-            $"distinct departures from the same use D{day}, Suzhou {queued[Review+"suzhou"].N("sent_day")}, Jianghuai {first.N("sent_day")}");
-        var mail=queued[Review+"suzhou"];
-        while(day<177 && mail.N("sent_day")==0)
-            mail=run.Frame(++day).Rows[Review+"suzhou"];
-        Check(day>153 && mail.N("sent_day")==day && mail.N("used_day")==use.N("used_day") &&
-            mail.N("leg_days")==2 && mail.N("remaining")==2 && mail.N("received_day")==0,
-            $"second departure D{day}, sent {mail.N("sent_day")}");
-        int sent=day;
-        mail=run.Frame(++day).Rows[Review+"suzhou"];
-        Check(mail.N("remaining")==1 && mail.N("received_day")==0,"in transit");
-        var copy=World.Load(run.World.Save(),run.Opening,run.Options,Rules());
-        var arrived=run.Frame(++day).Rows;
-        while(day<179 && arrived[Review+"suzhou"].N("received_day")==0)
-            arrived=run.Frame(++day).Rows;
-        var report=arrived[Review+"suzhou"];
-        Check(Delivered(report,sent,2) && report.N("received_day")==day &&
-            (!arrived.TryGetValue("trade/buyer/suzhou",out var early) || CraftRules.Known(early,quote)==0),
-            "a report cannot influence earlier decisions on arrival day");
-        int decision=day+1;
-        var diary=run.Frame(decision).Rows["trade/buyer/suzhou"];
-        Check(CraftRules.Known(diary,quote)==1000 && CraftRules.Known(diary,other)==0,
-            "only the reported producer is recognized");
-        copy.AdvanceTo(decision);
-        Check(copy.StateHash()==run.World.StateHash(),"restore in transit");
+        Check(use.S("use_basis")==next.Batches[5].Id && used[Review+"songjiang"].S("use_basis")==use.S("use_basis"),
+            "local report from this use");
+        int places=checked((int)run.World.ReadWorldMap().Rows["relay/songjiang"].N("free_at_close"));
+        Check(places>=3 && (debts==0 || places==debts+1),"opening relay capacity for three copies");
+        int sent=debts==0 ? 151 : 154;
+        int coast=debts==0 ? 151 : 153;
+        int arrival=debts==0 ? 154 : 156;
+        int decision=arrival+1;
+        World copy=null;
+        for(int day=150;day<=coast+10+1;day++)
+        {
+            rows=run.Frame(day).Rows;
+            CheckReview(rows,day,"jianghuai",151,9,160,quote,other);
+            CheckReview(rows,day,"southeast",coast,10,coast+10,quote,other);
+            CheckReview(rows,day,"suzhou",sent,2,arrival,quote,other);
+            if(day==151)
+            {
+                long booked=run.World.ReadWorldMap().Rows["relay/songjiang"].N("reserved_at_close");
+                Check(booked==(debts==0 ? 3 : places) &&
+                    rows["road/songjiang>suzhou"].N("new_load")==(debts==0 ? 1 : debts) &&
+                    next.Accounts["songjiang"].Silver-run.World.State.Accounts["songjiang"].Silver==debts,
+                    "each remittance and each dispatched copy occupies one place");
+            }
+            if(day==151 || day==154)
+                for(int i=0;i<debts;i++)
+                {
+                    var due=rows["due/report"+i];
+                    Check(due.S("claim")=="report"+i && due.N("funded")==1 && due.N("sent_day")==151 &&
+                        (day==151 ? due.N("held")==1 && due.N("paid_day")==0 :
+                            due.N("held")==0 && due.N("paid_day")==154 && due.N("deliver_today")==1),
+                        "old remittance "+i+" D"+day);
+                }
+            if(day==sent+1)copy=World.Load(run.World.Save(),run.Opening,run.Options,Rules());
+            if(day==decision)
+            {
+                copy.AdvanceTo(day);
+                Check(copy.StateHash()==run.World.StateHash(),"restore in transit");
+                var diary=rows["trade/buyer/suzhou"];
+                Contrast(diary,quote,use,other);
+                CompetingOffers(decision,diary,quote,other);
+            }
+        }
         var closed=run.At(180);
+        copy.AdvanceTo(180);
+        Check(copy.StateHash()==run.World.StateHash(),"all reports after restore");
         rows=closed.Domains[World.DayFrame].Rows;
-        var remote=rows[Review+"jianghuai"];
-        Console.WriteLine($"Jianghuai D{first.N("sent_day")} to D{remote.N("received_day")}, {remote.N("leg_days")} days, stopped {remote.N("leg_stopped_seconds")}s");
-        Check(Delivered(remote,first.N("sent_day"),9) && remote.N("received_day")<180 &&
-            CraftRules.Known(rows["trade/buyer/jianghuai"],quote)==0 &&
+        Check(Delivered(rows[Review+"jianghuai"],151,9) && CraftRules.Known(rows["trade/buyer/jianghuai"],quote)==0 &&
             rows[Site+"songjiang"].N("qualified_total")==0,"recognition disabled and sample without frames");
-        Contrast(diary,quote,use,other);
-        CompetingOffers(decision,diary,quote,other);
-        Console.WriteLine($"PASS {checks} checks. D90 two origins, D132 receipt, D150 use and local signing without probe, D{sent} dispatch, D{day} arrival, " +
-            $"D{decision} recognition after restore, D180 recognition control.");
+        Console.WriteLine($"PASS {checks} checks. D90 two origins, D132 receipt, D150 use and local signing without probe, " +
+            $"{debts}/{places} prior bookings, Suzhou D{sent} to D{arrival}, recognition D{decision}, " +
+            "Jianghuai D151 to D160, D180 controls after restore.");
+        return places;
+    }
+
+    private static void CheckReview(SortedDictionary<string,Record> rows,int day,string recipient,
+        int sent,int days,int arrival,Record quote,Record other)
+    {
+        if(day>arrival+1)return;
+        var report=rows[Review+recipient];
+        string edge="songjiang>"+recipient;
+        string label=recipient+" D"+day;
+        Check(report.S("edge")==edge && report.S("source")=="songjiang" && report.S("recipient")==recipient &&
+            report.S("version")==quote.S("version") && report.N("used_day")==150 &&
+            report.S("use_basis")==rows[Review+"songjiang"].S("use_basis"),"same use "+label);
+        // Only a D151 departure for Suzhou encounters the full D153 closure.
+        int stopped=arrival-sent-days;
+        int pause=day>=153 ? stopped : 0;
+        int elapsed=day-sent-pause;
+        if(day<sent)
+            Check(report.N("sent_day")==0 && report.N("remaining")==0 && report.N("received_day")==0,"queued "+label);
+        else if(day<arrival)
+            Check(report.N("sent_day")==sent && report.N("leg_days")==days && report.N("remaining")==days-elapsed &&
+                report.N("received_day")==0 && report.N("leg_stopped_seconds")==pause*World.SecondsPerDay,
+                "in transit "+label);
+        else
+            Check(Delivered(report,sent,days) && report.N("received_day")==arrival &&
+                report.N("leg_stopped_seconds")==stopped*World.SecondsPerDay,"delivered "+label);
+        if(day==sent)Check(rows["road/"+edge].N("new_load")==1,"booked "+label);
+        rows.TryGetValue("trade/buyer/"+recipient,out var diary);
+        if(day<=arrival)
+            Check(diary==null || diary.N("last_report_day")==0 && CraftRules.Known(diary,quote)==0,"unread "+label);
+        else
+            Check(diary!=null && diary.N("last_report_day")==arrival &&
+                CraftRules.Known(diary,quote)==(recipient=="jianghuai" ? 0 : 1000) &&
+                CraftRules.Known(diary,other)==0,"read and recognize only the reported maker "+label);
     }
 
     private static bool Delivered(Record report,long sent,int days)
@@ -267,7 +331,7 @@ internal static class Program
     {
         var demand=typeof(Game).Assembly.GetType("MingMo.Core.Continuity.ClothDemand",true);
         var decide=demand.GetMethod("Decide",BindingFlags.NonPublic|BindingFlags.Static)
-            .CreateDelegate<Action<int,Account,Record,Record,Record,Record[],Record[],long,bool>>();
+            .CreateDelegate<Func<int,Account,Record,Record,Record,Record[],Record[],long,bool,(Record bid,long authorized)>>();
         var ordinary=new Record { Text={["grade"]="coarse",["version"]="sale"},
             Numbers={["accepted_day"]=150,["total"]=quote.N("total")} };
         foreach (int recognizes in new[]{0,1})
@@ -280,11 +344,11 @@ internal static class Program
             foreach (string term in new[]{"ask","fee","total","days","heard_day"}) b.Numbers[term]=a.N(term);
             var wallet=new Record { Numbers={["available_cash"]=40} };
             var policy=new Record { Numbers={["recognizes"]=recognizes} };
-            decide(decision,new Account { Id="listener", People=160 },wallet,policy,Copy(diary),new[]{b,a},
+            var (chosen,authorized)=decide(decision,new Account { Id="listener", People=160 },wallet,policy,Copy(diary),new[]{b,a},
                 new[]{ordinary},0,false);
-            Check((recognizes==1 ? a : b).N("escrow")==a.N("total") &&
-                a.N("escrow")+b.N("escrow")==40-wallet.N("available_cash") &&
-                wallet.N("available_cash")==40-a.N("total"),"one choice, equal price, recognition "+recognizes);
+            Check(ReferenceEquals(chosen,recognizes==1 ? a : b) && authorized==40-2 &&
+                chosen.N("total")>0 && chosen.N("total")<=authorized && a.N("escrow")==0 && b.N("escrow")==0 &&
+                wallet.N("available_cash")==40,"one proposal, equal price, recognition "+recognizes);
         }
     }
 

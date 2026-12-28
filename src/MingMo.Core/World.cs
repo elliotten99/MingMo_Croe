@@ -160,7 +160,12 @@ namespace MingMo.Core
             foreach(var pair in this.rules)
                 state.Domains.Add(pair.Key,WorldSave.Copy(pair.Value.Initial(WorldSave.Copy(this.opening))
                     ?? throw new InvalidOperationException("Domain failed to open")));
-            if(UsesWorldDay){OpenTravelCalendar();OpenWorldDay();}
+            if(UsesWorldDay)
+            {
+                RestoreApplicationRecords(state.Domains["economy"],null);
+                OpenTravelCalendar();
+                OpenWorldDay();
+            }
             else if(options.Parameters.Keys.Any(key=>key.StartsWith("v5/",StringComparison.Ordinal)))
                 throw new ArgumentException("World scenarios require daily-world-v5.");
         }
@@ -625,6 +630,7 @@ namespace MingMo.Core
                 }
             }
             plans["economy"]=Plan("economy",market);
+            if(UsesWorldDay)ReviewCreditApplications(plans["economy"],month);
             if(EarnedLivelihood)PrivateEmployment.OfferWorkerFood(market,plans["economy"]);
             foreach(var use in plans["economy"].OfficeHoursUsed)
             {
@@ -815,7 +821,8 @@ namespace MingMo.Core
             public long Target,Done,Grain,Silver,People,Fiber,WorkingUsed,CarrierDenied;
             public List<string> ExtraLimits=new List<string>();
             public List<KeyValuePair<string,long>> Reinvestment;
-            public long Invested;
+            public long Invested,ProtectedCash;
+            public Continuity.Commitment? Consent;
             public int Days;
         }
 
@@ -904,6 +911,7 @@ namespace MingMo.Core
         {
             var p=c.Order; var src=free[p.Origin];var payer=free[c.Payer];
             long available=p.Kind=="fiber_trade"?payer.Silver:payer.Silver-payer.WorkingCapital;
+            if(c.ProtectedCash>0)available=Math.Max(0,available-c.ProtectedCash);
             if(src.Grain<c.Grain||src.Fiber<c.Fiber||src.People<c.People||available<c.Silver || c.ExtraLimits.Any(k=>limits[k]<c.Silver) ||
                c.Limit!="" && limits[c.Limit]<c.Silver)return false;
             if(c.HousingLimit.Length>0 && (limits[c.HousingLimit]<c.People || free[p.Destination].Grain<c.People))return false;
@@ -995,7 +1003,8 @@ namespace MingMo.Core
                 foreach(var proposal in plans[name].Flows)
                 {
                     var c=Authorize(draft,batch,proposal,name,room,limits);
-                    if(c!=null && !RefuseHeldAdvance(draft,batch,proposal))claims.Add(c);
+                    if(c!=null && BindCommitment(draft,batch,plans[name],c,limits) &&
+                       !RefuseHeldAdvance(draft,batch,proposal))claims.Add(c);
                 }
             AddProvisionClaims(draft,batch,plans,claims,room);
             AddRepairRefunds(draft,batch,claims,room);
@@ -1028,6 +1037,7 @@ namespace MingMo.Core
                 var p=c.Order;var a=draft.Accounts[p.Origin];var pay=draft.Accounts[c.Payer];
                 long grain=checked(c.Grain*c.Done),silver=checked(c.Silver*c.Done),people=checked(c.People*c.Done);
                 long fiber=checked(c.Fiber*c.Done);a.Fiber-=fiber;a.Grain-=grain;pay.Silver-=silver;a.People-=people;
+                RecordConsent(batch,c,silver);
                 long ordinaryCost=OwnCashSpent(silver,c.WorkingUsed);
                 long usedProceeds=c.Invested+UseCottonCash(pay,ordinaryCost-c.Invested);
                 if(EarnedLivelihood&&usedProceeds<ordinaryCost)

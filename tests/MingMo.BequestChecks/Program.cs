@@ -26,18 +26,28 @@ internal static class BequestChecks
             "Private registration reached a market planner.");
         var plan=new DomainPlan{State=i.State};
         if(i.Month==IssueMonth-2)
-            plan.Signals.Add(new Signal{Sender="region:"+Region,Recipient="region:"+Region,Topic="credit_request",
-                Values={Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
-                    Numbers={["term_months"]=24,["limit"]=1}}});
+            CreditIntents.Petition(plan,i.Month,Region,Owner,1,24);
         if(i.Month==IssueMonth)
         {
-            var request=i.Known.Values.Single(o=>o.Topic=="credit_request");
+            string source=FormattableString.Invariant($"petition/{i.Month-2}/{Region}/{Owner}/working_capital");
+            var request=i.Known.Values.Single(o=>o.Topic=="credit_request" && o.SourceMonth==i.Month-2 &&
+                o.Values.S("lender")==Owner && o.Values.S("petition")==source);
             plan.State.Rows.Add("credit/offer/"+Old,new Record {
                 Text={["lender"]=Owner,["borrower"]=Region,["purpose"]="working_capital"},
                 Numbers={["issue_month"]=IssueMonth,["term_months"]=24,["limit"]=1},Refs={request.Id}});
+            var rent=i.Observations("region:"+Region,"rent_settled").First(o=>
+                o.Values.S("payee")==Owner && o.Values.N("paid")>0 && o.Values.Refs.Count>0);
+            CreditIntents.Approve(plan,Region,Owner,request.Id,Old,1,rent:rent.Id);
             plan.Flows.Add(new FlowProposal{Kind="loan",Origin=Owner,Destination=Region,
                 Purpose="working_capital",Basis=Old,Silver=1});
         }
+        return plan;
+    }
+
+    static DomainPlan WithoutApproval(MonthInput i)
+    {
+        var plan=Credit(i);
+        plan.Facts.RemoveAll(f=>f.Topic=="private_finance_authorized");
         return plan;
     }
 
@@ -48,7 +58,7 @@ internal static class BequestChecks
     static readonly (string Region,int Claims)[] Cases=
         {(Region,1),("sichuan",0),("shanxi",2),("southeast",1)};
 
-    static World Fixture(string save=null,bool repeated=false)
+    static World Fixture(string save=null,bool repeated=false,bool approve=true)
     {
         var opts=new WorldOptions{HistoryEnabled=false,Seed=50};
         opts.Parameters["qualification_transport"]=new Record{Numbers={["enabled"]=0}};
@@ -112,7 +122,7 @@ internal static class BequestChecks
             new DomainRule("nonfarm","1",Nonfarm.Initial,Nonfarm.Plan),
             new DomainRule("history","1",History.Initial,History.Plan),
             new DomainRule("polities","1",Polities.Initial,Polities.Plan),
-            new DomainRule("economy","1",Economy.Initial,Credit)};
+            new DomainRule("economy","1",Economy.Initial,approve?Credit:WithoutApproval)};
         if(save!=null)return World.Load(save,opening,options,rules);
         var w=new World(opening,options,rules);
         w.AdvanceTo(1);
@@ -151,6 +161,24 @@ internal static class BequestChecks
 
         var w=Fixture();
         var opening=w.Conservation();
+        var denied=Fixture(approve:false);
+        denied.AdvanceTo(30*IssueMonth);
+        w.AdvanceTo(30*IssueMonth);
+        var refused=denied.State;
+        var advanced=w.State;
+        var request=refused.SignalPools.Values.Single(o=>o.Topic=="credit_request");
+        var approval=advanced.Batches[IssueMonth].Facts["economy"].Single(f=>f.Topic=="private_finance_authorized");
+        var use=advanced.Batches[IssueMonth].Facts["settlement"].Single(f=>f.Topic=="commitment_used" && f.Subject==Owner);
+        Check(request.Status=="received" && refused.Domains["economy"].Rows["credit/offer/"+Old].Refs.Single()==request.Id &&
+            !refused.Credits.ContainsKey(Old) && !refused.FlowPools.Values.Any(p=>p.Basis==Old) &&
+            refused.Accounts[Owner].Silver==advanced.Accounts[Owner].Silver+1 &&
+            denied.Conservation().N("silver")==opening.N("silver"),"Unapproved private advance spent collected rent.");
+        Check(advanced.SignalPools[approval.Refs.Single()].Values.S("payee")==Owner &&
+            approval.Basis==advanced.Credits[Old].Request && use.S("authority/source")==approval.Basis &&
+            use.S("authority/actor")==Owner && use.S("authority/other")==Region &&
+            use.N("authority/amount")==1,"The rent holder did not authorize this particular advance.");
+        Console.WriteLine("PASS received loan request alone advanced 0, rent holder approved 1");
+
         w.AdvanceTo(FirstLoss);
         Check(w.ReadWorldDay().Rows["vital/"+Region].N("ordinary_deaths")==1 &&
             Estate(w,0).N("death_day")==FirstLoss && w.ReadResidentCoverage(Person(Region,0)).S("authority")=="death_by_registered_vital_slot" &&
