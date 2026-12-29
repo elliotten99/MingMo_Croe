@@ -13,7 +13,7 @@ public sealed record Cursor(string Run, string Core, string Contracts, long Seco
 public sealed record Checkpoint(Cursor Cursor, string Native, string Checksum);
 public sealed record Publication(Cursor From, Cursor Through, IReadOnlyList<Frame> Frames, JsonElement Clock);
 
-public sealed class WorldSession
+public sealed partial class WorldSession
 {
     public const string Schema = "mingmo.world-frame/1";
     readonly Composition graph;
@@ -21,6 +21,10 @@ public sealed class WorldSession
     readonly object gate = new();
     bool advancing;
     Checkpoint current;
+    // Only this session sees the running world. The last committed snapshot
+    // remains available even if an observation or a whole window fails.
+    World? materialized;
+    World Published => materialized ??= Restore();
     public Checkpoint Current { get { lock (gate) return current; } }
     public JsonElement Manifest { get; }
 
@@ -39,13 +43,13 @@ public sealed class WorldSession
             "checkpoint release or cursor mismatch");
     }
 
-    // A default linked opening is the only published profile in this version.
+    // Recreate only the supported inputs and verify the full configuration.
     WorldSession(WorldOptions requested, Checkpoint? saved, Step[] steps)
     {
         graph = new Composition(steps);
         var products = graph.Ports.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
         Require(AtlasContract.Domains.All(d => d.Products.All(products.Contains)), "domain points to unknown port");
-        var options = WholeWorld.Prepare(new WorldOptions { StartYear = requested.StartYear, Seed = requested.Seed });
+        var options = PrepareOpening(requested);
         opening = Geography.Create(options);
         var original = Game.OpenWorld(options);
         var map = original.ReadWorldMap().Rows;
@@ -74,13 +78,17 @@ public sealed class WorldSession
         });
         var start = new Cursor(run, SourceIdentity.Sha256, graph.Signature, 0, identity.first, run,
             initial["people"], initial["grain"], initial["silver"]);
-        if (saved == null) current = new(start, original.Save(), Hash(start));
+        if (saved == null)
+        {
+            current = new(start, original.Save(), Hash(start));
+            materialized = original;
+        }
         else
         {
             Require(saved.Cursor.Run == run && saved.Cursor.Contracts == graph.Signature &&
                 Hash(requested) == Hash(options), "opening or contract version mismatch");
             current = saved;
-            Restore();
+            materialized = Restore();
         }
     }
 
@@ -96,7 +104,7 @@ public sealed class WorldSession
     // readiness and authority checks before acting on a visible observation.
     public JsonElement Inbox(string address)
     {
-        lock (gate) return Pack(Restore().View(address));
+        lock (gate) return Pack(Published.View(address));
     }
 
     // A caller holds one revision and may advance one bounded window. World
@@ -112,7 +120,10 @@ public sealed class WorldSession
             advancing = true;
             try
             {
-                var candidate = Restore();
+                // On a fault, discard this materialization. The next read
+                // restores the checkpoint without publishing a partial day.
+                var candidate = Published;
+                materialized = null;
                 var previous = candidate.ReadWorldDay();
                 string chain = begin.Chain;
                 var frames = new List<Frame>();
@@ -140,6 +151,7 @@ public sealed class WorldSession
                 Require(end.Second == target, "world stopped early");
                 var result = new Publication(begin, end, frames.AsReadOnly(), clock);
                 if (end != begin) current = new(end, candidate.Save(), Hash(end));
+                materialized = candidate;
                 return result;
             }
             finally { advancing = false; }
