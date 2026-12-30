@@ -16,6 +16,10 @@ static class Program
         Shelter();
         Independent.Run();
         FollowUp.Run();
+        ChoiceChecks.Run();
+        ObjectsChecks.Run();
+        Console.WriteLine("PASS grouped tools: 2/4/8, rights, wear, hidden defect, contention");
+        ConversationChecks.Run();
         Console.WriteLine("PASS offline agency + independent controls");
     }
 

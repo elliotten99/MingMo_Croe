@@ -14,11 +14,12 @@ namespace MingMo.Core.People.Agency
     public sealed class Request
     {
         readonly Dictionary<string, Reaction> reactions;
+        readonly Dictionary<string, Hearing> replyHearing = new Dictionary<string, Hearing>();
         readonly Dictionary<string, PromiseState> knowledge = new Dictionary<string, PromiseState>();
 
         internal Request(string id, string speaker, string addressee, string goal,
             int now, int due, bool complete, string condition, bool conditionMet, bool respond,
-            Dictionary<string, Reaction> reactions)
+            Dictionary<string, Reaction> reactions, IReadOnlyDictionary<string, Hearing> replies)
         {
             Id = id;
             Speaker = speaker;
@@ -31,6 +32,12 @@ namespace MingMo.Core.People.Agency
             ConditionMet = conditionMet;
             Respond = respond;
             this.reactions = reactions;
+            foreach (string listener in reactions.Keys)
+            {
+                // Noise can obscure the answer, never reveal it outside the room.
+                replyHearing[listener] = listener != addressee && replies != null &&
+                    replies.TryGetValue(listener, out var heard) ? heard : Hearing.Clear;
+            }
             switch (ReactionOf(addressee))
             {
                 case Reaction.Agree:
@@ -66,10 +73,11 @@ namespace MingMo.Core.People.Agency
         public Hearing HeardBy(string person) =>
             !reactions.ContainsKey(person) ? Hearing.Missed : Complete ? Hearing.Clear : Hearing.Partial;
 
-        // Both turns happen in one local exchange. Even the initiator
-        // may be unable to hear the response they elicited.
+        public Hearing ReplyHearingBy(string person) =>
+            Reply != Answer.None && replyHearing.TryGetValue(person, out var heard) ? heard : Hearing.Missed;
+
         public Answer ReplyHeardBy(string person) =>
-            HeardBy(person) == Hearing.Clear ? Reply : Answer.None;
+            ReplyHearingBy(person) == Hearing.Clear ? Reply : Answer.None;
 
         public PromiseState KnownBy(string person) =>
             knowledge.TryGetValue(person, out var result) ? result : PromiseState.None;
@@ -115,6 +123,8 @@ namespace MingMo.Core.People.Agency
         public void Place(string person, string place, bool listening = true) =>
             people[Key(person)] = (Key(place), listening);
 
+        internal bool IsWilling(string person, string goal) => willing.Contains((person, goal));
+
         public void Willing(string person, string goal, bool willing = true)
         {
             var key = (Key(person), Key(goal));
@@ -124,7 +134,8 @@ namespace MingMo.Core.People.Agency
 
         public Request Ask(string id, string speaker, string addressee, string goal,
             int now, int due, bool complete = true, string condition = "",
-            bool conditionMet = true, bool respond = true)
+            bool conditionMet = true, bool respond = true,
+            IReadOnlyDictionary<string, Hearing> replies = null)
         {
             Key(speaker);
             Key(addressee);
@@ -153,7 +164,7 @@ namespace MingMo.Core.People.Agency
                 else reactions[person] = interested && conditionMet ? Reaction.Agree : Reaction.Decline;
             }
             var request = new Request(id, speaker, addressee, goal, now, due, complete,
-                condition, conditionMet, respond, reactions);
+                condition, conditionMet, respond, reactions, replies);
             requests.Add(id, request);
             return request;
         }

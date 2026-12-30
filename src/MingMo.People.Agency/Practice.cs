@@ -42,11 +42,12 @@ namespace MingMo.Core.People.Agency
         internal readonly PracticeWorld Site;
         internal readonly Concern Need;
         internal readonly Technique Step;
+        internal readonly ToolGroup Group;
         internal readonly string TriggerSource, InputSource;
         internal bool Tried;
 
         internal WorkPlan(Practice actor, PracticeWorld site, Concern need, Technique step,
-            int minutes, bool usedPreference)
+            int minutes, bool usedPreference, ToolGroup group)
         {
             Actor = actor;
             Site = site;
@@ -54,6 +55,7 @@ namespace MingMo.Core.People.Agency
             TriggerSource = site.Source(need.Trigger);
             InputSource = site.Source(step.Requires);
             Step = step;
+            Group = group;
             Minutes = minutes;
             UsedPreference = usedPreference;
         }
@@ -66,8 +68,9 @@ namespace MingMo.Core.People.Agency
 
     public sealed class WorkResult
     {
-        internal WorkResult(WorkPlan plan, bool attempted, bool success, bool complete)
+        internal WorkResult(WorkPlan plan, bool attempted, bool success, bool complete, string objectId = "")
         {
+            ObjectId = objectId;
             Method = plan.Method;
             Minutes = attempted ? plan.StepMinutes : 0;
             Success = success;
@@ -78,6 +81,7 @@ namespace MingMo.Core.People.Agency
         public int Minutes { get; }
         public bool Success { get; }
         public bool Complete { get; }
+        public string ObjectId { get; }
     }
 
     public sealed class Practice
@@ -123,10 +127,11 @@ namespace MingMo.Core.People.Agency
         public void Permit(string permission) => permissions.Add(permission);
         public void Revoke(string permission) => permissions.Remove(permission);
 
+        internal bool Allowed(string permission) => permission == "" || permissions.Contains(permission);
+
         internal bool CanUse(PracticeWorld world, Technique step) =>
             Place == world.Place && methods[step.Method] == step &&
-            (step.Permission == "" || permissions.Contains(step.Permission)) &&
-            world.VisibleTo(this, step.Property);
+            Allowed(step.Permission);
 
         // This obligation stays with the caller for the life of the agreement.
         // Accepting it does not permanently add a new personal concern.
@@ -148,8 +153,10 @@ namespace MingMo.Core.People.Agency
         {
             if (!Open(world, concern)) return null;
             var known = methods.Values.Where(step => CanUse(world, step)).ToArray();
+            var supplies = known.Select(step => step.Property).Distinct()
+                .ToDictionary(property => property, property => world.Unambiguous(this, property));
             var pending = new HashSet<string>();
-            var consumed = new HashSet<string>();
+            var consumed = new Dictionary<string, int>();
 
             // Trace useful effects back to present conditions. A missing intermediate
             // can be produced on site, but a circular explanation cannot start work.
@@ -159,13 +166,15 @@ namespace MingMo.Core.People.Agency
                 foreach (var step in known)
                 {
                     if (step.Produces != effect || step.Minutes > int.MaxValue - later) continue;
-                    bool single = world.SingleUse(step.Property);
-                    if (single && !consumed.Add(step.Property)) continue;
+                    var group = supplies[step.Property];
+                    consumed.TryGetValue(step.Property, out int used);
+                    if (group == null || used >= group.Capacity) continue;
+                    consumed[step.Property] = used + 1;
                     int total = later + step.Minutes;
                     if (world.Has(step.Requires)) yield return (step, total);
                     else
                         foreach (var route in Routes(step.Requires, total)) yield return route;
-                    if (single) consumed.Remove(step.Property);
+                    consumed[step.Property] = used;
                 }
                 pending.Remove(effect);
             }
@@ -182,21 +191,15 @@ namespace MingMo.Core.People.Agency
             bool choice = routes.Length > 1;
             if (choice) routes = routes.Where(r => r.step.Method == preferred).ToArray();
             if (routes.Length != 1) return null;
-            return new WorkPlan(this, world, concern, routes[0].step, routes[0].minutes, choice);
+            return new WorkPlan(this, world, concern, routes[0].step, routes[0].minutes, choice,
+                supplies[routes[0].step.Property]);
         }
     }
 
     // Local physical fixture for offline practice. Hidden defects are learned only by
     // the person who actually tried the item. Replacing it creates fresh evidence.
-    public sealed class PracticeWorld
+    public sealed partial class PracticeWorld
     {
-        private sealed class Item
-        {
-            internal bool Sound, SingleUse;
-            internal readonly HashSet<Practice> Discovered = new HashSet<Practice>();
-        }
-
-        private readonly Dictionary<string, Item> tools = new Dictionary<string, Item>();
         private static long nextSite;
         private readonly long siteId = System.Threading.Interlocked.Increment(ref nextSite);
         private long nextObservation;
@@ -224,17 +227,6 @@ namespace MingMo.Core.People.Agency
             }
         }
 
-        public void Tool(string property, bool sound = true, bool singleUse = false)
-        {
-            Practice.RequireName(property);
-            tools[property] = new Item { Sound = sound, SingleUse = singleUse };
-        }
-
-        public void RemoveTool(string property) => tools.Remove(property);
-        internal bool SingleUse(string property) => tools[property].SingleUse;
-        internal bool VisibleTo(Practice actor, string property) =>
-            tools.TryGetValue(property, out var item) && !item.Discovered.Contains(actor);
-
         public WorkResult Try(Practice person, WorkPlan plan)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
@@ -248,15 +240,16 @@ namespace MingMo.Core.People.Agency
                 Source(step.Requires) != plan.InputSource || Has(step.Produces))
                 return new WorkResult(plan, false, false, false);
 
-            var item = tools[step.Property];
-            if (item.SingleUse) tools.Remove(step.Property);
+            var item = Bind(person, plan.Group);
+            if (item == null) return new WorkResult(plan, false, false, false);
+            if (item.UsesLeft != int.MaxValue) item.UsesLeft--;
             if (!item.Sound)
             {
                 item.Discovered.Add(person);
-                return new WorkResult(plan, true, false, false);
+                return new WorkResult(plan, true, false, false, item.Id);
             }
             Set(step.Produces, true);
-            return new WorkResult(plan, true, true, Has(plan.Need.Purpose));
+            return new WorkResult(plan, true, true, Has(plan.Need.Purpose), item.Id);
         }
     }
 }

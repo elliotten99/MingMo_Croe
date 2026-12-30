@@ -55,6 +55,10 @@ namespace MingMo.Core.People.Agency
             (string opening, string role, bool independent, bool deliberate, string product)> started =
             new Dictionary<(Resident, PracticeWorld, string, string, string), (string, string, bool, bool, string)>();
 
+        internal Speech Voice => speech;
+        internal Resident Person(string id) => people[id];
+        internal IEnumerable<Resident> Residents => people.Values;
+
         public int Now { get; private set; }
         public int Day => Now / 1440;
 
@@ -93,24 +97,44 @@ namespace MingMo.Core.People.Agency
         // The caller provides whom to approach. A request needs a witnessed, still
         // unmet concern. After a missed promise the speaker first seeks confirmation.
         public Request Ask(string id, PracticeWorld site, string speaker, string other,
-            string purpose, int due, bool complete = true, string condition = "", bool respond = true)
+            string purpose, int due, bool complete = true, string condition = "", bool respond = true,
+            IReadOnlyDictionary<string, Hearing> replies = null)
+        {
+            var request = Speak(id, site, speaker, other, purpose, due, complete, condition, respond, replies);
+            if (request != null) Elapse(1);
+            return request;
+        }
+
+        internal Request Speak(string id, PracticeWorld site, string speaker, string other,
+            string purpose, int due, bool complete = true, string condition = "", bool respond = true,
+            IReadOnlyDictionary<string, Hearing> replies = null)
         {
             var needs = people[speaker].Work.Notice(site).Where(n => n.Purpose == purpose).ToArray();
             if (needs.Length != 1 || Feedback(speaker, other) == PromiseState.Overdue) return null;
             var need = needs[0];
             var request = speech.Ask(id, speaker, other, purpose, Now, due, complete,
-                condition, condition == "" || site.Has(condition), respond);
+                condition, condition == "" || site.Has(condition), respond, replies);
             if (!terms.ContainsKey(request)) terms.Add(request, (site, need.Trigger, site.Source(need.Trigger)));
-            Elapse(1);
             return request;
+        }
+
+        internal Request[] Outstanding(string id, PracticeWorld site) =>
+            speech.Pending(id).Where(r => terms.TryGetValue(r, out var term)
+                && term.site == site && site.Source(term.trigger) == term.source).ToArray();
+
+        internal WorkPlan Prepare(Resident actor, PracticeWorld site, Concern need, string tryMethod = "")
+        {
+            string recalled = actor.Habits.Recall(need.Trigger, need.Purpose, actor.Role, site.Place);
+            started.TryGetValue((actor, site, site.Source(need.Trigger), need.Trigger, need.Purpose), out var previous);
+            return actor.Work.Plan(site, need, tryMethod.Length > 0 ? tryMethod : recalled,
+                tryMethod.Length > 0 ? "" : previous.product ?? "");
         }
 
         public Turn Step(string id, PracticeWorld site, string tryMethod = "", bool commanded = false)
         {
             var actor = people[id];
             var work = actor.Work;
-            var pending = speech.Pending(id).Where(r => terms.TryGetValue(r, out var term)
-                && term.site == site && site.Source(term.trigger) == term.source).ToArray();
+            var pending = Outstanding(id, site);
             var needs = work.Notice(site).ToList();
             foreach (var request in pending)
             {
@@ -132,10 +156,7 @@ namespace MingMo.Core.People.Agency
             var plans = new Dictionary<string, WorkPlan>();
             TimedConcern Consider(Concern n)
             {
-                string recalled = actor.Habits.Recall(n.Trigger, n.Purpose, actor.Role, site.Place);
-                started.TryGetValue((actor, site, site.Source(n.Trigger), n.Trigger, n.Purpose), out var previous);
-                var plan = work.Plan(site, n, tryMethod.Length > 0 ? tryMethod : recalled,
-                    tryMethod.Length > 0 ? "" : previous.product ?? "");
+                var plan = Prepare(actor, site, n, tryMethod);
                 plans[n.Purpose] = plan;
                 int due = actor.Windows.TryGetValue(n.Purpose, out var window) ? window.due : int.MaxValue;
                 foreach (var promise in pending.Where(r => r.Goal == n.Purpose && r.State == PromiseState.Open))
@@ -151,7 +172,18 @@ namespace MingMo.Core.People.Agency
                 actor.Conditions.Where(site.Has).ToArray());
             if (choice.First == null) return Pause(choice);
 
-            var chosen = plans[choice.First];
+            return Finish(plans[choice.First], choice, true, tryMethod, commanded);
+        }
+
+        // A concurrent host has already charged time when the intent matures.
+        internal Turn Finish(WorkPlan chosen, Decision choice, bool chargeTime = false,
+            string tryMethod = "", bool commanded = false)
+        {
+            var work = chosen.Actor;
+            var id = work.Person;
+            var actor = people[id];
+            var site = chosen.Site;
+            var pending = Outstanding(id, site);
             var goal = chosen.Need;
             string source = chosen.TriggerSource;
             var key = (actor, site, source, goal.Trigger, goal.Purpose);
@@ -167,7 +199,7 @@ namespace MingMo.Core.People.Agency
             path.independent &= independent && path.role == actor.Role;
 
             var result = site.Try(work, chosen);
-            Elapse(result.Minutes);
+            if (chargeTime) Elapse(result.Minutes);
             if (result.Success && !result.Complete)
             {
                 path.product = site.Source(chosen.Step.Produces);
