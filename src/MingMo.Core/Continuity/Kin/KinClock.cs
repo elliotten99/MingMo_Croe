@@ -131,12 +131,16 @@ namespace MingMo.Core.Continuity
 
             void Invite(Record a)
             {
-                if (free < 1) return;
                 string answer = choice?.Decide(a, HearthChoice.First, "request", stable, NeedsCare(a)) ?? "request";
                 if (answer != "request")
                 {
                     a.Text["action"] = answer;
                     if (answer == "withdraw") End(a, row, "declined");
+                    return;
+                }
+                if (free < 1)
+                {
+                    a.Text["action"] = "unavailable";
                     return;
                 }
                 choice?.Attend(a, HearthChoice.First, "request");
@@ -193,6 +197,7 @@ namespace MingMo.Core.Continuity
                 if (a.N("accepted") == 0)
                 {
                     if (day - a.N("asked") > Term) End(a, row, "lapsed");
+                    else if (choice != null && !choice.KeepOpen(a)) a.Text["action"] = "wait";
                     else if (free >= (NeedsCare(a) ? 2 : 1))
                     {
                         // The second applicant responds, and any required
@@ -236,6 +241,18 @@ namespace MingMo.Core.Continuity
                     End(a, row, "mandate_expired");
                     continue;
                 }
+                // The initiator can plan a visit before discovering today's
+                // available hands. A vote does not spend or reserve a shift.
+                bool ward = NeedsCare(a);
+                string step = a.N("progress") + 1 == Shifts ? "file" : "prepare";
+                string first = choice?.Decide(a, HearthChoice.First, step, stable, ward);
+                if (first == "withdraw")
+                {
+                    HomeCare(a, row, ref free, choice, stable);
+                    a.Text["action"] = "withdraw";
+                    End(a, row, "withdrawn");
+                    continue;
+                }
                 if (day <= a.N("review_after"))
                 {
                     HomeCare(a, row, ref free, choice, stable);
@@ -262,15 +279,12 @@ namespace MingMo.Core.Continuity
                 }
                 if (choice != null)
                 {
-                    bool ward = NeedsCare(a);
-                    string step = a.N("progress") + 1 == Shifts ? "file" : "prepare";
-                    string first = choice.Decide(a, HearthChoice.First, step, stable, ward);
                     string second = choice.Decide(a, HearthChoice.Second, step, stable, ward);
                     string helper = ward ? choice.Decide(a, HearthChoice.Helper, "handoff", stable, true) : "handoff";
                     if (first != step || second != step || helper != "handoff")
                     {
                         HomeCare(a, row, ref free, choice, stable);
-                        if (first == "withdraw" || second == "withdraw" || helper == "withdraw")
+                        if (second == "withdraw" || helper == "withdraw")
                         {
                             a.Text["action"] = "withdraw";
                             End(a, row, "withdrawn");
