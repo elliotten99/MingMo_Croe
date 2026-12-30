@@ -96,6 +96,10 @@ public sealed partial class WorldSession
             var regions = opening.Regions.Keys.ToDictionary(id => id, id => {
                 var place = map["region/" + id];
                 var local = closed["local/" + id];
+                var meal = world.ReadDailyHouseholdRation(id);
+                var work = timeline["labour/" + id];
+                var desk = closed.GetValueOrDefault("administration/" + id);
+                var basin = timeline["basin/" + place.S("basin")];
                 // On an open day only publish finished work as yesterday's.
                 long? Last(string group, string key)
                 {
@@ -109,16 +113,30 @@ public sealed partial class WorldSession
                     people = place.Numbers["people"], grain = place.Numbers["grain"], silver = place.Numbers["silver"],
                     cloth = place.Numbers["cloth"], fiber = place.Numbers["fiber"], yarn = place.Numbers["yarn"],
                     controller = place.S("controller"), collector = place.S("collector"), basin = place.S("basin"),
-                    soil = Now("region","soil_water"), basinWater = Now("region","basin_water"),
+                    soil = Now("region","soil_water"), basinWater = basin.Numbers["stored"],
+                    basinCapacity = basin.Numbers["capacity"], nextWater = basin.Numbers["next_observation"],
+                    waterArrived = Now("region","water_arrived"), waterGap = Now("region","water_shortfall"),
                     fieldDay = Now("region","field_day"), waterNeed = Now("region","water_need"),
                     waterUsed = Now("region","water_used"), canal = Now("region","canal_capacity"),
+                    phase = work.S("state"), fieldState = work.S("farm_state"),
+                    jobFarm = Now("labour","farm_seconds"), jobPrep = Now("labour","field_prep_seconds"),
+                    jobShop = Now("labour","industry_seconds"), jobCarrier = Now("labour","carrier_seconds"),
+                    stopped = Now("labour","weather_idle_seconds"),
+                    planting = Now("sowing","area"), sownGrain = Now("sowing","cycle_seed"),
+                    crop = world.Day == 0 ? null : local.S("prod_stage"),
+                    meal = meal?.Numbers, foodFund = Now("relief","silver"), aidStore = Now("relief","grain"),
+                    serviceStatus = desk?.S("status"), orderReceived = Last("administration","received_day"),
+                    filed = Last("administration","verified"), remitted = Last("administration","debited"),
                     choice = world.Day > 0 ? local.S("house_choice") : null,
+                    choiceDay = Last("local","house_choice_day"), careGap = Last("local","house_care_gap"),
+                    riskDay = Last("vital","ration_day"), priorSoil = Last("resource","moisture"),
                     need = Last("local","need"), eaten = Last("local","eaten"),
                     care = Last("local","house_care_hold"), capacity = Last("local","house_work_cap"),
                     working = Last("local","prod_farm"), births = Last("vital","births"), deaths = Last("vital","deaths"),
                     arrived = Last("settlement","arrived"), left = Last("settlement","departed"),
                     fieldSeconds = Last("settlement","field_seconds"), shopSeconds = Last("settlement","shop_seconds"),
                     grainReceived = Last("settlement","grain_received"), students = Last("teaching","students"),
+                    shippedLots = Last("settlement","cargo"), proceeds = Last("settlement","receipts"),
                     service = Last("administration","present"), mutual = Last("mutual","today")
                 };
             });
@@ -134,9 +152,54 @@ public sealed partial class WorldSession
             });
             return Pack(new { day = world.Day, second = world.ElapsedSeconds, revision = current.Checksum,
                 calendar = timeline["calendar"].Text, season = timeline["season"].Numbers,
-                clock = timeline["clock"].Numbers, totals = world.Conservation().Numbers, regions, links });
+                clock = timeline["clock"].Numbers, totals = world.Conservation().Numbers, regions, links,
+                transit = Traffic(timeline,closed), waters = WaterRoutes(timeline),
+                arrivals = LocalBusiness(closed,world.Day),
+                works = opening.Regions.Keys.Where(id => timeline.ContainsKey("works/canal/"+id))
+                    .ToDictionary(id => id,id => timeline["works/canal/"+id].Numbers) });
         }
     }
+
+    // Only journeys and handovers that have actually been published by the
+    // native clock. Do not interpret a timetable or a reservation as a position.
+    static long? Amount(Record r, string name) => r.Numbers.TryGetValue(name, out long n) ? n : null;
+
+    static IEnumerable<object> Traffic(IDictionary<string,Record> time, IDictionary<string,Record> closed)
+    {
+        foreach (var (name,row) in time)
+        {
+            if (!name.StartsWith("route/",StringComparison.Ordinal)) continue;
+            bool freight = name.StartsWith("route/freight/",StringComparison.Ordinal);
+            bool granary = name.StartsWith("route/granary/",StringComparison.Ordinal);
+            bool letter = row.Numbers.ContainsKey("messages");
+            if (!freight && !granary && !letter) continue;
+            if (granary && row.Refs.Count != 0) continue; // same freight as the native ticket
+            if (freight && !closed.ContainsKey(name["route/".Length..])) continue;
+            yield return new {
+                category = freight ? "freight" : granary ? "order" : "post",
+                kind = row.S("kind"), phase = row.S("stage"), state = row.S("state"),
+                from = row.S("origin"), to = row.S("destination"),
+                buyer = row.S("buyer"), seller = row.S("seller"), messages = Amount(row,"messages"),
+                load = Amount(row,"load"), held = Amount(row,"escrow"), route = row.S("route"),
+                start = row.S("segment_from"), end = row.S("segment_to"), waiting = row.S("waiting_site"),
+                segmentTime = Amount(row,"segment_elapsed"), duration = Amount(row,"segment_duration"),
+                started = Amount(row,"started"), lost = Amount(row,"stopped"), left = Amount(row,"remaining")
+            };
+        }
+    }
+
+    static IEnumerable<object> WaterRoutes(IDictionary<string,Record> time) =>
+        time.Where(x=>x.Key.StartsWith("water/",StringComparison.Ordinal)).Select(x=>new {
+            from=x.Value.S("source"), to=x.Value.S("destination"),
+            volume=Amount(x.Value,"in_transit"), left=Amount(x.Value,"remaining")
+        });
+
+    static IEnumerable<object> LocalBusiness(IDictionary<string,Record> closed, int day) =>
+        closed.Where(x=>x.Key.StartsWith("freight/",StringComparison.Ordinal) &&
+            x.Value.N("arrived_day")==day && day>0).Select(x=>new {
+                from=x.Value.S("origin"), to=x.Value.S("destination"), kind=x.Value.S("kind"),
+                day, sent=Amount(x.Value,"sent_day"), load=Amount(x.Value,"load")
+            });
 
     public JsonElement? LastPeriod()
     {
@@ -146,11 +209,13 @@ public sealed partial class WorldSession
             if (w.Day < 30) return null;
             var state = w.State;
             var b = state.Batches[state.Month];
+            // A later arrival must not rewrite a past cut when resuming a save.
             var flows = state.FlowPools.Values.Where(x => x.StartMonth <= b.Month &&
-                (x.Status == "in_transit" || x.SettledMonth == b.Month || x.StartMonth == b.Month))
+                (x.SettledMonth == 0 || x.SettledMonth >= b.Month || x.StartMonth == b.Month))
                 .Select(x => new {
-                    id=x.Id, kind=x.Kind, from=x.Origin, to=x.Destination, stage=x.Status,
-                    posted=x.StartMonth, settled=x.SettledMonth, route=x.Route,
+                    id=x.Id, kind=x.Kind, from=x.Origin, to=x.Destination,
+                    stage=x.SettledMonth>b.Month ? "in_transit" : x.Status,
+                    posted=x.StartMonth, settled=x.SettledMonth>b.Month ? null : (int?)x.SettledMonth, route=x.Route,
                     people=x.People, silver=x.Silver, grain=x.Grain, fiber=x.Fiber, purpose=x.Purpose
                 });
             var duties = b.Facts.Values.SelectMany(fs => fs).Where(f => f.Topic == "service_shifts").Select(f => {
@@ -161,9 +226,11 @@ public sealed partial class WorldSession
             var orders = state.SignalPools.Values.Where(x => x.Topic == "civil_levy_order" &&
                 x.SourceMonth == b.Month).Select(x => {
                 var source = state.SignalPools[x.Values.Refs.Single()];
-                return new { actor=x.Source, recipient=x.Recipient, status=x.Status,
-                    reportDay=source.SourceMonth*30, received=source.Values.N("post_received_day"),
-                    readable=source.Values.N("post_readable_day"), sent=x.Values.N("post_sent_day") };
+                return new { actor=x.Source, recipient=x.Recipient,
+                    reportDay=state.Batches.TryGetValue(source.SourceMonth,out var previous)
+                        ? (long?)previous.CutoffExclusive : null,
+                    received=Amount(source.Values,"post_received_day"),
+                    readable=Amount(source.Values,"post_readable_day"), sent=Amount(x.Values,"post_sent_day") };
             });
             return Pack(new { day=b.CutoffExclusive, flows, duties, orders,
                 production=b.Regions.ToDictionary(x => x.Key, x => x.Value.Produced) });

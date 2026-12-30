@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>明末 · 世界观察器</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+<div class="wordmark"><img alt="" src="/mark.svg" width="34" height="34"><h1>明末</h1><span>世界观察器</span></div>
+<button class="plain" id="config" title="开局设置"></button>
+<div class="filetools"><button id="help" class="plain">说明</button><button id="import" class="plain">读档</button><input id="upload" type="file" accept=".mmworld,.wfc,application/json" hidden><button id="save" class="outline">保存世界</button><button id="new" class="primary">新建世界</button></div>
+</header>
+<main>
+<section class="toolbar" aria-label="时间与推进">
+<div class="time"><div class="eyebrow" id="term">世界时刻</div><h2 id="date">正在生成世界</h2></div>
+<div class="worldstats" id="worldstats"></div>
+<div class="progress">
+<div class="timebuttons">
+<button class="primary" id="play">▶　运行</button>
+<select aria-label="连续推进速度" id="speed"><option value="1">逐日</option><option value="5">五日</option><option value="10">十日</option><option value="30">三十日</option></select>
+<button data-days="0.25" title="推进六小时">+6 小时</button><button data-days="1">+1 日</button><button data-days="10">+10 日</button><button data-days="30">+30 日</button>
+</div>
+<div id="state" role="status">正在连接本机世界</div>
+</div>
+</section>
+<div id="comparison" hidden>
+<div class="tabs" id="branches"><button data-side="a" class="active">甲 · 基准</button><button data-side="b">乙 · 实验</button></div>
+<span id="branchLegend"></span><span id="delta"></span>
+</div>
+<div class="stage">
+<section id="geography" aria-label="世界地图">
+<canvas id="map" aria-label="选择地区或地点查看正在演化的世界"></canvas>
+<div class="layerbox">
+<div class="tabs" id="layers"><button class="active" data-layer="region">舆图</button><button data-layer="people">人口</button><button data-layer="grain">存粮</button><button data-layer="soil">水土</button><button data-layer="routes">通行</button></div>
+<div id="legend"></div>
+</div>
+<div class="zoom">
+<button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button><button id="fit" title="重置视野" aria-label="重置视野">⛶</button>
+</div>
+<div class="mapnote"><span id="extent"></span><span>参考地点与线路 · 无历史疆界</span></div>
+<div id="tip" hidden></div>
+<aside id="mapClock" aria-label="日内进度"><div><b id="clockText"></b><span id="toClose"></span></div><div class="clockTrack"><i></i></div></aside>
+</section>
+<aside id="inspector">
+<div class="placebar"><button class="plain" id="prev" aria-label="上一地区">‹</button><select id="area" aria-label="选择地区"></select><button class="plain" id="next" aria-label="下一地区">›</button></div>
+<div id="profile"></div>
+<nav class="tabs" id="topics"><button data-topic="home" class="active">民生</button><button data-topic="field">生产</button><button data-topic="trade">流通</button><button data-topic="office">政务</button></nav>
+<div id="facts"></div>
+</aside>
+</div>
+<section id="diary"><div class="diaryHead"><h3>世界纪事</h3><span id="since"></span><select id="scope" aria-label="纪事范围"><option value="all">全域</option><option value="local">所选地区</option></select></div><div id="moments"></div></section>
+</main>
+<dialog id="setup"><form id="startform">
+<div class="modalhead"><h2>新建世界</h2><button class="plain" type="button" data-close aria-label="关闭">×</button></div>
+<p>年份决定开局。世界运行后，人口、资源和各地的行动会接续发展，不按年份重置。</p>
+<div class="formrow"><label>开局年份<select name="year" id="year"></select></label>
+<label>种子 <input name="seed" id="seed" type="number" min="0" max="2147483647" required value="0"></label><button type="button" id="random">换一个</button></div>
+<label>运行方式<select id="factor" name="factor"><option value="">单一世界 · 自然演化</option><option value="pacing">双世界 · 家庭延后取粮上限</option><option value="storage">双世界 · 淮下游初始蓄水</option></select></label>
+<section id="vary" hidden><div><label for="amount" id="amountlabel"></label><strong id="amountText"></strong></div><input id="amount" type="range" min="1" max="100" value="33"></section>
+<p id="method"></p>
+<div class="note">新建会替换当前工作区，请先保存需要保留的世界。两组实验各自持有独立存档。</div>
+<div class="actions"><button type="button" data-close>返回</button><button class="primary" id="create" type="submit">生成世界</button></div>
+</form></dialog>
+<dialog id="intro">
+<div class="modalhead"><h2>怎样观察这个世界</h2><button class="plain" data-close aria-label="关闭">×</button></div>
+<p>从地图选地区，按运行让世界持续推进。暂停时会先走完已提交的一步。可以拖动地图、用滚轮放大，或从侧栏直接选地区。</p>
+<h3>先从一天看起</h3><p>按六小时看日内变化。日结后查看进食、劳动和迁居。三十日后查看首个经营期的产出、税令、役务与运送。经营期和公历月分开计算。</p>
+<h3>改变一个条件</h3><p>新建双世界。甲乙同年、同种子、同一进度，各自从开局演化。首差只看跟踪的地区数量变化。结果可以一致。</p>
+<h3>现有边界</h3><p>这是聚合地区的联动模拟。参考点没有独立的城镇账本。人数和粮银均为模型单位，尚未逐年按史料校准。地形取现代 GLOBE 高程。没有全球版图、完整个人生平、精确历史疆界或任意干预。观察者的全域视野不会交给世界中的人。</p>
+<p>存档会下载到本机。读档后从同一时刻继续，纪事和趋势从读档时重新记录。此进程只保存当前工作区，多个窗口共用。退出程序前请保存。</p>
+<button class="primary" data-close>知道了</button></dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

@@ -11,7 +11,34 @@ internal sealed record DayRow(int Day, long People, long Grain, long Consumed, l
     long Shortfall, long FieldSeconds, long Arrived, long Deaths, long Births,
     IReadOnlyDictionary<string, Area> Areas);
 internal sealed record Area(long People, long Grain, long Eaten, long Shortfall, long Water,
-    long FieldSeconds, long Arrived, long Left, long Births, long Deaths, long? Harvest);
+    long FieldSeconds, long Arrived, long Left, long Births, long Deaths, long? Harvest,
+    long WaterGap, long Capacity, long Care, long ShopSeconds, long GrainReceived, long Proceeds,
+    long PublicStaff, long? Deferred, long? Aid);
+
+internal sealed record Difference(int Day, string Region, string Measure, long? A, long? B)
+{
+    public static Difference? Between(DayRow a,DayRow b)
+    {
+        foreach (var (id,x) in a.Areas)
+        {
+            var y = b.Areas[id];
+            if (x == y) continue;
+            var changed = new (string Label, long? A, long? B)[] {
+                ("田间用水",x.Water,y.Water), ("田间缺水",x.WaterGap,y.WaterGap),
+                ("延后取粮",x.Deferred,y.Deferred), ("实食",x.Eaten,y.Eaten), ("缺食",x.Shortfall,y.Shortfall),
+                ("受赈进食",x.Aid,y.Aid), ("照护占用",x.Care,y.Care), ("可用整班",x.Capacity,y.Capacity),
+                ("农作人秒",x.FieldSeconds,y.FieldSeconds), ("作坊人秒",x.ShopSeconds,y.ShopSeconds),
+                ("期末产出",x.Harvest,y.Harvest), ("商粮签收",x.GrainReceived,y.GrainReceived),
+                ("回款",x.Proceeds,y.Proceeds), ("官署到岗",x.PublicStaff,y.PublicStaff),
+                ("存粮",x.Grain,y.Grain), ("出生",x.Births,y.Births), ("死亡",x.Deaths,y.Deaths),
+                ("迁入",x.Arrived,y.Arrived), ("迁出",x.Left,y.Left), ("人口",x.People,y.People)
+            };
+            foreach (var value in changed)
+                if (value.A!=value.B) return new(a.Day,id,value.Label,value.A,value.B);
+        }
+        return null;
+    }
+}
 
 internal sealed class Track
 {
@@ -49,10 +76,15 @@ internal sealed class Track
             string id=entry.Name;
             var h = entry.Value;
             var c = p["continuity"].GetProperty(id);
-            var harvest = p["work"].GetProperty(id).GetProperty("grainPosted");
+            var work = p["work"].GetProperty(id);
+            var harvest = work.GetProperty("grainPosted");
+            var ration = h.GetProperty("ration").GetProperty("Numbers");
+            long? Meal(string key) => ration.TryGetProperty(key,out var value) ? value.GetInt64() : null;
             areas.Add(id, new Area(h.N("people"),h.N("grain"),c.N("meals"),c.N("shortage"),
                 p["land"].GetProperty(id).N("used"),c.N("fieldSeconds"),h.N("inwards"),h.N("outwards"),
-                h.N("births"),h.N("deaths"),harvest.ValueKind==JsonValueKind.Null ? null : harvest.GetInt64()));
+                h.N("births"),h.N("deaths"),harvest.ValueKind==JsonValueKind.Null ? null : harvest.GetInt64(),
+                c.N("waterShortage"),h.N("capacity"),h.N("care"),c.N("shopSeconds"),work.N("grainReceived"),
+                work.N("receipts"),c.N("officePresent"),Meal("paced_grain"),Meal("relief_grain")));
         }
         return new(f.Day,n.N("people"),n.N("grain"),n.N("consumed"),n.N("produced"),
             p["balances"].N("regionalMealGap"),p["balances"].N("fieldSeconds"),
@@ -75,7 +107,7 @@ internal sealed class WorldDesk
     Track? b;
     JsonElement atlas;
     string revision = Guid.NewGuid().ToString("N");
-    int? firstDifference;
+    Difference? firstDifference;
 
     public WorldDesk()
     {
@@ -174,12 +206,8 @@ internal sealed class WorldDesk
                 throw;
             }
             if (b != null && firstDifference == null)
-                foreach (var (x,y) in a.Days.Zip(b.Days))
-                    if (x.Areas.Any(pair => pair.Value != y.Areas[pair.Key]))
-                    {
-                        firstDifference=x.Day;
-                        break;
-                    }
+                foreach (var (x,y) in a.Days.Zip(b.Days).Where(p => p.First.Day>left.Cursor.Second/World.SecondsPerDay))
+                    if ((firstDifference=Difference.Between(x,y))!=null) break;
             revision=Guid.NewGuid().ToString("N");
             return Snapshot(false);
         }
