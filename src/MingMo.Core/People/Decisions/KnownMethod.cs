@@ -38,6 +38,9 @@ namespace MingMo.Core.People.Decisions
         public string ConsentAddress { get; set; } = "";
         public string ConsentSubjectId { get; set; } = "";
 
+        internal CommittedDecisionNotice Introduction { get; set; }
+        internal string IntroducedEffect { get; set; } = "";
+
         internal DecisionOpportunity Propose(PersonalConcern motive, int day) => new DecisionOpportunity {
             Id = Id, Action = Action, TargetId = TargetId, PlaceId = PlaceId, GoalId = motive.Goal,
             Approach = "learned", BusinessKey = SourceId, FromDay = day, ThroughDay = day,

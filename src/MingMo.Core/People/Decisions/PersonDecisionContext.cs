@@ -26,6 +26,17 @@ namespace MingMo.Core.People.Decisions
         public IReadOnlyList<DecisionNotice> Notices { get; set; } = Array.Empty<DecisionNotice>();
         public DecisionCommitment Commitment { get; set; }
         public int RiskAversion { get; set; }
+
+        // Legacy relationships have no matter key. Keep all actual
+        // duties, receipts and constraints, without carrying a general
+        // opinion of somebody into an unrelated personal project.
+        internal PersonDecisionContext ForAgenda()
+        {
+            if (Relationships.Count == 0) return this;
+            var view = (PersonDecisionContext)MemberwiseClone();
+            view.Relationships = Array.Empty<KnownRelationship>();
+            return view;
+        }
     }
 
     public sealed class HouseholdDecisionInput

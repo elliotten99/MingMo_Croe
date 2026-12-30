@@ -37,15 +37,22 @@ namespace MingMo.Core.People.Decisions
         }
 
         public static AgendaDecision Think(PersonDecisionContext actor, AgendaState state,
-            IEnumerable<PersonalConcern> concerns, IEnumerable<KnownMethod> methods, int thoughtBudget = 32)
+            IEnumerable<PersonalConcern> concerns, IEnumerable<KnownMethod> methods, int thoughtBudget = 32) =>
+            Deliberate(actor, state, concerns, methods, thoughtBudget, null);
+
+        internal static AgendaDecision Deliberate(PersonDecisionContext actor, AgendaState state,
+            IEnumerable<PersonalConcern> concerns, IEnumerable<KnownMethod> methods, int thoughtBudget,
+            CommittedDecisionContext observer)
         {
             if (actor.ActorKind != DecisionActorKind.Person || actor.Day < 1 || thoughtBudget < 0)
                 throw new ArgumentException("Invalid resident or deliberation window");
             var next = state.Copy(actor.ActorId);
             var result = new AgendaDecision(next);
             if (actor.PlayerControlled) return result;
+            actor = actor.ForAgenda();
 
-            var repertoire = methods.OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
+            var repertoire = methods.Where(m => PersonalContacts.Available(m, observer))
+                .OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
             if (repertoire.Any(m => string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.Effect) ||
                 string.IsNullOrWhiteSpace(m.SourceId) || m.Hours < 0 || m.Risk < 0 ||
                 m.Requires.Any(string.IsNullOrWhiteSpace)) ||
@@ -137,7 +144,9 @@ namespace MingMo.Core.People.Decisions
                     // Only the first step is proposed. Later steps must be
                     // rediscovered after a real observation, on a new cut.
                     var first = path[0];
-                    var vote = PersonDecision.Select(actor, new[] { first.Propose(concern, actor.Day) });
+                    var option = first.Propose(concern, actor.Day);
+                    if (first.Introduction != null) PersonalContacts.Bind(option, first.Introduction.Notice);
+                    var vote = PersonDecision.Select(actor, new[] { option });
                     if (vote.Intent == null) { reason = "unavailable"; continue; }
                     if (vote.Evaluations.Single().Score < 0) { reason = "deferred"; continue; }
                     result.Intent = vote.Intent;
@@ -167,7 +176,11 @@ namespace MingMo.Core.People.Decisions
         // The caller supplies a real outcome. Knowledge requires an
         // unambiguous delivery to this resident referring to this attempt.
         public static AgendaState Observe(PersonDecisionContext actor, AgendaState state,
-            PersonActionIntent intent, PersonOutcomeEvidence outcome)
+            PersonActionIntent intent, PersonOutcomeEvidence outcome) =>
+            ReadOutcome(actor, state, intent, outcome, null);
+
+        internal static AgendaState ReadOutcome(PersonDecisionContext actor, AgendaState state,
+            PersonActionIntent intent, PersonOutcomeEvidence outcome, Func<string,DecisionReadPoint> receiptCut)
         {
             var next = state.Copy(actor.ActorId);
             if (intent == null || outcome == null || !next.PendingEffects.TryGetValue(intent.Id, out var effect))
@@ -183,7 +196,7 @@ namespace MingMo.Core.People.Decisions
                 ActorId = actor.ActorId, ActorKind = actor.ActorKind, Address = actor.Address,
                 Day = actor.Day, ReadAt = actor.ReadAt, Notices = notices
             };
-            var observed = PersonContinuity.AfterOutcome(reader, intent, outcome, ExperienceInterpretation.Uncertain, 0);
+            var observed = PersonContinuity.AfterOutcome(reader, intent, outcome, ExperienceInterpretation.Uncertain, 0, receiptCut);
             var memory = observed.Memory;
             if (memory == null) return next;
             next.PendingEffects.Remove(intent.Id);

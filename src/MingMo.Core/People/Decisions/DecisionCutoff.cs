@@ -63,6 +63,17 @@ namespace MingMo.Core.People.Decisions
             return PersonDecision.Select(actor, opportunities, command);
         }
 
+        public AgendaDecision Think(AgendaState state, IEnumerable<PersonalConcern> concerns,
+            IEnumerable<KnownMethod> methods, int thoughtBudget = 32) =>
+            PersonalAgenda.Deliberate(actor, state, concerns, methods, thoughtBudget, this);
+
+        public AgendaState ObserveAgenda(AgendaState state, PersonActionIntent intent, PersonOutcomeEvidence outcome)
+        {
+            if (!HasCommit(intent?.ReadAt)) return state.Copy(actor.ActorId);
+            return PersonalAgenda.ReadOutcome(actor, state, intent, outcome,
+                id => ancestry.Values.FirstOrDefault(stamp => actor.ReceiptCommittedAt(id, stamp)));
+        }
+
         public PersonContinuityResult AfterOutcome(PersonActionIntent intent, PersonOutcomeEvidence outcome,
             ExperienceInterpretation interpretation, int confidence)
         {
@@ -206,7 +217,7 @@ namespace MingMo.Core.People.Decisions
             });
         }
 
-        private static DecisionNotice Copy(DecisionNotice notice) => new DecisionNotice {
+        internal static DecisionNotice Copy(DecisionNotice notice) => new DecisionNotice {
             Id = notice.Id, Source = notice.Source, Recipient = notice.Recipient, Topic = notice.Topic, SubjectId = notice.SubjectId,
             SentDay = notice.SentDay, ReceivedDay = notice.ReceivedDay, ThroughDay = notice.ThroughDay,
             Status = notice.Status, Response = notice.Response, ReferenceId = notice.ReferenceId,

@@ -137,3 +137,9 @@ Check(extraneous.Intent == null, "An unrelated preparatory step concealed the re
 Console.WriteLine("PASS unused prerequisites cannot mask the time required for the real first step");
 AuthorityChecks.Run();
 KnowledgeChecks.Run();
+
+IntroductionChecks.Run();
+BoundFeedbackChecks.Run();
+ScopedJudgmentChecks.Run();
+MatterExperienceChecks.Run();
+PrivateThoughtChecks.Run();
