@@ -41,6 +41,10 @@ static class ConversationChecks
             && exchange.HeardReply("child") == "" && exchange.HeardReply("host").Length > 0
             && !exchange.HeardReply("host").Contains("打火") && exchange.Request.KnownBy("host") == PromiseState.None,
             "one reply, independent memories");
+        var replay = talk.Ask("d", site, "host", "guest", "lit", 20, replies: sound, spendMinute: false);
+        Expect(replay.Request == exchange.Request && replay.Reason == exchange.Reason
+            && replay.Response == exchange.Response && replay.HeardReply("host") == exchange.HeardReply("host")
+            && day.Now == start, "same utterance keeps the original reply and hearing");
         day.Elapse(1);
         Expect(day.Step("guest", site).Work.Complete && exchange.Request.KnownBy("near") == PromiseState.Kept
             && exchange.Request.KnownBy("child") == PromiseState.None, "knowledge follows verified work");

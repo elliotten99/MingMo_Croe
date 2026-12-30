@@ -108,6 +108,9 @@ namespace MingMo.Core.People.Agency
                 foreach (var pair in prior) day.Willing(pair.Key, purpose, pair.Value);
             }
             if (request == null) return null;
+            // Speech may return a prior utterance on replay. Its own new
+            // obligation must not retroactively change what was said.
+            if (request.Transcript != null) return request.Transcript;
             string opening = Say(trigger) + "，";
             if (complete)
             {
@@ -116,7 +119,7 @@ namespace MingMo.Core.People.Agency
                 opening += "能帮我" + Say(purpose) + "吗？";
             }
             else opening += "能不能……";
-            return new Exchange(request, opening, "你说的这件事，", decision.answer, decision.reason);
+            return request.Transcript = new Exchange(request, opening, "你说的这件事，", decision.answer, decision.reason);
         }
     }
 }

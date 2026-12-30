@@ -65,6 +65,7 @@ namespace MingMo.Core.People.Agency
         public Answer Reply { get; }
         public PromiseState State { get; private set; }
         public int? DoneAt { get; private set; }
+        internal Exchange Transcript { get; set; }
         internal string DoneAtPlace { get; private set; }
 
         public Reaction ReactionOf(string person) =>
