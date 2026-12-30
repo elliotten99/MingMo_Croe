@@ -63,10 +63,28 @@ static class Program
         Check(clock.Step("Lin", hall).Work.Method == "bank" && ask.State == PromiseState.Late
             && clock.Feedback("Qiu", "Lin") == PromiseState.Overdue, "late unseen repair");
         clock.Move("Qiu", "hall", "relative");
+        var next = new PracticeWorld("hall", "chill");
+        Check(clock.Ask("before", next, "Qiu", "Lin", "warm", clock.Now + 10) == null,
+            "unconfirmed old promise blocks another request");
         Check(clock.Inspect("night", "Qiu") && clock.Feedback("Qiu", "Lin") == PromiseState.Late
             && ask.KnownBy("Wu") == PromiseState.None, "evidence stays local");
         Check(lin.Work.Notice(hall).Count == 0, "closed");
-        Console.WriteLine($"night day={clock.Day} minute={clock.Now} result={ask.State} observed={clock.Feedback("Qiu","Lin")}");
+        var renewal = clock.Ask("after", next, "Qiu", "Lin", "warm", clock.Now + 10);
+        Check(renewal?.Reply == Answer.Accepted && renewal.State == PromiseState.Open,
+            "inspection allows a new agreement but cannot complete it");
+        next.Tool("flint");
+        next.Tool("coal");
+        clock.Move("Qiu", "yard", "relative");
+        lin.Window("warm", clock.Now + 10);
+        clock.Step("Lin", next);
+        clock.Step("Lin", next);
+        clock.Elapse(5);
+        Check(renewal.State == PromiseState.Kept && renewal.KnownBy("Qiu") == PromiseState.Overdue,
+            "on-time result unseen by absent requester");
+        clock.Move("Qiu", "hall", "relative");
+        Check(clock.Inspect("after", "Qiu") && clock.Feedback("Qiu", "Lin") == PromiseState.Kept,
+            "later inspection confirms timely performance");
+        Console.WriteLine($"night day={clock.Day} minute={clock.Now} first={ask.State} renewal={renewal.State} observed={clock.Feedback("Qiu","Lin")}");
     }
 
     static void Drainage()

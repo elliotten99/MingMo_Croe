@@ -121,7 +121,9 @@ static class FollowUp
             site.Tool("pole");
             if (i == 2) site.Tool("rock");
             var first = day.Step("m", site);
-            if (i == 2) Expect(first.Habitual, "established route");
+            if (i == 2)
+                Expect(first.Habitual && first.Work.Method == (abandon ? "weight" : "dig"),
+                    "check the learned opening before changing tools");
             if (abandon)
             {
                 site.RemoveTool("pole");
