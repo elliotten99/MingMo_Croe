@@ -20,7 +20,7 @@ namespace MingMo.Core.People.Agency
         private readonly HashSet<string> witnessed = new HashSet<string>();
 
         internal void Record(string source, int day, string trigger, string purpose,
-            string role, string place, string opening, bool success, bool independent)
+            string role, string place, string opening, bool success, bool independent, bool deliberate)
         {
             if (!witnessed.Add(source)) return;
             var key = (trigger, purpose, role, place);
@@ -33,6 +33,9 @@ namespace MingMo.Core.People.Agency
                 return;
             }
             if (!independent) return;
+            // Being left with only one tool is no evidence against a working habit.
+            if (!deliberate && history.Established != null && history.Established != opening
+                && !history.Failed.Contains(history.Established)) return;
             history.Failed.Remove(opening);
             if (history.Candidate != opening)
             {

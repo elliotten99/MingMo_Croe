@@ -15,6 +15,7 @@ static class Program
         Signal();
         Shelter();
         Independent.Run();
+        FollowUp.Run();
         Console.WriteLine("PASS offline agency + independent controls");
     }
 
@@ -96,6 +97,14 @@ static class Program
         Check(Habit() == "ditch" && Habit("marsh") == null, "place bound");
         time.Tomorrow();
         Check(Rain("five", "").Habitual, "habit applied in actual choice");
+        for (int i = 0; i < 2; i++)
+        {
+            var onlyBucket = new PracticeWorld("hill", "ponding");
+            onlyBucket.Tool("bucket");
+            Check(time.Step("Lin", onlyBucket).Work.Method == "bail", "forced alternative");
+            time.Tomorrow();
+        }
+        Check(Habit() == "ditch", "no opportunity to use the old technique");
         Rain("six", "bail");
         Check(Habit() == "ditch", "one departure");
         time.Tomorrow();

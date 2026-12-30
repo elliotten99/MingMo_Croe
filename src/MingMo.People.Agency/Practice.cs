@@ -144,7 +144,7 @@ namespace MingMo.Core.People.Agency
         public IReadOnlyList<Concern> Notice(PracticeWorld world) =>
             cares.Where(c => Open(world, c)).ToArray();
 
-        public WorkPlan Plan(PracticeWorld world, Concern concern, string preferred = "")
+        public WorkPlan Plan(PracticeWorld world, Concern concern, string preferred = "", string continuation = "")
         {
             if (!Open(world, concern)) return null;
             var known = methods.Values.Where(step => CanUse(world, step)).ToArray();
@@ -172,6 +172,13 @@ namespace MingMo.Core.People.Agency
 
             // Neither enumeration order nor route length decides between alternatives.
             var routes = Routes(concern.Purpose, 0).ToArray();
+            // Prefer a continuation only when it consumes this person's actual
+            // intermediate result, still present and usable in a complete route.
+            if (continuation.Length > 0)
+            {
+                var connected = routes.Where(r => world.Source(r.step.Requires) == continuation).ToArray();
+                if (connected.Length > 0) routes = connected;
+            }
             bool choice = routes.Length > 1;
             if (choice) routes = routes.Where(r => r.step.Method == preferred).ToArray();
             if (routes.Length != 1) return null;

@@ -6,7 +6,7 @@ namespace MingMo.Core.People.Agency
 {
     public enum Hearing { Missed, Partial, Clear }
     public enum Answer { None, Declined, Accepted }
-    public enum Reaction { Unaware, NeedsRest, Interested, Pass, Decline, Agree }
+    public enum Reaction { Unaware, NeedsRest, Interested, Pass, Decline, Agree, Silent }
     public enum PromiseState { None, Open, Kept, Overdue, Late }
 
     // The utterance is a snapshot. Moving, changing one's mind or hearing
@@ -17,7 +17,8 @@ namespace MingMo.Core.People.Agency
         readonly Dictionary<string, PromiseState> knowledge = new Dictionary<string, PromiseState>();
 
         internal Request(string id, string speaker, string addressee, string goal,
-            int now, int due, bool complete, Dictionary<string, Reaction> reactions)
+            int now, int due, bool complete, string condition, bool conditionMet, bool respond,
+            Dictionary<string, Reaction> reactions)
         {
             Id = id;
             Speaker = speaker;
@@ -26,13 +27,17 @@ namespace MingMo.Core.People.Agency
             AskedAt = now;
             Due = due;
             Complete = complete;
+            Condition = condition;
+            ConditionMet = conditionMet;
+            Respond = respond;
             this.reactions = reactions;
             switch (ReactionOf(addressee))
             {
                 case Reaction.Agree:
                     Reply = Answer.Accepted;
                     State = PromiseState.Open;
-                    foreach (string witness in reactions.Keys) knowledge[witness] = State;
+                    foreach (string witness in reactions.Keys)
+                        if (ReplyHeardBy(witness) == Answer.Accepted) knowledge[witness] = State;
                     break;
                 case Reaction.Decline:
                     Reply = Answer.Declined;
@@ -47,6 +52,9 @@ namespace MingMo.Core.People.Agency
         public int AskedAt { get; }
         public int Due { get; }
         public bool Complete { get; }
+        public string Condition { get; }
+        public bool ConditionMet { get; }
+        public bool Respond { get; }
         public Answer Reply { get; }
         public PromiseState State { get; private set; }
         public int? DoneAt { get; private set; }
@@ -57,6 +65,11 @@ namespace MingMo.Core.People.Agency
 
         public Hearing HeardBy(string person) =>
             !reactions.ContainsKey(person) ? Hearing.Missed : Complete ? Hearing.Clear : Hearing.Partial;
+
+        // Both turns happen in one local exchange. Even the initiator
+        // may be unable to hear the response they elicited.
+        public Answer ReplyHeardBy(string person) =>
+            HeardBy(person) == Hearing.Clear ? Reply : Answer.None;
 
         public PromiseState KnownBy(string person) =>
             knowledge.TryGetValue(person, out var result) ? result : PromiseState.None;
@@ -110,15 +123,19 @@ namespace MingMo.Core.People.Agency
         }
 
         public Request Ask(string id, string speaker, string addressee, string goal,
-            int now, int due, bool complete = true)
+            int now, int due, bool complete = true, string condition = "",
+            bool conditionMet = true, bool respond = true)
         {
             Key(speaker);
             Key(addressee);
             Key(goal);
+            if (condition != "" || !conditionMet) Key(condition);
             if (requests.TryGetValue(Key(id), out var old))
             {
                 if (old.Speaker == speaker && old.Addressee == addressee && old.Goal == goal &&
-                    old.AskedAt == now && old.Due == due && old.Complete == complete) return old;
+                    old.AskedAt == now && old.Due == due && old.Complete == complete &&
+                    old.Condition == condition && old.ConditionMet == conditionMet && old.Respond == respond)
+                    return old;
                 throw new ArgumentException("Conflicting utterance identity.", nameof(id));
             }
             if (speaker == addressee || !people.TryGetValue(speaker, out var source) || due < now)
@@ -132,9 +149,11 @@ namespace MingMo.Core.People.Agency
                 bool interested = willing.Contains((person, goal));
                 if (!complete) reactions[person] = Reaction.NeedsRest;
                 else if (person != addressee) reactions[person] = interested ? Reaction.Interested : Reaction.Pass;
-                else reactions[person] = interested ? Reaction.Agree : Reaction.Decline;
+                else if (!respond) reactions[person] = Reaction.Silent;
+                else reactions[person] = interested && conditionMet ? Reaction.Agree : Reaction.Decline;
             }
-            var request = new Request(id, speaker, addressee, goal, now, due, complete, reactions);
+            var request = new Request(id, speaker, addressee, goal, now, due, complete,
+                condition, conditionMet, respond, reactions);
             requests.Add(id, request);
             return request;
         }

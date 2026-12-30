@@ -51,9 +51,9 @@ namespace MingMo.Core.People.Agency
         private readonly Dictionary<string, Resident> people = new Dictionary<string, Resident>();
         private readonly Dictionary<Request, (PracticeWorld site, string trigger, string source)> terms =
             new Dictionary<Request, (PracticeWorld, string, string)>();
-        private readonly Dictionary<(Resident person, string source, string purpose),
-            (string opening, string role, bool independent)> started =
-            new Dictionary<(Resident, string, string), (string, string, bool)>();
+        private readonly Dictionary<(Resident person, PracticeWorld site, string source, string trigger, string purpose),
+            (string opening, string role, bool independent, bool deliberate, string product)> started =
+            new Dictionary<(Resident, PracticeWorld, string, string, string), (string, string, bool, bool, string)>();
 
         public int Now { get; private set; }
         public int Day => Now / 1440;
@@ -93,12 +93,13 @@ namespace MingMo.Core.People.Agency
         // The caller provides whom to approach. A request needs a witnessed, still
         // unmet concern. After a missed promise the speaker first seeks confirmation.
         public Request Ask(string id, PracticeWorld site, string speaker, string other,
-            string purpose, int due, bool complete = true)
+            string purpose, int due, bool complete = true, string condition = "", bool respond = true)
         {
             var needs = people[speaker].Work.Notice(site).Where(n => n.Purpose == purpose).ToArray();
             if (needs.Length != 1 || Feedback(speaker, other) == PromiseState.Overdue) return null;
             var need = needs[0];
-            var request = speech.Ask(id, speaker, other, purpose, Now, due, complete);
+            var request = speech.Ask(id, speaker, other, purpose, Now, due, complete,
+                condition, condition == "" || site.Has(condition), respond);
             if (!terms.ContainsKey(request)) terms.Add(request, (site, need.Trigger, site.Source(need.Trigger)));
             Elapse(1);
             return request;
@@ -132,11 +133,16 @@ namespace MingMo.Core.People.Agency
             TimedConcern Consider(Concern n)
             {
                 string recalled = actor.Habits.Recall(n.Trigger, n.Purpose, actor.Role, site.Place);
-                var plan = work.Plan(site, n, tryMethod.Length > 0 ? tryMethod : recalled);
+                started.TryGetValue((actor, site, site.Source(n.Trigger), n.Trigger, n.Purpose), out var previous);
+                var plan = work.Plan(site, n, tryMethod.Length > 0 ? tryMethod : recalled,
+                    tryMethod.Length > 0 ? "" : previous.product ?? "");
                 plans[n.Purpose] = plan;
                 int due = actor.Windows.TryGetValue(n.Purpose, out var window) ? window.due : int.MaxValue;
                 foreach (var promise in pending.Where(r => r.Goal == n.Purpose && r.State == PromiseState.Open))
-                    due = Math.Min(due, promise.Due);
+                    // A promise constrains order while timely performance remains possible.
+                    // Missing that window does not forbid starting a late repair.
+                    if (plan != null && (long)Now + plan.Minutes <= promise.Due)
+                        due = Math.Min(due, promise.Due);
                 return new TimedConcern(n.Purpose, plan?.Minutes ?? 0, due, plan != null, window.objection);
             }
 
@@ -148,22 +154,31 @@ namespace MingMo.Core.People.Agency
             var chosen = plans[choice.First];
             var goal = chosen.Need;
             string source = chosen.TriggerSource;
-            var key = (actor, source, goal.Purpose);
+            var key = (actor, site, source, goal.Trigger, goal.Purpose);
             bool automatic = chosen.UsedPreference && tryMethod.Length == 0;
             bool independent = !automatic && !commanded;
             if (!started.TryGetValue(key, out var path))
-                path = (chosen.Method, actor.Role, independent);
+                path = (chosen.Method, actor.Role, independent, chosen.UsedPreference, null);
+            else if (path.product != chosen.InputSource)
+            {
+                path.opening = chosen.Method;
+                path.deliberate = chosen.UsedPreference;
+            }
             path.independent &= independent && path.role == actor.Role;
 
             var result = site.Try(work, chosen);
             Elapse(result.Minutes);
-            if (result.Success && !result.Complete) started[key] = path;
+            if (result.Success && !result.Complete)
+            {
+                path.product = site.Source(chosen.Step.Produces);
+                started[key] = path;
+            }
             else
             {
                 started.Remove(key);
                 if (result.Minutes > 0)
-                    actor.Habits.Record(source, Day, goal.Trigger, goal.Purpose, actor.Role, site.Place,
-                        result.Success ? path.opening : result.Method, result.Complete, path.independent);
+                    actor.Habits.Record(source, Day, goal.Trigger, goal.Purpose, path.role, site.Place,
+                        path.opening, result.Complete, path.independent, path.deliberate);
                 if (result.Complete)
                     foreach (var promise in pending.Where(r => r.Goal == goal.Purpose))
                         speech.Fulfill(promise.Id, id, goal.Purpose, Now);

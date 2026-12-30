@@ -4,6 +4,6 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/MingMo.Core/MingMo.Core.csproj" />
+    <ProjectReference Include="../../src/MingMo.People.Agency/MingMo.People.Agency.csproj" />
   </ItemGroup>
 </Project>
