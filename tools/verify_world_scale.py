@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-from core_source_inventory import core_source_digest_from_sources, core_source_files
+from core_source_inventory import core_source_digest_from_sources, rule_sources, has_agency, AGENCY
 
 
 def main():
@@ -41,16 +41,18 @@ def main():
     def git(*args):return subprocess.check_output(['git','-C',str(tree),*args])
     commit=git('rev-parse',a.revision+'^{commit}').decode().strip()
     core_prefix='src/MingMo.Core/'
+    agency_prefix='src/'+AGENCY+'/'
     if a.working_tree:
-        sources={core_prefix+relative:data for relative,f in core_source_files(tree/'src/MingMo.Core')
-                 for data in (f.read_bytes(),)}
+        sources={f.relative_to(tree).as_posix():f.read_bytes() for _,f in rule_sources(tree/'src/MingMo.Core')}
     else:
-        names=git('ls-tree','-r','--name-only',commit,'src/MingMo.Core').decode().splitlines()
-        sources={n[len('src/MingMo.Core/'):]:git('show',commit+':'+n)
-                 for n in names if n.startswith(core_prefix) and n.endswith('.cs')
+        roots=[core_prefix]
+        if has_agency(git('show',commit+':'+core_prefix+'MingMo.Core.csproj')):
+            roots.append(agency_prefix)
+        names=git('ls-tree','-r','--name-only',commit,*roots).decode().splitlines()
+        sources={n:git('show',commit+':'+n) for n in names if n.endswith('.cs')
                  and '/obj/' not in n and '/bin/' not in n}
-        sources={core_prefix+name:data for name,data in sources.items()}
-    relative_sources={name[len(core_prefix):]:data for name,data in sources.items()}
+    relative_sources={name.removeprefix(core_prefix) if name.startswith(core_prefix)
+                      else name.removeprefix('src/'):data for name,data in sources.items()}
     declared=re.search(rb'Sha256\s*=\s*"([a-f0-9]{64})"',sources[core_prefix+'SourceIdentity.cs']).group(1).decode()
     if core_source_digest_from_sources(relative_sources.items())!=declared:raise ValueError('Source snapshot identity mismatch')
     if a.working_tree and any((tree/n).read_bytes()!=data for n,data in sources.items()):raise ValueError('Source changed while freezing input')
@@ -61,9 +63,10 @@ def main():
     (out/'source-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     cases=[]
     with tempfile.TemporaryDirectory(prefix='mingmo-headless-scale-') as d:
-        d=Path(d);files=[]
+        d=Path(d);files=[];agency_files=[]
         for name,data in sources.items():
-            f=d/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data);files.append(f)
+            f=d/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)
+            (agency_files if name.startswith(agency_prefix) else files).append(f)
         probe_relative=Path('tests/MingMo.Tests')/probe.name
         f=d/probe_relative;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(probe.read_bytes());files.append(f)
         if a.asset_checks:
@@ -71,7 +74,13 @@ def main():
             (out/'source-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
         exe=d/'probe.dll'
         command=[str(dotnet),str(csc),'-nologo','-langversion:8.0','-optimize+','-target:exe','-main:MingMo.Tests.'+('BuildingAssetChecks' if a.asset_checks else 'MacroScaleProbe'),'-out:'+str(exe)]
-        command+=['-reference:'+str(r) for r in sorted(ref.glob('*.dll'))]+[str(f) for f in files]
+        framework=['-reference:'+str(r) for r in sorted(ref.glob('*.dll'))]
+        if agency_files:
+            assembly=d/(AGENCY+'.dll')
+            subprocess.run([str(dotnet),str(csc),'-nologo','-langversion:8.0','-optimize+',
+                            '-target:library','-out:'+str(assembly),*framework,*map(str,agency_files)],check=True)
+            command.append('-reference:'+str(assembly))
+        command+=framework+[str(f) for f in files]
         built=subprocess.run(command,capture_output=True);(out/'build.stdout').write_bytes(built.stdout);(out/'build.stderr').write_bytes(built.stderr)
         if built.returncode:raise RuntimeError('Real C# probe compilation failed; inspect build output')
         (d/'probe.runtimeconfig.json').write_text(json.dumps({'runtimeOptions':{'tfm':'net8.0','framework':{'name':'Microsoft.NETCore.App','version':ref.parents[1].name}}}))

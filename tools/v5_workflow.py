@@ -77,7 +77,7 @@ PEOPLE = {
     "Nature": "p21-health p14-care-work-window arrival-presence arrival-office-booking",
     "Decision": "default",
 }
-COMMON = ("src/MingMo.Core/", "tools/v5_workflow.py", "tools/core_identity.py",
+COMMON = ("src/MingMo.Core/", "src/MingMo.People.Agency/", "tools/v5_workflow.py", "tools/core_identity.py",
           "tools/core_source_inventory.py")
 BUILD = ("dotnet", "build", "-c", "Release")
 RUN = ("dotnet", "run", "-c", "Release", "--project")

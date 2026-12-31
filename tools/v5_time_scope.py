@@ -210,9 +210,14 @@ def probe(current):
         root = Path(tmp)
         # Use only the selected snapshot, never stale bin/obj in another lane.
         if current:
-            paths = [str(p.relative_to(coverage.ROOT)) for p in (coverage.ROOT / CORE).rglob("*.cs")
-                     if not {"bin", "obj"}.intersection(p.parts)]
-            paths.append(CORE + "/MingMo.Core.csproj")
+            if __package__:
+                from .core_source_inventory import rule_roots, core_source_files
+            else:
+                from core_source_inventory import rule_roots, core_source_files
+            paths = []
+            for _, folder in rule_roots(coverage.ROOT / CORE):
+                paths.extend(p.relative_to(coverage.ROOT).as_posix() for _, p in core_source_files(folder))
+                paths.append((folder / (folder.name + ".csproj")).relative_to(coverage.ROOT).as_posix())
         else:
             paths = coverage.git("ls-tree", "-r", "--name-only", BASE, CORE).decode().splitlines()
         for name in ["NuGet.Config", *paths]:

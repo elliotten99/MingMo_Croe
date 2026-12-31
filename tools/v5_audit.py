@@ -20,7 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from core_source_inventory import core_source_digest, core_source_files
+from core_source_inventory import core_source_digest, core_source_files, rule_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = "MingMo.V5AuditChecks"
@@ -81,16 +81,20 @@ def build(source, dest, frozen):
     core = dest / "src" / "MingMo.Core"
     host = dest / "tests" / PROBE
     host.mkdir(parents=True)
-    for name, path in core_source_files(original):
-        (core / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, core / name)
+    for _, folder in rule_roots(original):
+        target = core.parent / folder.name
+        target.mkdir(parents=True, exist_ok=True)
+        project = folder.name + ".csproj"
+        shutil.copyfile(folder / project, target / project)
+        for name, path in core_source_files(folder):
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target / name)
     # Same normalized paths and LF bytes as core_identity.py. The generated
     # constant is outside that hash, so also check the running assembly below.
     digest = core_source_digest(core)
     if frozen and digest != BASE_RULES:
         raise Difference(f"expected C {BASE_COMMIT} core {BASE_RULES}, found {digest}")
     project = "MingMo.Core.csproj"
-    shutil.copyfile(original / project, core / project)
     project_hash = hashlib.sha256((core / project).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     if frozen and project_hash != BASE_PROJECT:
         raise Difference("unexpected frozen project file")

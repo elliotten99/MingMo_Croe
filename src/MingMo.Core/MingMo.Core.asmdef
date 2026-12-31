@@ -1,7 +1,8 @@
 {
   "name": "MingMo.Core",
   "rootNamespace": "MingMo.Core",
-  "references": [],
+  "references": ["MingMo.People.Agency"],
+  "overrideReferences": true,
   "autoReferenced": true,
   "noEngineReferences": true
 }

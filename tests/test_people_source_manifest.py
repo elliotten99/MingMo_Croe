@@ -71,6 +71,33 @@ class CoreSourceInventoryTests(unittest.TestCase):
         self.write("People/Decisions/Decision.cs", "decision")
         self.assertNotEqual(core_source_digest(self.core), before_new_file)
 
+    def test_agency_is_a_separate_root_only_for_linked_builds(self) -> None:
+        self.write("People/A.cs", "one")
+        self.write("MingMo.Core.csproj", "<Project />")
+        core_only = core_source_digest(self.core)
+        agency = self.core.parent / "MingMo.People.Agency"
+        agency.mkdir()
+        (agency / "MingMo.People.Agency.csproj").write_text("<Project />")
+        (agency / "MingMo.People.Agency.asmdef").write_text("{}")
+        source = agency / "A.cs"
+        source.write_text("two")
+        self.assertEqual(core_source_digest(self.core), core_only)
+        self.write("MingMo.Core.csproj", (ROOT/"src/MingMo.Core/MingMo.Core.csproj").read_text())
+        both = core_source_digest(self.core)
+        self.assertNotEqual(both, core_only)
+        source.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Missing Unity"):
+            unity_source_entries(self.core)
+        self.write("MingMo.Core.asmdef", "{}")
+        self.write("link.xml", "<linker/>")
+        self.assertNotEqual(core_source_digest(self.core), both)
+        package = dict(unity_source_entries(self.core))
+        self.assertEqual(package["unity/Runtime/MingMo.People.Agency/A.cs"], source)
+        self.assertIn("unity/Runtime/MingMo.People.Agency/MingMo.People.Agency.asmdef", package)
+        self.write("MingMo.People.Agency/A.cs", "duplicate")
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            core_source_digest(self.core)
+
     def test_generated_bin_and_obj_sources_are_excluded(self) -> None:
         self.write("People/Nature/Resident.cs", "production")
         self.write("People/bin/Generated.cs", "binary output")

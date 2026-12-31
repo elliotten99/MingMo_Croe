@@ -47,6 +47,20 @@ namespace MingMo.Core
             if(target<ElapsedSeconds || target>(long)int.MaxValue*SecondsPerDay)
                 throw new ArgumentOutOfRangeException(nameof(target));
             if(target==ElapsedSeconds)return;
+            if (town == null) MoveClock(target, journal);
+            else
+            {
+                while (ElapsedSeconds < target)
+                {
+                    var cut = town.Prepare(ElapsedSeconds, target);
+                    MoveClock(cut, journal);
+                    town.Publish(cut);
+                }
+            }
+        }
+
+        private void MoveClock(long target, List<Record> journal)
+        {
             int last=(int)(target/SecondsPerDay);
             if(last>Day)AdvanceDays(last,journal);
             int stop=(int)(target%SecondsPerDay);

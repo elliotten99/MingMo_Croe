@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace MingMo.People.Agency.Living
+{
+    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify }
+    public enum ClauseStage { Consent, Start, Maintain, Finish }
+
+    public sealed class Clause
+    {
+        public ClauseStage Stage { get; }
+        public string Fact { get; }
+
+        public Clause(ClauseStage stage, string fact)
+        {
+            if (!Enum.IsDefined(typeof(ClauseStage), stage) || string.IsNullOrWhiteSpace(fact))
+                throw new ArgumentException("Specify the fact and when it matters.");
+            Stage = stage;
+            Fact = fact;
+        }
+
+        internal string Words => Stage switch
+        {
+            ClauseStage.Consent => "眼下得是" + Fact,
+            ClauseStage.Start => "动手时得是" + Fact,
+            ClauseStage.Maintain => "从头到尾都得是" + Fact,
+            _ => "完工时得是" + Fact
+        };
+    }
+
+    // The host holds the intended referent. Only the audible description
+    // crosses into a listener's memory; the actual object key never does.
+    public sealed class Utterance
+    {
+        public long Id { get; }
+        public long Speaker { get; }
+        public long To { get; }
+        public long At { get; }
+        public Saying Kind { get; }
+        public long Target { get; }
+        public string Name { get; }
+        public string Action { get; }
+        public long? Due { get; }
+        public Clause Clause { get; }
+        public long? Reference { get; }
+        public IReadOnlyList<string> Parts { get; }
+        public bool Complete { get; }
+        public string Text => string.Concat(Parts);
+
+        public Utterance(long id, long speaker, long to, long at, Saying kind, long target,
+            string name, string action, long? due = null, Clause clause = null, int? spoken = null,
+            long? reference = null)
+        {
+            if (id <= 0 || speaker <= 0 || to <= 0 || at < 0 || target <= 0 || due < 0 ||
+                reference <= 0 || reference == id || string.IsNullOrWhiteSpace(name) ||
+                string.IsNullOrWhiteSpace(action))
+                throw new ArgumentException("Expected positive identities, nonnegative time and explicit words.");
+            Id = id;
+            Speaker = speaker;
+            To = to;
+            At = at;
+            Kind = kind;
+            Target = target;
+            Name = name;
+            Action = action;
+            Due = due;
+            Clause = clause;
+            Reference = reference;
+            var parts = new List<string> { name + "，", action + "，" };
+            if (due.HasValue)
+            {
+                long second = due.Value;
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "最迟第{0}日{1:D2}时{2:D2}分{3:D2}秒，",
+                    second / 86400 + 1, second / 3600 % 24, second / 60 % 60, second % 60));
+            }
+            if (clause != null) parts.Add(clause.Words + "，");
+            parts.Add(kind switch
+            {
+                Saying.Ask => "能劳你帮忙吗？",
+                Saying.Hint => "有人搭把手就好了。",
+                Saying.Acknowledge => "我听见了。",
+                Saying.Accept => "这事我应下了。",
+                Saying.Refuse => "我不能应你。",
+                Saying.Clarify => "你说的是这一件吗？",
+                _ => throw new ArgumentOutOfRangeException(nameof(kind))
+            });
+            int count = spoken ?? parts.Count;
+            if (count < 0 || count > parts.Count) throw new ArgumentOutOfRangeException(nameof(spoken));
+            Parts = Array.AsReadOnly(parts.Take(count).ToArray());
+            Complete = count == parts.Count;
+        }
+
+        public Utterance Prefix(int spoken)
+        {
+            if (spoken > Parts.Count) throw new ArgumentOutOfRangeException(nameof(spoken));
+            return new Utterance(Id, Speaker, To, At, Kind, Target, Name, Action, Due, Clause, spoken, Reference);
+        }
+    }
+
+    public sealed class HearingRecord
+    {
+        public long Id { get; }
+        public long Speaker { get; }
+        public long ListenerId { get; }
+        public long To { get; }
+        public long At { get; }
+        public IReadOnlyList<string> Parts { get; }
+        public string Text => string.Concat(Parts);
+        public bool Complete { get; }
+        public string Name { get; }
+        public long? Target { get; }
+        public Saying? Kind { get; }
+        public string Action { get; }
+        public long? Due { get; }
+        public Clause Clause { get; }
+
+        internal HearingRecord(long listener, Utterance line, string[] parts, long? target)
+        {
+            Id = line.Id;
+            Speaker = line.Speaker;
+            ListenerId = listener;
+            To = line.To;
+            At = line.At;
+            Parts = Array.AsReadOnly(parts);
+            bool Heard(int index) => index < parts.Length && parts[index].Length != 0;
+            Complete = line.Complete && parts.All(part => part.Length != 0);
+            if (Heard(0))
+            {
+                Name = line.Name;
+                Target = target;
+            }
+            if (Heard(1)) Action = line.Action;
+            if (line.Due.HasValue && Heard(2)) Due = line.Due;
+            if (Heard(line.Due.HasValue ? 3 : 2)) Clause = line.Clause;
+            if (Complete) Kind = line.Kind;
+        }
+    }
+
+    public sealed class ReplyPlan
+    {
+        readonly HearingRecord basis;
+        public Saying Kind { get; }
+        public string Reason { get; }
+
+        internal ReplyPlan(HearingRecord heard, Saying kind, string reason)
+        {
+            basis = heard;
+            Kind = kind;
+            Reason = reason;
+        }
+
+        // Neither the grounds for the choice nor the petitioner's deadline
+        // and qualifications become words by implication.
+        public Utterance Say(long id, long at, long? due = null, Clause clause = null, int? spoken = null)
+        {
+            if (at < basis.At) throw new ArgumentOutOfRangeException(nameof(at));
+            return new Utterance(id, basis.ListenerId, basis.Speaker, at, Kind, basis.Target.Value,
+                basis.Name, basis.Action, due, clause, spoken, basis.Id);
+        }
+    }
+
+    public sealed class Listener
+    {
+        readonly Dictionary<string, long> names = new Dictionary<string, long>();
+        readonly Dictionary<string, (bool cares, bool capable, long seconds)> skills =
+            new Dictionary<string, (bool, bool, long)>();
+        readonly HashSet<string> seen = new HashSet<string>();
+        readonly Dictionary<(long speaker, string action), bool> experience =
+            new Dictionary<(long, string), bool>();
+        readonly Dictionary<long, HearingRecord> memory = new Dictionary<long, HearingRecord>();
+
+        public long Person { get; }
+
+        public Listener(long person)
+        {
+            if (person <= 0) throw new ArgumentOutOfRangeException(nameof(person));
+            Person = person;
+        }
+
+        public Listener Copy()
+        {
+            var copy = new Listener(Person);
+            foreach (var pair in names) copy.names.Add(pair.Key, pair.Value);
+            foreach (var pair in skills) copy.skills.Add(pair.Key, pair.Value);
+            copy.seen.UnionWith(seen);
+            foreach (var pair in experience) copy.experience.Add(pair.Key, pair.Value);
+            // Hearing records are immutable. A longer prefix replaces the entry.
+            foreach (var pair in memory) copy.memory.Add(pair.Key, pair.Value);
+            return copy;
+        }
+
+        public void Recognize(string name, long target)
+        {
+            if (target <= 0 || string.IsNullOrWhiteSpace(name)) throw new ArgumentException();
+            names[name] = target;
+        }
+
+        public void Learn(string action, bool cares, bool capable, long seconds)
+        {
+            if (seconds <= 0 || string.IsNullOrWhiteSpace(action)) throw new ArgumentException();
+            skills[action] = (cares, capable, seconds);
+        }
+
+        public void Witness(string fact, bool present = true)
+        {
+            if (string.IsNullOrWhiteSpace(fact)) throw new ArgumentException(nameof(fact));
+            if (present) seen.Add(fact);
+            else seen.Remove(fact);
+        }
+
+        public void Remember(long speaker, string action, bool reliable)
+        {
+            if (speaker <= 0 || string.IsNullOrWhiteSpace(action)) throw new ArgumentException();
+            experience[(speaker, action)] = reliable;
+        }
+
+        public HearingRecord Hear(Utterance line, params int[] masked)
+        {
+            memory.TryGetValue(line.Id, out var prior);
+            if (prior != null && (line.Speaker != prior.Speaker || line.To != prior.To || line.At != prior.At))
+                throw new ArgumentException("The same utterance cannot change participants or time.");
+            int kept = prior?.Parts.Count ?? 0;
+            if (prior != null && kept >= line.Parts.Count) return prior;
+            var parts = line.Parts.ToArray();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i < kept)
+                {
+                    if (prior.Parts[i].Length != 0 && parts[i] != prior.Parts[i])
+                        throw new ArgumentException("An audible phrase changed on replay.");
+                    parts[i] = prior.Parts[i];
+                }
+                else if (Array.IndexOf(masked, i) >= 0) parts[i] = "";
+            }
+            long? target = prior?.Target;
+            if (kept == 0 && parts.Length > 0 && parts[0].Length != 0 &&
+                names.TryGetValue(line.Name, out var known)) target = known;
+            return memory[line.Id] = new HearingRecord(Person, line, parts, target);
+        }
+
+        public ReplyPlan Decide(HearingRecord heard, long now, long freeAt)
+        {
+            if (now < 0 || freeAt < 0 || now < heard.At) throw new ArgumentOutOfRangeException();
+            if (heard.ListenerId != Person || heard.To != Person || !heard.Complete ||
+                heard.Kind != Saying.Ask || !heard.Target.HasValue) return null;
+            ReplyPlan Refuse(string reason) => new ReplyPlan(heard, Saying.Refuse, reason);
+            if (!skills.TryGetValue(heard.Action, out var skill)) return null;
+            if (!skill.cares) return Refuse("no_interest");
+            if (!skill.capable) return Refuse("no_means");
+            if (experience.TryGetValue((heard.Speaker, heard.Action), out bool trusted) && !trusted)
+                return Refuse("prior_experience");
+            if (heard.Clause?.Stage == ClauseStage.Consent && !seen.Contains(heard.Clause.Fact))
+                return Refuse("unconfirmed");
+            if (heard.Due.HasValue && heard.Due.Value - Math.Max(now, freeAt) < skill.seconds)
+                return Refuse("insufficient_time");
+            return new ReplyPlan(heard, Saying.Accept, "willing_and_able");
+        }
+    }
+}

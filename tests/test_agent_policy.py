@@ -128,10 +128,11 @@ class AgentPolicyTests(unittest.TestCase):
                 "mingmo_core/world.py": "# fixture",
                 "tools/check_opening_migration.py": "# fixture",
                 "tests/MingMo.Tests/fixtures/pr7-day33.json": "{}",
-                "src/MingMo.Core/MingMo.Core.asmdef": '{"references":[],"noEngineReferences":true}',
-                "src/MingMo.Core/MingMo.Core.csproj": (
-                    "<Project><TargetFramework>netstandard2.1</TargetFramework>"
-                    "<LangVersion>8.0</LangVersion></Project>"),
+                "src/MingMo.Core/link.xml": (ROOT / "src/MingMo.Core/link.xml").read_text(),
+                **{str(file.relative_to(ROOT)): file.read_text(encoding="utf-8")
+                   for name in ("MingMo.Core", "MingMo.People.Agency")
+                   for suffix in (".asmdef", ".csproj")
+                   for file in [ROOT / "src" / name / (name + suffix)]},
                 "src/MingMo.Cli/MingMo.Cli.csproj": (
                     "<Project><TargetFramework>net8.0</TargetFramework>"
                     '<ProjectReference Include="../MingMo.Core/MingMo.Core.csproj" /></Project>'),
@@ -143,7 +144,27 @@ class AgentPolicyTests(unittest.TestCase):
             subprocess.run(["git", "-C", str(project), "init", "-q"], check=True)
             subprocess.run(["git", "-C", str(project), "add", "."], check=True)
             self.assertEqual(self.cli("--root", str(project), "lint").returncode, 0)
+            core = "src/MingMo.Core/MingMo.Core.csproj"
+            agency = "src/MingMo.People.Agency/MingMo.People.Agency.csproj"
+            def extra(rel, item):
+                return files[rel].replace("</Project>", "<ItemGroup>" + item + "</ItemGroup></Project>")
+            for rel in (core, agency):
+                for item in ('<PackageReference Include="external" />', '<Reference Include="dll" />',
+                             '<FrameworkReference Include="other" />', '<ProjectReference Include="../MingMo.Core/MingMo.Core.csproj" />',
+                             '<ProjectReference Include="../MingMo.People.Agency/MingMo.People.Agency.csproj" />'):
+                    target = project / rel
+                    target.write_text(extra(rel, item), encoding="utf-8")
+                    self.assertNotEqual(self.cli("--root", str(project), "lint").returncode, 0, item)
+                    target.write_text(files[rel], encoding="utf-8")
             for rel, changed, diagnostic in (
+                ("src/MingMo.Core/link.xml", "<linker />", "Unity linker"),
+                (core.replace("csproj","asmdef"), files[core.replace("csproj","asmdef")].replace(
+                    "{", '{"includePlatforms":["Editor"],'), "Unity assembly"),
+                (core, files[core].replace("../MingMo.People.Agency/", "../Other/"), "dependency"),
+                (agency, files[agency].replace("8.0", "9.0"), "language version"),
+                (agency, files[agency].replace("netstandard2.1", "net8.0"), "TFM"),
+                (agency.replace("csproj", "asmdef"), files[agency.replace("csproj", "asmdef")].replace(
+                    '[]', '["MingMo.Core"]'), "Unity assembly"),
                 ("AGENTS.md", "[missing](missing.md)", "missing local link target"),
                 ("src/MingMo.Core/MingMo.Core.csproj",
                  "<Project><TargetFramework>net8.0</TargetFramework></Project>", "Core TFM"),

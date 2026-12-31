@@ -16,9 +16,9 @@ import subprocess
 import sys
 
 if __package__:
-    from .core_source_inventory import core_source_files
+    from .core_source_inventory import rule_sources
 else:
-    from core_source_inventory import core_source_files
+    from core_source_inventory import rule_sources
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS / "V6CommitmentAudit"
@@ -36,7 +36,7 @@ def build():
 
 def scan(tool, root):
     sources = {name: path.read_text(encoding="utf-8-sig")
-               for name, path in core_source_files(root)}
+               for name, path in rule_sources(root)}
     proc = subprocess.run(["dotnet", tool], input=json.dumps(sources).encode(),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if proc.returncode:

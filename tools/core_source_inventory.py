@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Iterable
 
@@ -43,23 +44,58 @@ def core_source_digest_from_sources(sources: Iterable[tuple[str, bytes]]) -> str
     return digest.hexdigest()
 
 
+AGENCY = "MingMo.People.Agency"
+CLI_FILES = ("MingMo.Cli.dll", "MingMo.Core.dll", AGENCY + ".dll",
+             "MingMo.Cli.deps.json", "MingMo.Cli.runtimeconfig.json")
+
+
+def has_agency(project: bytes) -> bool:
+    """Old frozen cores can have a sibling prototype that they never used."""
+    refs = list(ET.fromstring(project).iter("ProjectReference"))
+    if not refs:
+        return False
+    if len(refs) != 1 or refs[0].attrib != {"Include": f"../{AGENCY}/{AGENCY}.csproj"}:
+        raise ValueError("Unexpected rule project reference")
+    return True
+
+
+def rule_roots(core_root: Path) -> list[tuple[str, Path]]:
+    roots = [("", core_root)]
+    project = core_root / "MingMo.Core.csproj"
+    if project.is_file() and has_agency(project.read_bytes()):
+        agency = core_root.parent / AGENCY
+        if agency.is_symlink() or not (agency / (AGENCY + ".csproj")).is_file():
+            raise ValueError("Missing local Agency project")
+        if (core_root / AGENCY).exists():
+            raise ValueError("Agency source prefix is reserved")
+        roots.append((AGENCY + "/", agency))
+    return roots
+
+
+def rule_sources(core_root: Path) -> list[tuple[str, Path]]:
+    return [(prefix + name, path) for prefix, root in rule_roots(core_root)
+            for name, path in core_source_files(root)]
+
+
 def core_source_digest(core_root: Path) -> str:
-    """Hash normalized source bytes, excluding only the root generated identity."""
+    """Fingerprint the complete rule source set, preserving single-core hashes."""
     return core_source_digest_from_sources(
-        (relative, path.read_bytes()) for relative, path in core_source_files(core_root)
+        (relative, path.read_bytes()) for relative, path in rule_sources(core_root)
     )
 
 
 def unity_source_entries(core_root: Path) -> list[tuple[str, Path]]:
-    """Return collision-free package destinations preserving source hierarchy."""
-    root = Path(core_root).resolve(strict=True)
-    entries = [(f"unity/Runtime/{relative}", path)
-               for relative, path in core_source_files(root)]
-    for name in ("MingMo.Core.asmdef", "link.xml"):
-        path = root / name
-        if path.is_file():
-            entries.append((f"unity/Runtime/{name}", path))
-    destinations = [name for name, _ in entries]
-    if len(destinations) != len(set(destinations)):
-        raise ValueError("Duplicate Unity source package destination")
+    entries = [("unity/Runtime/" + name, path) for name, path in rule_sources(core_root)]
+    roots = rule_roots(core_root)
+    for prefix, root in roots:
+        for name in (root.name + ".asmdef", "link.xml"):
+            path = root / name
+            if path.is_symlink():
+                raise ValueError("Unity definition must be local")
+            if path.is_file():
+                entries.append(("unity/Runtime/" + prefix + name, path))
+            elif len(roots) > 1 and (not prefix or name.endswith(".asmdef")):
+                raise ValueError("Missing Unity source dependency: " + str(path))
+    if len({name for name, _ in entries}) != len(entries):
+        raise ValueError("Duplicate Unity package destination")
     return sorted(entries, key=lambda item: item[0])

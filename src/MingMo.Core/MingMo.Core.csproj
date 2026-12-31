@@ -7,4 +7,7 @@
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MingMo.People.Agency/MingMo.People.Agency.csproj" />
+  </ItemGroup>
 </Project>

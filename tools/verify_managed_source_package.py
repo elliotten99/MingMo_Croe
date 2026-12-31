@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from core_source_inventory import core_source_digest, core_source_files, unity_source_entries
+from core_source_inventory import CLI_FILES, core_source_digest, core_source_files, unity_source_entries, rule_roots
 
 
 def _msbuild_sources(project: Path, core_root: Path, dotnet: str) -> set[str]:
@@ -55,7 +55,10 @@ def _people_content_sensitivity(core_root: Path) -> dict[str, str]:
     before = core_source_digest(core_root)
     with tempfile.TemporaryDirectory(prefix="managed-source-fingerprint-") as temp:
         copied = Path(temp) / "MingMo.Core"
-        shutil.copytree(core_root, copied)
+        for _, folder in rule_roots(core_root):
+            shutil.copytree(folder, copied.parent / folder.name, ignore=shutil.ignore_patterns("bin", "obj"))
+        if core_source_digest(copied) != before:
+            raise ValueError("Incomplete source copy")
         changed = copied / relative
         changed.write_bytes(changed.read_bytes() + b"\n// isolated source fingerprint check\n")
         after = core_source_digest(copied)
@@ -72,7 +75,10 @@ def verify(package: Path, core_root: Path, project: Path | None = None,
                     if name.startswith("unity/Runtime/") and name.endswith(".cs")}
     compile_names = None
     if project is not None:
-        compile_names = _msbuild_sources(project, core_root, dotnet)
+        compile_names = set()
+        for prefix, folder in rule_roots(core_root):
+            proj = folder / (folder.name + ".csproj") if prefix else project
+            compile_names.update(prefix + name for name in _msbuild_sources(proj, folder, dotnet))
         if compile_names != source_names:
             raise ValueError(json.dumps({
                 "msbuild_compile_missing_from_source_package": sorted(compile_names - source_names),
@@ -87,13 +93,22 @@ def verify(package: Path, core_root: Path, project: Path | None = None,
         if archive.testzip() is not None:
             raise ValueError("ZIP CRC validation failed")
         contents = set(names)
+        if len(rule_roots(core_root)) == 2:
+            runtime = {n for n in contents if n.startswith(("unity/", "cli/"))}
+            required = set(expected) | {"unity/package.json"} | {"cli/" + name for name in CLI_FILES}
+            if runtime != required:
+                raise ValueError(json.dumps({"missing_source_entries": sorted(required - runtime),
+                                             "unexpected_source_entries": sorted(runtime - required)}))
+            evidence = json.loads(archive.read("verification.json"))
+            for dep, key in (("Core", "core"), ("People.Agency", "agency")):
+                payload = archive.read(f"cli/MingMo.{dep}.dll")
+                if evidence[key + "_dll_sha256"] != hashlib.sha256(payload).hexdigest():
+                    raise ValueError("Mismatched CLI rule assembly " + dep)
         missing = sorted(set(expected) - contents)
         runtime_source = {
             name for name in contents
             if name.startswith("unity/Runtime/")
-            and (name.endswith(".cs") or name in {
-                "unity/Runtime/MingMo.Core.asmdef", "unity/Runtime/link.xml"
-            })
+            and name.endswith((".cs", ".asmdef", ".asmref", ".dll", "/link.xml"))
         }
         extra = sorted(runtime_source - set(expected))
         if missing or extra:

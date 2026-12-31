@@ -80,6 +80,8 @@ namespace MingMo.Core
             }
             if(day!=(long)state.Day+1 || first==(OpenDayPhase!=0) || baseToken!=DayPhaseToken())
                 throw new InvalidOperationException("Wrong phase order or stale daily settlement base");
+            if (!first && town != null && !town.ClosingAt((long)day * SecondsPerDay))
+                throw new InvalidOperationException("Advance through the resident clock before closing the day.");
             var receipt=new WorldDayPhase { Day=day,Phase=phase,BaseToken=baseToken };
             if(first)
             {

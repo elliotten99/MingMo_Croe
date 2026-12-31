@@ -136,6 +136,7 @@ for name,flag in (("no_bast_spinning","--no-bast-spinning"),("no_register_certif
     witness["changed_treasuries"]=[k for k,v in base["treasuries"].items() if counter["treasuries"][k]!=v]
     regional[name]=witness
 result=dict(regional=regional,depth=deep,system=platform.platform(),core_dll_sha256=hashlib.sha256((cli.parent/"MingMo.Core.dll").read_bytes()).hexdigest(),
+  agency_dll_sha256=hashlib.sha256((cli.parent/"MingMo.People.Agency.dll").read_bytes()).hexdigest(),
   opening=compact(opening),normal=compact(base),controls=controls,control_transfers=control,public_services=forms,
   replay=dict(saved_day=359,checkpoint_state=checkpoint["state_sha256"],direct=base["state_sha256"],resumed=resumed["state_sha256"]),
   whole_1627_1644=longs,elapsed_seconds=timings)

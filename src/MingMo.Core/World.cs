@@ -181,7 +181,8 @@ namespace MingMo.Core
         public string SnapshotDigest {get{return StateHash();}}
         public string StateHash()=>secondInDay!=0 ? WorldSave.Digest(configHash,state,dayProgress,secondInDay) :
             UsesDailyPhaseCheckpoint ? WorldSave.Digest(configHash,state,dayProgress) : WorldSave.Digest(configHash,state);
-        public string Save()=>UsesDailyPhaseCheckpoint?
+        public string Save()=>town != null ? throw new InvalidOperationException("Town session is in memory only.") :
+            UsesDailyPhaseCheckpoint?
             WorldSave.EncodeDayCheckpoint(options,configHash,CheckpointOpening(),dayProgress,null,StateHash()):
             WorldSave.Encode(options,configHash,state,StateHash());
 
@@ -302,7 +303,11 @@ namespace MingMo.Core
             throw new ArgumentException("Unknown observer "+address);
         }
 
-        public void AdvanceTo(int day) => AdvanceDays(day,null);
+        public void AdvanceTo(int day)
+        {
+            if (town == null) AdvanceDays(day,null);
+            else AdvanceToSecond((long)day * SecondsPerDay);
+        }
 
         private void AdvanceDays(int day,List<Record> journal)
         {

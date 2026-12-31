@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
-from core_source_inventory import unity_source_entries
+from core_source_inventory import CLI_FILES, unity_source_entries
 
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
@@ -18,7 +18,7 @@ args=parser.parse_args()
 core=root/"src/MingMo.Core"
 bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
 files={}
-for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
+for name in CLI_FILES:
     files["cli/"+name]=(bin_dir/name).read_bytes()
 for destination,path in unity_source_entries(core):
     if destination in files:
@@ -33,6 +33,8 @@ files["verification.json"]=args.evidence.read_bytes()
 evidence=json.loads(files["verification.json"])
 if evidence["core_dll_sha256"] != hashlib.sha256(files["cli/MingMo.Core.dll"]).hexdigest():
     raise ValueError("Verification evidence belongs to a different core DLL")
+if evidence["agency_dll_sha256"] != hashlib.sha256(files["cli/MingMo.People.Agency.dll"]).hexdigest():
+    raise ValueError("Verification evidence belongs to a different Agency DLL")
 if args.reference_db:
     import sqlite3
     with sqlite3.connect(args.reference_db.resolve().as_uri()+"?mode=ro",uri=True) as db:

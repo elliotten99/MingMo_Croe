@@ -247,15 +247,51 @@ def lint(root: Path) -> None:
     for path in (FIXTURE, "mingmo_core/world.py", "tools/check_opening_migration.py"):
         require((root / path).is_file(), f"required migration artifact missing: {path}")
     core = root / "src/MingMo.Core/MingMo.Core.csproj"
-    core_project = ET.parse(core).getroot()
-    require(core_project.findtext(".//TargetFramework") == "netstandard2.1", "Core TFM must stay Unity-compatible")
-    require(core_project.findtext(".//LangVersion") == "8.0", "Core language version must stay Unity-compatible")
-    require(not any(core_project.findall(tag) for tag in
-                    (".//PackageReference", ".//ProjectReference", ".//Reference", ".//FrameworkReference")),
-            "Core project cannot acquire package, assembly or project dependencies")
-    asm = json.loads(core.with_suffix(".asmdef").read_text(encoding="utf-8"))
-    require(asm.get("noEngineReferences") is True and asm.get("references") == [],
-            "Core Unity assembly cannot acquire engine or assembly references")
+    for name, dependencies in (("MingMo.Core", ["MingMo.People.Agency"]), ("MingMo.People.Agency", [])):
+        folder = root / "src" / name
+        proj = folder / (name + ".csproj")
+        unity = folder / (name + ".asmdef")
+        require(all(p.resolve() == p for p in (proj, unity)), "Rule projects must be local")
+        tree = ET.parse(proj).getroot()
+        require([n.text for n in tree.iter("TargetFramework")] == ["netstandard2.1"],
+                f"{name} TFM must stay Unity-compatible")
+        require([n.text for n in tree.iter("LangVersion")] == ["8.0"],
+                f"{name} language version must stay Unity-compatible")
+        # These two SDK projects use default source inclusion and no imports.
+        # Keep both the item type and the single dependency edge closed.
+        properties = {"LangVersion", "TargetFramework", "Deterministic", "DebugType",
+                      "IncludeSourceRevisionInInformationalVersion", "GenerateDocumentationFile"}
+        require(tree.tag == "Project" and tree.attrib == {"Sdk": "Microsoft.NET.Sdk"},
+                f"{name} project SDK changed")
+        refs = []
+        for group in tree:
+            require(group.tag in {"PropertyGroup", "ItemGroup"} and not group.attrib,
+                    f"{name} unexpected project group")
+            for node in group:
+                if group.tag == "PropertyGroup":
+                    require(node.tag in properties and not node.attrib and not len(node),
+                            f"{name} unexpected project property")
+                else:
+                    require(node.tag == "ProjectReference" and not len(node),
+                            f"{name} unsupported project dependency")
+                    refs.append(node.attrib)
+        require(refs == [{"Include": f"../{dep}/{dep}.csproj"} for dep in dependencies],
+                f"{name} project dependency mismatch")
+        asm = json.loads(unity.read_text(encoding="utf-8"))
+        require(asm.get("name") == name and asm.get("noEngineReferences") is True
+                and asm.get("references") == dependencies and not asm.get("precompiledReferences")
+                and not asm.get("optionalUnityReferences") and asm.get("overrideReferences") is True
+                and asm.get("autoReferenced") is True and not asm.get("includePlatforms")
+                and not asm.get("excludePlatforms") and not asm.get("defineConstraints"),
+                f"{name} Unity assembly dependency mismatch")
+        require(list(folder.rglob("*.asmdef")) == [unity] and not any(folder.rglob("*.asmref")),
+                f"{name} unexpected Unity assembly definition")
+    linker = ET.parse(core.with_name("link.xml")).getroot()
+    require(linker.tag == "linker" and len(linker) == 2 and
+            all(x.tag == "assembly" and not len(x) and x.get("preserve") == "all"
+                and set(x.attrib) == {"fullname", "preserve"} for x in linker)
+            and {x.get("fullname") for x in linker} == {"MingMo.Core", "MingMo.People.Agency"},
+            "Both rule assemblies must be preserved by the Unity linker")
     cli = root / "src/MingMo.Cli/MingMo.Cli.csproj"
     cli_project = ET.parse(cli).getroot()
     require(cli_project.findtext(".//TargetFramework") == "net8.0", "CLI target changed")
