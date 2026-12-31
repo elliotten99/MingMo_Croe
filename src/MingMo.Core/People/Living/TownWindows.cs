@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MingMo.People.Agency.Living;
 
 namespace MingMo.Core.People.Living
 {
@@ -49,6 +50,48 @@ namespace MingMo.Core.People.Living
         }
     }
 
+    // A physical requirement has no designated actor or method. Equal endpoints
+    // ask for the settled value at that second, otherwise require [From, Until).
+    public sealed class ConditionWindow
+    {
+        public long Id { get; }
+        public long Object { get; }
+        public string Property { get; }
+        public QuantityRange Range { get; }
+        public long From { get; }
+        public long Until { get; }
+
+        public ConditionWindow(long id, long obj, string property, long target, long from, long until)
+            : this(id, obj, property, new QuantityRange(target, target), from, until) { }
+
+        public ConditionWindow(long id, long obj, string property, QuantityRange range, long from, long until)
+        {
+            if (id <= 0 || obj <= 0 || string.IsNullOrWhiteSpace(property) ||
+                from < 0 || until < from) throw new ArgumentException("Invalid condition");
+            Id = id;
+            Object = obj;
+            Property = property;
+            Range = range;
+            From = from;
+            Until = until;
+        }
+    }
+
+    public sealed class ConditionRecord
+    {
+        public long Id { get; }
+        public long At { get; }
+        public long? FirstUnmetAt { get; }
+        public bool Lost => FirstUnmetAt.HasValue;
+
+        internal ConditionRecord(ConditionWindow window, long? firstUnmetAt)
+        {
+            Id = window.Id;
+            At = window.Until;
+            FirstUnmetAt = firstUnmetAt;
+        }
+    }
+
     public sealed partial class TownOpening
     {
         internal readonly Dictionary<long, CompletionWindow> Windows = new Dictionary<long, CompletionWindow>();
@@ -57,11 +100,20 @@ namespace MingMo.Core.People.Living
 
         public void Track(CompletionWindow window) => Windows.Add(window.Id, window);
         public void InspectWindow(long at, long person, long window) => Inspections.Add((at, person, window));
+
+        internal readonly Dictionary<long, ConditionWindow> Conditions = new Dictionary<long, ConditionWindow>();
+        internal readonly List<(long At, long Person, long Condition)> ConditionInspections =
+            new List<(long, long, long)>();
+
+        public void Track(ConditionWindow window) => Conditions.Add(window.Id, window);
+        public void InspectCondition(long at, long person, long condition) =>
+            ConditionInspections.Add((at, person, condition));
     }
 
     public sealed partial class TownAudit
     {
         public IReadOnlyList<WindowRecord> ClosedWindows => town.ClosedWindows.Values.ToArray();
+        public IReadOnlyList<ConditionRecord> ClosedConditions => town.ClosedConditions.Values.ToArray();
     }
 
     internal sealed partial class Town
@@ -70,6 +122,12 @@ namespace MingMo.Core.People.Living
         readonly Dictionary<long, long> timely = new Dictionary<long, long>();
         readonly Dictionary<(long Actor, long Operation), HashSet<CompletionWindow>> windows =
             new Dictionary<(long, long), HashSet<CompletionWindow>>();
+        internal readonly Dictionary<long, ConditionRecord> ClosedConditions = new Dictionary<long, ConditionRecord>();
+        readonly Dictionary<(long Object, string Property), HashSet<ConditionWindow>> activeConditions =
+            new Dictionary<(long, string), HashSet<ConditionWindow>>();
+        readonly HashSet<(long Object, string Property)> changedConditions = new HashSet<(long, string)>();
+        readonly Dictionary<long, long> firstUnmet = new Dictionary<long, long>();
+        readonly List<ConditionWindow> closingConditions = new List<ConditionWindow>();
 
         void RegisterWindows(TownOpening input)
         {
@@ -95,16 +153,72 @@ namespace MingMo.Core.People.Living
             foreach (var visit in input.Inspections)
             {
                 var w = input.Windows[visit.Window];
-                var person = people[visit.Person];
-                InspectAt(visit.At, () =>
-                {
-                    if (person.Away || person.Blind || person.Body?.Alive == false || person.Place != sites[w.Object] ||
-                        !ClosedWindows.TryGetValue(w.Id, out var outcome)) return;
-                    // A local reading of the posted outcome reveals no unseen deadline or claim.
-                    var entry = FormattableString.Invariant($"window/{w.Id}=") + (outcome.Lost ? "lost" : "met");
-                    if (!person.Seen.Contains(entry)) person.Seen.Add(entry);
-                });
+                InspectOutcome(visit.At, visit.Person, w.Object, FormattableString.Invariant($"window/{w.Id}="),
+                    () => ClosedWindows.TryGetValue(w.Id, out var outcome) ? outcome.Lost : (bool?)null);
             }
+            foreach (var w in input.Conditions.Values)
+            {
+                var key = (w.Object, w.Property);
+                if (!Quantities.ContainsKey(key)) throw new ArgumentException("Unknown condition property");
+                Schedule(w.From, () =>
+                {
+                    if (!activeConditions.TryGetValue(key, out var active))
+                        activeConditions.Add(key, active = new HashSet<ConditionWindow>());
+                    active.Add(w);
+                    changedConditions.Add(key);
+                });
+                Schedule(w.Until, () => closingConditions.Add(w));
+            }
+            foreach (var visit in input.ConditionInspections)
+            {
+                var w = input.Conditions[visit.Condition];
+                InspectOutcome(visit.At, visit.Person, w.Object, FormattableString.Invariant($"condition/{w.Id}="),
+                    () => ClosedConditions.TryGetValue(w.Id, out var outcome) ? outcome.Lost : (bool?)null);
+            }
+        }
+
+        void InspectOutcome(long at, long personId, long obj, string prefix, Func<bool?> read)
+        {
+            var person = people[personId];
+            InspectAt(at, () =>
+            {
+                if (person.Away || person.Blind || person.Body?.Alive == false || person.Place != sites[obj] ||
+                    !(read() is bool lost)) return;
+                // Local inspection reveals the posted outcome only.
+                var entry = prefix + (lost ? "lost" : "met");
+                if (!person.Seen.Contains(entry)) person.Seen.Add(entry);
+            });
+        }
+
+        void ConditionChanged(long obj, string property)
+        {
+            var key = (obj, property);
+            if (activeConditions.ContainsKey(key)) changedConditions.Add(key);
+        }
+
+        // Quantities are constant between writes. Sample opening and changed
+        // properties only, after all writes at this World second have settled.
+        void SampleConditions(long now)
+        {
+            foreach (var key in changedConditions)
+            {
+                long actual = Quantities[key];
+                foreach (var w in activeConditions[key])
+                    if ((now < w.Until || w.From == w.Until) && !w.Range.Contains(actual))
+                        firstUnmet.TryAdd(w.Id, now);
+            }
+            changedConditions.Clear();
+            foreach (var w in closingConditions)
+            {
+                var key = (w.Object, w.Property);
+                var active = activeConditions[key];
+                active.Remove(w);
+                if (active.Count == 0) activeConditions.Remove(key);
+                long? missed = firstUnmet.TryGetValue(w.Id, out var at) ? at : (long?)null;
+                ClosedConditions.Add(w.Id, new ConditionRecord(w, missed));
+                firstUnmet.Remove(w.Id);
+            }
+            closingConditions.Clear();
         }
 
         WorkReceipt RecordCompletion(WorkReceipt receipt)

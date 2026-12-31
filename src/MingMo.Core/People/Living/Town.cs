@@ -69,7 +69,8 @@ namespace MingMo.Core.People.Living
                 if (r.Rule.Changes.Any(c => !Quantities.ContainsKey((c.Object, c.Property))) ||
                     r.Rule.Requirements.Any(c => !Quantities.ContainsKey((c.Object, c.Property))) ||
                     r.Recipient.HasValue && (!people.ContainsKey(r.Recipient.Value) ||
-                    people[r.Recipient.Value].Body == null || !r.Rule.Changes.Any(c => c.Delta == -r.Intake)))
+                    people[r.Recipient.Value].Body == null || !r.Rule.Changes.Any(c => c.Delta == -r.Intake) ||
+                    r.Rule.Changes.Any(c => c.Delta == -r.Intake && r.Rule.Lifetime(c.Object, c.Property).HasValue)))
                     throw new ArgumentException("Incomplete property or intake binding");
                 foreach (var group in r.Rule.Requirements.GroupBy(q => (q.Object, q.Property)))
                     if (group.Max(x => x.Min) > group.Min(x => x.Max))
@@ -108,7 +109,7 @@ namespace MingMo.Core.People.Living
                             p.Watched.Contains(pair.Key.A) && p.Watched.Contains(pair.Key.B))
                             p.Mind.NoticeContact(pair.Key.A, pair.Key.B, pair.Value);
                     foreach (var q in Quantities.Where(x => x.Key.Object == view.Object))
-                        Notice(p, q.Key, q.Value, inspected: true);
+                        Notice(p, q.Key, q.Value, inspected: true, at: view.At);
                 });
             }
             foreach (var letter in input.Letters)
@@ -124,13 +125,16 @@ namespace MingMo.Core.People.Living
             RegisterWindows(input);
             RegisterTrips(input);
             Arrive(0);
+            SampleConditions(0);
             Relocate();
         }
 
-        void SetQuantity(long obj, string property, long amount)
+        void SetQuantity(long obj, string property, long amount, bool replace = true)
         {
             if (Quantities[(obj, property)] == amount) return;
             Quantities[(obj, property)] = amount;
+            if (replace) temporary.Remove((obj, property));
+            ConditionChanged(obj, property);
             // A change to the workpiece can destroy progress even if the
             // actor will only discover this on coming back.
             foreach (var entry in partial.Where(e =>
@@ -153,9 +157,9 @@ namespace MingMo.Core.People.Living
             arrivals.Remove(now);
         }
 
-        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null)
+        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null, long? at = null)
         {
-            p.Mind.Notice(key.Object, key.Property, value, inspected, own);
+            p.Mind.Notice(key.Object, key.Property, value, inspected, own, at);
             p.Seen.Add(FormattableString.Invariant($"{key.Object}/{key.Property}={value}"));
             p.Dirty = true;
         }
@@ -201,6 +205,10 @@ namespace MingMo.Core.People.Living
             foreach (var p in people.Values)
             {
                 if (p.Away || p.Player || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
+                if (!p.Blind && !Busy(p, now))
+                    foreach (var key in p.Mind.ChecksDue(now))
+                        if (p.Watched.Contains(key.Object) && sites[key.Object] == p.Place)
+                            Notice(p, key, Quantities[key], inspected: true, at: now);
                 var intent = p.Mind.Consider(now, p.Place);
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
@@ -276,7 +284,11 @@ namespace MingMo.Core.People.Living
             // transfer at its endpoint. Registration order cannot change intake.
             foreach (var p in people.Values)
                 if (p.Work?.End == now) Complete(p.Work, now);
+            Expire(now);
+            ReportCompletedWork(now);
             Arrive(now);
+            RevealExpiries(now);
+            SampleConditions(now);
             SpeakAt(now);
             Relocate();
             AttendanceChanged(now);
@@ -325,11 +337,9 @@ namespace MingMo.Core.People.Living
                 }
                 foreach (var u in updates)
                 {
-                    SetQuantity(u.Object, u.Property, u.After);
-                    foreach (var witness in people.Values)
-                        if (witness.Id == p.Id || (witness.Watched.Contains(u.Object) && witness.Body?.Alive != false))
-                            Notice(witness, (u.Object, u.Property), u.After,
-                                own: witness.Id == p.Id ? work.Proposal : null);
+                    SetQuantity(u.Object, u.Property, u.After, replace: false);
+                    ApplyDuration(now, work.Rule.Lifetime(u.Object, u.Property),
+                        (u.Object, u.Property), u.After - u.Before);
                 }
                 if (work.Process.Recipient is long who)
                 {
@@ -355,7 +365,8 @@ namespace MingMo.Core.People.Living
             else if (now > work.From)
             {
                 partial.Remove(p.Id);
-                p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, applied);
+                if (applied) completed.Add(work);
+                else p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, false, now);
             }
             return RecordCompletion(Results[work.Id] = new WorkReceipt(work, now, result, updates));
         }

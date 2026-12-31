@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+
+namespace MingMo.Core.People.Living
+{
+    internal sealed partial class Town
+    {
+        // Each temporary change expires on its own clock. References are
+        // scoped to this incarnation of the property: an absolute replacement
+        // cannot inherit a pending expiry even if it later looks identical.
+        readonly Dictionary<(long, string), LinkedList<long>> temporary =
+            new Dictionary<(long, string), LinkedList<long>>();
+        readonly Dictionary<long, List<((long Object, string Property) Key, LinkedListNode<long> Change)>> lapses =
+            new Dictionary<long, List<((long, string), LinkedListNode<long>)>>();
+        readonly Dictionary<(long Object, string Property), long> expired =
+            new Dictionary<(long, string), long>();
+
+        void ApplyDuration(long now, long? seconds, (long, string) key, long delta)
+        {
+            // The inverse of an actual change undoes the outstanding part
+            // before adding anything new. Writes on this object are ordered
+            // by actual possession and completion, never by actor id.
+            if (temporary.TryGetValue(key, out var stack))
+            {
+                while (stack.Count != 0 && delta != 0 && (stack.Last.Value > 0) != (delta > 0))
+                {
+                    long amount = Math.Min(Math.Abs(delta), Math.Abs(stack.Last.Value));
+                    long offset = delta > 0 ? amount : -amount;
+                    stack.Last.Value += offset;
+                    delta -= offset;
+                    if (stack.Last.Value == 0) stack.RemoveLast();
+                }
+                if (stack.Count == 0) temporary.Remove(key);
+            }
+            if (!seconds.HasValue || delta == 0 || seconds.Value > long.MaxValue - now) return;
+            long at = now + seconds.Value;
+            if (!lapses.TryGetValue(at, out var batch))
+            {
+                lapses.Add(at, batch = new List<((long, string), LinkedListNode<long>)>());
+                Schedule(at, () => { });
+            }
+            if (!temporary.TryGetValue(key, out stack)) temporary.Add(key, stack = new LinkedList<long>());
+            batch.Add((key, stack.AddLast(delta)));
+        }
+
+        void Expire(long now)
+        {
+            if (!lapses.TryGetValue(now, out var batch)) return;
+            foreach (var item in batch)
+            {
+                if (!temporary.TryGetValue(item.Key, out var stack) || item.Change.List != stack) continue;
+                stack.Remove(item.Change);
+                if (stack.Count == 0) temporary.Remove(item.Key);
+                long amount = checked(Quantities[item.Key] - item.Change.Value);
+                SetQuantity(item.Key.Object, item.Key.Property, amount, replace: false);
+                expired[item.Key] = amount;
+            }
+            lapses.Remove(now);
+        }
+
+        readonly List<Work> completed = new List<Work>();
+
+        // Receipts retain the irreversible operation. An observer sees its
+        // physical result after any simultaneous loss of an older part, and
+        // does not learn a later hidden replacement at this cut.
+        void ReportCompletedWork(long now)
+        {
+            foreach (var work in completed)
+            {
+                var actor = people[work.Actor];
+                foreach (var c in work.Rule.Changes)
+                {
+                    var key = (c.Object, c.Property);
+                    expired.Remove(key);
+                    foreach (var witness in people.Values)
+                        if (witness == actor || witness.Watched.Contains(c.Object) && witness.Body?.Alive != false)
+                            Notice(witness, key, Quantities[key], own: witness == actor ? work.Proposal : null, at: now);
+                }
+                actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
+            }
+            completed.Clear();
+        }
+
+        void RevealExpiries(long now)
+        {
+            foreach (var pair in expired)
+            {
+                // A replacement at this cut did not leave a visible gap.
+                if (Quantities[pair.Key] != pair.Value) continue;
+                foreach (var witness in people.Values)
+                    if (witness.Watched.Contains(pair.Key.Object) && !witness.Away &&
+                        !witness.Blind && witness.Body?.Alive != false)
+                        Notice(witness, pair.Key, pair.Value, at: now);
+            }
+            expired.Clear();
+        }
+    }
+}

@@ -6,24 +6,56 @@ using Bounds = System.Collections.Generic.Dictionary<(long Object, string Proper
 
 namespace MingMo.People.Agency.Living
 {
+    // Property keys carry the measured unit. Normalize the bounds once
+    // on that property's non-negative integer scale, without rounding.
+    public readonly struct QuantityRange : IEquatable<QuantityRange>
+    {
+        public long Min { get; }
+        public long Max { get; }
+
+        public QuantityRange(long? lower, long? upper, bool includeLower = true, bool includeUpper = true)
+        {
+            if (lower < 0 || upper < 0 || !includeLower && lower == long.MaxValue ||
+                !includeUpper && upper == 0) throw new ArgumentOutOfRangeException();
+            Min = lower.HasValue ? lower.Value + (includeLower ? 0 : 1) : 0;
+            Max = upper.HasValue ? upper.Value - (includeUpper ? 0 : 1) : long.MaxValue;
+            if (Min > Max) throw new ArgumentException("Empty range of discrete quantities");
+        }
+
+        public bool Contains(long amount) => Min <= amount && amount <= Max;
+        public bool Equals(QuantityRange other) => Min == other.Min && Max == other.Max;
+        public override bool Equals(object obj) => obj is QuantityRange other && Equals(other);
+        public override int GetHashCode() => (Min, Max).GetHashCode();
+        public static bool operator ==(QuantityRange a, QuantityRange b) => a.Equals(b);
+        public static bool operator !=(QuantityRange a, QuantityRange b) => !a.Equals(b);
+    }
+
     public sealed class Aim
     {
         internal Aim(long obj, string property, long target, string effect, bool minimum = false)
+            : this(obj, property, new QuantityRange(target, minimum ? (long?)null : target), effect)
+        {
+            FromProvision = minimum;
+        }
+
+        internal Aim(long obj, string property, QuantityRange range, string effect)
         {
             Object = obj;
             Property = property;
-            Target = target;
-            Minimum = minimum;
+            Range = range;
             Effect = effect;
         }
 
         public long Object { get; }
         public string Property { get; }
-        public long Target { get; }
-        public bool Minimum { get; }
-        internal (long Object, string Property, string Effect, long Target, bool Minimum) Key =>
-            (Object, Property, Effect, Target, Minimum);
-        public bool Reached(long amount) => Minimum ? amount >= Target : amount == Target;
+        public long Target => Range.Min;
+        public bool Minimum => FromProvision || Range.Max == long.MaxValue && Range.Min != Range.Max;
+        public QuantityRange Range { get; }
+        public (long From, long Until)? Period { get; internal set; }
+        internal bool FromProvision { get; }
+        internal (long Object, string Property, string Effect, QuantityRange Range, (long, long)? Period) Key =>
+            (Object, Property, Effect, Range, Period);
+        public bool Reached(long amount) => Range.Contains(amount);
         public string Effect { get; }
     }
 
@@ -80,16 +112,43 @@ namespace MingMo.People.Agency.Living
             return this;
         }
 
+        // This particular change is temporary. The world and the observer
+        // can each have their own version of the operation and its duration.
+        private Dictionary<(long, string), long> durations;
+
+        public Operation Lasts(long obj, string property, long seconds)
+        {
+            if (frozen) throw new InvalidOperationException("Learned operation is immutable");
+            if (seconds <= 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            if (!changes.Any(c => c.Object == obj && c.Property == property))
+                throw new ArgumentException("A duration must refer to a change of this operation");
+            if (spent != null && spent.Contains((obj, property))) throw new ArgumentException("A spent seal cannot expire");
+            (durations ??= new Dictionary<(long, string), long>()).Add(Key(obj, property), seconds);
+            return this;
+        }
+
+        internal bool HasDurations => durations != null;
+
+        public long? Lifetime(long obj, string property) =>
+            durations != null && durations.TryGetValue((obj, property), out long seconds) ? seconds : (long?)null;
+
         // One-use state belongs to the concrete object. Both the actor and
         // the world can check it; a new attempt id cannot restore the seal.
-        public Operation UseOnce(long obj, string unused) =>
+        private HashSet<(long, string)> spent;
+        public Operation UseOnce(long obj, string unused)
+        {
             Require(obj, unused, 1, 1).Change(obj, unused, -1);
+            (spent ??= new HashSet<(long, string)>()).Add((obj, unused));
+            return this;
+        }
 
         public Operation Snapshot()
         {
             var copy = new Operation(Id, Name, Seconds) { frozen = true };
             copy.requirements.AddRange(requirements);
             copy.changes.AddRange(changes);
+            if (spent != null) copy.spent = new HashSet<(long, string)>(spent);
+            if (durations != null) copy.durations = new Dictionary<(long, string), long>(durations);
             return copy;
         }
     }
@@ -113,8 +172,8 @@ namespace MingMo.People.Agency.Living
     {
         private readonly Quantities view = new Quantities();
         private readonly HashSet<string> values = new HashSet<string>();
-        private readonly HashSet<(string Effect, string Property, long Amount)> experiences =
-            new HashSet<(string, string, long)>();
+        private readonly HashSet<(string Effect, string Property, QuantityRange Range)> experiences =
+            new HashSet<(string, string, QuantityRange)>();
         private readonly Dictionary<long, Operation> learned = new Dictionary<long, Operation>();
 
         public void See(long obj, string property, long amount)
@@ -126,11 +185,11 @@ namespace MingMo.People.Agency.Living
         public void Hide(long obj, string property) => view.Remove(Operation.Key(obj, property));
         public void Value(string effect) => values.Add(Operation.Text(effect));
 
-        public void Experience(string effect, string property, long amount)
-        {
-            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
-            experiences.Add((Operation.Text(effect), Operation.Text(property), amount));
-        }
+        public void Experience(string effect, string property, long amount) =>
+            Experience(effect, property, new QuantityRange(amount, amount));
+
+        public void Experience(string effect, string property, QuantityRange range) =>
+            experiences.Add((Operation.Text(effect), Operation.Text(property), range));
 
         // A measured fit or ratio describes one binding of the current view.
         // Its delta needs a new measurement before a further application.
@@ -153,12 +212,16 @@ namespace MingMo.People.Agency.Living
             learned.Remove(id);
         }
 
-        public IReadOnlyList<Aim> Concerns() =>
+        internal IEnumerable<Operation> Repeatable => learned.Values.Where(op => !measured.Contains(op.Id));
+
+        public IReadOnlyList<Aim> Concerns() => Concerns(null);
+        internal IReadOnlyList<Aim> Concerns(IReadOnlyDictionary<(long, string), long> expiring) =>
             (from benefit in experiences
              where values.Contains(benefit.Effect)
              from seen in view
-             where seen.Key.Property == benefit.Property && seen.Value != benefit.Amount
-             select new Aim(seen.Key.Object, benefit.Property, benefit.Amount, benefit.Effect)).ToArray();
+             where seen.Key.Property == benefit.Property && (!benefit.Range.Contains(seen.Value) ||
+                 expiring != null && expiring.ContainsKey(seen.Key))
+             select new Aim(seen.Key.Object, benefit.Property, benefit.Range, benefit.Effect)).ToArray();
 
         private sealed class Visit
         {
@@ -199,7 +262,7 @@ namespace MingMo.People.Agency.Living
             if (availableSeconds < 0) throw new ArgumentOutOfRangeException(nameof(availableSeconds));
             var routes = new List<Route>();
             if (aim == null || !values.Contains(aim.Effect) ||
-                (!aim.Minimum && !experiences.Contains((aim.Effect, aim.Property, aim.Target))) ||
+                (!aim.FromProvision && !experiences.Contains((aim.Effect, aim.Property, aim.Range))) ||
                 !view.TryGetValue((aim.Object, aim.Property), out long current) ||
                 aim.Reached(current) || availableSeconds == 0) return routes;
 
@@ -208,7 +271,7 @@ namespace MingMo.People.Agency.Living
             var uses = new Dictionary<long, Stack<Visit>>();
             var pending = new Stack<(Bounds Needs, long Left, int Index)>();
             var goal = new Bounds { [(aim.Object, aim.Property)] =
-                (aim.Target, aim.Minimum ? long.MaxValue : aim.Target) };
+                (aim.Range.Min, aim.Range.Max) };
             pending.Push((goal, availableSeconds, 0));
             while (pending.Count > 0)
             {

@@ -5,7 +5,7 @@ using System.Linq;
 namespace MingMo.People.Agency.Living
 {
     // Opening evidence. A remembered effect is not a job or an assigned goal.
-    public sealed class Background
+    public sealed partial class Background
     {
         public long Person { get; }
         public string Role { get; }
@@ -14,8 +14,8 @@ namespace MingMo.People.Agency.Living
         public IEnumerable<long> KnownMethods => Skills.Select(s => s.Id);
         internal readonly List<Affordance> Patterns = new List<Affordance>();
         internal readonly List<Operation> Skills = new List<Operation>();
-        internal readonly List<(string Effect, string Property, long Amount)> Observations =
-            new List<(string, string, long)>();
+        internal readonly List<(string Effect, string Property, QuantityRange Range)> Observations =
+            new List<(string, string, QuantityRange)>();
         internal readonly HashSet<string> Interests = new HashSet<string>();
         internal readonly List<Ground> Grounds = new List<Ground>();
         internal readonly List<(long Object, string Property, long Amount)> Beliefs =
@@ -43,7 +43,9 @@ namespace MingMo.People.Agency.Living
 
         public void Care(string effect) => Interests.Add(Operation.Text(effect));
         public void Experienced(string effect, string property, long amount) =>
-            Observations.Add((effect, property, amount));
+            Experienced(effect, property, new QuantityRange(amount, amount));
+        public void Experienced(string effect, string property, QuantityRange range) =>
+            Observations.Add((effect, property, range));
         public void Remember(long obj, string property, long amount) => Beliefs.Add((obj, property, amount));
         public void Learned(Operation operation) => Skills.Add(operation.Snapshot());
         public void Learned(Affordance rule) => Patterns.Add(rule.Seal());
@@ -66,6 +68,12 @@ namespace MingMo.People.Agency.Living
         public bool Automatic { get; }
         public Binding Binding { get; }
         public bool DeliberateSwitch { get; }
+        // Estimated from the person's own knowledge, never a reservation.
+        public long? ReconsiderAt { get; internal set; }
+        public long? ExpectedFinish { get; internal set; }
+        public bool Restoring { get; internal set; }
+        public IReadOnlyList<(Aim Aim, long First, long Earliest, long Latest)> Opportunities { get; internal set; }
+            = Array.Empty<(Aim, long, long, long)>();
         internal Aim[] Expected { get; }
         internal readonly Dictionary<(long, string), (long Before, long After)> Observed =
             new Dictionary<(long, string), (long, long)>();
@@ -85,7 +93,7 @@ namespace MingMo.People.Agency.Living
 
     // Private experience of one person. No lookup of physical feasibility,
     // permissions, settled time, other residents or unseen future events here.
-    public sealed class Resident
+    public sealed partial class Resident
     {
         readonly Methods methods = new Methods();
         readonly Ground[] grounds;
@@ -140,8 +148,8 @@ namespace MingMo.People.Agency.Living
                 return false;
             }
         }
-        readonly Dictionary<(long, string, string, long, bool), Trial> begun =
-            new Dictionary<(long, string, string, long, bool), Trial>();
+        readonly Dictionary<(long, string, string, QuantityRange, (long, long)?), Trial> begun =
+            new Dictionary<(long, string, string, QuantityRange, (long, long)?), Trial>();
         string role;
         readonly (long Object, Provision Share, string Effect, string Case)[] shares;
         readonly Dictionary<long, (Dictionary<(long, string), long> Seen, AffordanceView View)> memories =
@@ -154,12 +162,14 @@ namespace MingMo.People.Agency.Living
         {
             Language = prior.Language.Copy();
             role = prior.Role;
+            occasions = new Dictionary<string, (long, string, string)>(prior.Occasions);
+            timeSensitive = occasions.Count != 0 || prior.Skills.Any(s => s.HasDurations);
             shares = prior.Shares.Where(s => prior.Interests.Contains(s.Effect)).ToArray();
             foreach (var skill in prior.Skills) methods.Learn(skill);
             foreach (var v in prior.Interests) methods.Value(v);
-            foreach (var e in prior.Observations) methods.Experience(e.Effect, e.Property, e.Amount);
+            foreach (var e in prior.Observations) methods.Experience(e.Effect, e.Property, e.Range);
             foreach (var e in prior.Beliefs) Notice(e.Object, e.Property, e.Amount);
-            free = prior.Free.ToList();
+            free = Timing.Slots(prior.Free).ToList();
             closes = new Dictionary<(long, string), long>(prior.Deadlines);
             grounds = prior.Grounds.ToArray();
             patterns = prior.Patterns.ToArray();
@@ -187,13 +197,21 @@ namespace MingMo.People.Agency.Living
             receipts[evidence.Id] = evidence;
         }
 
-        public void Notice(long obj, string property, long quantity, bool inspected = false, Proposal own = null)
+        public void Notice(long obj, string property, long quantity, bool inspected = false, Proposal own = null) =>
+            Notice(obj, property, quantity, inspected, own, null);
+
+        public void Notice(long obj, string property, long quantity, bool inspected, Proposal own, long? at)
         {
+            var key = (obj, property);
+            if (own == null && validUntil.ContainsKey(key) && seen.TryGetValue(key, out long before) &&
+                (before != quantity || inspected && at >= validUntil[key]))
+                ObserveDuration(key, before - quantity, at);
+            if (own != null && seen.TryGetValue(key, out long initial))
+                own.Observed[key] = (initial, quantity);
             // Post delivers the actor's own changes before Feedback. A bystander
             // instead sees external facts, which can immediately end an episode.
             if (seen.TryGetValue((obj, property), out long old) && old != quantity)
             {
-                if (own != null) own.Observed[(obj, property)] = (old, quantity);
                 foreach (var entry in begun.ToArray())
                 {
                     if (own != null && own.Concerns.Any(a => a.Key == entry.Key)) continue;
@@ -206,10 +224,13 @@ namespace MingMo.People.Agency.Living
             }
             // Fresh inspection can confirm that a lost prerequisite is back.
             // Clock ticks, unrelated changes and old memories cannot.
-            if (inspected || seen.TryGetValue((obj, property), out var prior) && prior != quantity)
+            if (blocked.Count != 0 && (inspected || old != quantity))
                 foreach (var failed in blocked.Values.Where(op =>
-                    op.Requirements.Any(r => r.Object == obj && r.Property == property) ||
-                    op.Changes.Any(c => c.Object == obj && c.Property == property)).ToArray())
+                    op.Requirements.Any(r => r.Object == obj && r.Property == property &&
+                        (inspected || (old < r.Min || old > r.Max) && quantity >= r.Min && quantity <= r.Max)) ||
+                    op.Changes.Any(c => c.Object == obj && c.Property == property &&
+                        (inspected || c.Delta < 0 && old < -c.Delta && quantity >= -c.Delta ||
+                         c.Delta > 0 && old > long.MaxValue - c.Delta && quantity <= long.MaxValue - c.Delta))).ToArray())
                     blocked.Remove(failed.Id);
             if (paused != null && seen.TryGetValue((obj, property), out var remembered) &&
                 remembered != quantity && (paused.Changes.Any(c => c.Object == obj && c.Property == property) ||
@@ -288,6 +309,8 @@ namespace MingMo.People.Agency.Living
 
         public long? NextReview(long now) =>
             free.SelectMany(x => new[] {x.From, x.Until}).Concat(closes.Values)
+                .Concat(reconsider.HasValue ? new[] { reconsider.Value } : Array.Empty<long>())
+                .Concat(validUntil.Values)
                 .Concat(receipts.Values.Select(e => e.From))
                 .Concat(receipts.Values.Where(e => e.Until < long.MaxValue).Select(e => e.Until + 1))
                 .Where(x => x > now).Select(x => (long?)x).Min();
@@ -295,6 +318,18 @@ namespace MingMo.People.Agency.Living
         // Use the full known route to protect other windows, but propose only
         // its first operation. Rebind the remainder after personal feedback.
         public Proposal Consider(long now, long place)
+        {
+            reconsider = null;
+            var opportunities = !timeSensitive ? null : new List<(Aim, long, long, long)>();
+            var result = Propose(now, place, opportunities);
+            if (opportunities != null) result.Opportunities = opportunities.AsReadOnly();
+            result.ReconsiderAt = reconsider;
+            if (result.Step != null)
+                result.ExpectedFinish = checked(now + (result.Step.Seconds - (result.Step.Id == paused?.Id ? paid : 0)));
+            return result;
+        }
+
+        Proposal Propose(long now, long place, List<(Aim, long, long, long)> opportunities)
         {
             var needs = new Dictionary<Aim, long>();
             foreach (var s in shares)
@@ -306,28 +341,97 @@ namespace MingMo.People.Agency.Living
                     needs.Add(new Aim(s.Object, s.Share.Property, estimate.RequiredNow, s.Effect, minimum: true),
                         estimate.FirstGap.At);
             }
-            var aims = methods.Concerns().Concat(needs.Keys).ToArray();
+            var aims = methods.Concerns(occasions.Count == 0 ? null : validUntil).Concat(needs.Keys).Where(aim =>
+            {
+                if (!Recognize(aim, now, out var period)) return false;
+                aim.Period = period;
+                return !aim.Reached(seen[(aim.Object, aim.Property)]) || NeedsRenewal(aim, now);
+            }).ToArray();
             var until = free.SingleOrDefault(x => x.From <= now && now < x.Until).Until;
             if (aims.Length == 0) return new Proposal("no_difference", aims);
             if (until <= now) return new Proposal("outside_known_time", aims);
             Rebind();
             var ways = new List<(Aim Aim, Route Route, long Until, long Remaining)>();
+            var scheduled = timeSensitive ? new List<TimedRoute>() : null;
+            var availableNow = timeSensitive ? new HashSet<Route>() : null;
+            void Openings(Aim goal, Route route, IReadOnlyList<(long Earliest, long Latest)> slots)
+            {
+                foreach (var slot in slots)
+                {
+                    opportunities.Add((goal, route.First.Id, slot.Earliest, slot.Latest));
+                    RevisitAt(now, slot.Earliest);
+                    if (slot.Latest < long.MaxValue) RevisitAt(now, slot.Latest + 1);
+                }
+                if (slots[0].Earliest == now) availableNow.Add(route);
+            }
             foreach (var aim in aims)
             {
-                long limit = closes.TryGetValue((aim.Object, aim.Property), out var deadline)
-                    ? Math.Min(until, deadline) : until;
+                long limit = until;
+                if (aim.Period.HasValue)
+                    limit = aim.Period.Value.From > now ? aim.Period.Value.From : aim.Period.Value.Until - 1;
+                if (aim.Reached(seen[(aim.Object, aim.Property)]))
+                    limit = validUntil[(aim.Object, aim.Property)];
+                if (closes.TryGetValue((aim.Object, aim.Property), out long deadline)) limit = Math.Min(limit, deadline);
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
                 long available = limit - now;
+                // A series needs an uninterrupted allocation of its own.
+                // Never offer the first use as if it covered two competing ends.
+                if (aims.Length == 1 && aim.Period.HasValue)
+                {
+                    var key = (aim.Object, aim.Property);
+                    var (from, end) = aim.Period.Value;
+                    bool replacing = aim.Reached(seen[key]);
+                    if (replacing) from = validUntil[key];
+                    if (from > now && from < end && (replacing || !validUntil.ContainsKey(key)))
+                    {
+                        foreach (var op in methods.Repeatable)
+                        {
+                            if (blocked.ContainsKey(op.Id) || !(op.Lifetime(aim.Object, aim.Property) is long life))
+                                continue;
+                            long count = 1 + (end - from - 1) / life;
+                            if (!replacing && count == 1) continue;
+                            long loss = replacing ? expectedLosses[key][0].Delta : 0;
+                            if (!Supplies(aim, op, count, loss)) continue;
+                            long remaining = op.Seconds - (op.Id == paused?.Id ? paid : 0);
+                            long latestFinish = limit;
+                            if (closes.TryGetValue(key, out long close))
+                                latestFinish = Math.Min(limit, close - (count - 1) * life);
+                            if (latestFinish <= now) continue;
+                            var slots = Timing.Renewals(now, remaining, op.Seconds, life, from, end, free, latestFinish, replacing);
+                            if (slots.Count == 0) continue;
+                            var route = new Route(new[] { op }, op.Seconds);
+                            Openings(aim, route, slots);
+                            ways.Add((aim, route, Math.Min(from, latestFinish), remaining));
+                        }
+                    }
+                }
                 long horizon = available + Math.Min(paid, long.MaxValue - available);
                 foreach (var route in methods.Plans(aim, horizon))
                 {
                     long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
-                    if (remaining <= available && !route.Steps.Any(s => blocked.ContainsKey(s.Id)))
-                        ways.Add((aim, route, limit, remaining));
+                    if (remaining > available || route.Steps.Any(s => blocked.ContainsKey(s.Id))) continue;
+                    if (timeSensitive)
+                    {
+                        var forecast = Estimate(aim, route, remaining, limit, now);
+                        var slots = forecast.Starts(now);
+                        if (slots.Count == 0) continue;
+                        Openings(aim, route, slots);
+                        scheduled.Add(forecast);
+                    }
+                    ways.Add((aim, route, limit, remaining));
                 }
             }
             if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
+
+            bool pair = timeSensitive && ways.Select(w => w.Aim.Key).Distinct().Count() == 2;
+            if (timeSensitive)
+            {
+                if (availableNow.Count == 0) return new Proposal("waiting_for_effect", aims);
+                // With two concerns a future opening still needs its time.
+                // Do not offer it as a present substitute for the same end.
+                if (!pair) ways.RemoveAll(w => !availableNow.Contains(w.Route));
+            }
 
             // Alternative routes to one end do not demand two slots. When
             // their openings differ we need distinguishing personal evidence.
@@ -339,13 +443,18 @@ namespace MingMo.People.Agency.Living
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(w.Route.First.Name))) automatic.Add(group.Key);
-                offers.Add(new Offer(group.Key, group.Max(w => w.Remaining), group.Min(w => w.Until),
-                    started || automatic.Contains(group.Key)));
+                long seconds = pair ? group.First().Route.First.Seconds - (group.Key == paused?.Id ? paid : 0)
+                    : group.Max(w => w.Remaining);
+                offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started || automatic.Contains(group.Key)));
             }
             bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
-            var verdict = RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
+            var verdict = pair
+                ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
+                    (head, retained) => Timing.Together(now, head.Key, scheduled, retained))
+                : RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
             if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
-            var chosen = ways.Where(x => x.Route.First.Id == verdict.First).ToArray();
+            var chosen = ways.Where(x => x.Route.First.Id == verdict.First &&
+                (!pair || availableNow.Contains(x.Route))).ToArray();
             bindings.TryGetValue(verdict.First.Value, out var binding);
             bool byHabit = automatic.Contains(verdict.First.Value);
             bool switched = alternatives && !byHabit && automatic.Count > 0 &&
@@ -354,18 +463,24 @@ namespace MingMo.People.Agency.Living
             var proposal = new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
+            proposal.Restoring = chosen.Any(w => w.Aim.Period.HasValue && w.Aim.Period.Value.From <= now &&
+                !w.Aim.Reached(seen[(w.Aim.Object, w.Aim.Property)]));
             foreach (var w in chosen)
                 if (begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route))
                     proposal.Continuing.Add(w.Aim);
             return proposal;
         }
 
-        public void Feedback(Proposal proposal, long source, long day, long place, bool happened)
+        public void Feedback(Proposal proposal, long source, long day, long place, bool happened) =>
+            Feedback(proposal, source, day, place, happened, null);
+
+        public void Feedback(Proposal proposal, long source, long day, long place, bool happened, long? at)
         {
             var step = proposal.Step;
             paused = null;
             paid = 0;
             if (!happened) { blocked[step.Id] = step; return; }
+            if (at.HasValue) RememberDurations(proposal, at.Value);
             foreach (var aim in proposal.Concerns)
             {
                 var key = aim.Key;

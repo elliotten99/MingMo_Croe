@@ -27,7 +27,7 @@ namespace MingMo.People.Agency.Living
             IReadOnlyDictionary<(long, string), long> seen)
         {
             if (alternatives) return Choice.Decide(now, offers, grounds, actor, evidence, true, seen);
-            var needs = new Dictionary<(long, string, string, long, bool), Need>();
+            var needs = new Dictionary<(long, string, string, QuantityRange, (long, long)?), Need>();
             var prefixes = new Dictionary<(Prefix Parent, long Step), Prefix>();
             foreach (var way in ways)
             {
