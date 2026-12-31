@@ -220,7 +220,13 @@ namespace MingMo.People.Agency.Living
 
         public static Verdict Decide(long now, IEnumerable<Offer> offers,
             IEnumerable<Ground> reasons = null, long actor = 0, IEnumerable<ChoiceEvidence> evidence = null,
-            bool alternatives = false, IReadOnlyDictionary<(long, string), long> seen = null)
+            bool alternatives = false, IReadOnlyDictionary<(long, string), long> seen = null) =>
+            DecideCore(now, offers, reasons, actor, evidence, alternatives, seen, null);
+
+        internal static Verdict DecideCore(long now, IEnumerable<Offer> offers,
+            IEnumerable<Ground> reasons, long actor, IEnumerable<ChoiceEvidence> evidence,
+            bool alternatives, IReadOnlyDictionary<(long, string), long> seen,
+            Func<Offer, HashSet<long>, bool> fitsRoutes)
         {
             if (now < 0) throw new ArgumentOutOfRangeException(nameof(now));
             var all = offers.ToDictionary(x => x.Key);
@@ -238,7 +244,8 @@ namespace MingMo.People.Agency.Living
             // one of them need not leave time for all the other methods.
             if (alternatives && all.Values.Any(x => x.After.Count != 0))
                 throw new ArgumentException("Supply whole routes as alternatives");
-            var starts = alternatives ? possible : possible.Where(x => Fits(now, x, all.Values)).ToArray();
+            var starts = alternatives ? possible : possible.Where(x =>
+                fitsRoutes?.Invoke(x, null) ?? Fits(now, x, all.Values)).ToArray();
             var risk = new Dictionary<long, long[]>();
             if (starts.Length == 0)
             {
@@ -253,7 +260,7 @@ namespace MingMo.People.Agency.Living
                     while (pending.Count > 0)
                         foreach (var id in all[pending.Pop()].After)
                             if (keep.Add(id)) pending.Push(id);
-                    if (Fits(now, head, keep.Select(k => all[k])))
+                    if (fitsRoutes?.Invoke(head, keep) ?? Fits(now, head, keep.Select(k => all[k])))
                         risk.Add(head.Key, all.Keys.Where(k => !keep.Contains(k)).ToArray());
                 }
                 starts = possible.Where(x => risk.ContainsKey(x.Key)).ToArray();

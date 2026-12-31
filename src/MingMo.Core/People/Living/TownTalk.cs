@@ -205,10 +205,12 @@ namespace MingMo.Core.People.Living
                 {
                     // Saying yes again to the same outstanding undertaking
                     // costs time but creates no second physical obligation.
-                    // Keep separate beneficiaries and distinct terms apart.
+                    // Each acceptance already matched the object recognized
+                    // by the respondent to the request. Its spoken name can vary.
                     bool restated = promises.Values.Any(p => p.Speaker == line.Speaker && p.To == line.To &&
-                        p.Target == line.Target && p.Name == line.Name && p.Action == line.Action &&
-                        p.Due == line.Due && p.Clause == line.Clause);
+                        p.Target == line.Target && p.Action == line.Action &&
+                        p.Due == line.Due && p.Clause?.Stage == line.Clause?.Stage &&
+                        p.Clause?.Fact == line.Clause?.Fact);
                     if (!restated) promises.Add(line.Id, line);
                 }
             }

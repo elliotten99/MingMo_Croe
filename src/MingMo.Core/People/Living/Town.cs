@@ -153,9 +153,9 @@ namespace MingMo.Core.People.Living
             arrivals.Remove(now);
         }
 
-        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false)
+        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null)
         {
-            p.Mind.Notice(key.Object, key.Property, value, inspected);
+            p.Mind.Notice(key.Object, key.Property, value, inspected, own);
             p.Seen.Add(FormattableString.Invariant($"{key.Object}/{key.Property}={value}"));
             p.Dirty = true;
         }
@@ -328,7 +328,8 @@ namespace MingMo.Core.People.Living
                     SetQuantity(u.Object, u.Property, u.After);
                     foreach (var witness in people.Values)
                         if (witness.Id == p.Id || (witness.Watched.Contains(u.Object) && witness.Body?.Alive != false))
-                            Notice(witness, (u.Object, u.Property), u.After);
+                            Notice(witness, (u.Object, u.Property), u.After,
+                                own: witness.Id == p.Id ? work.Proposal : null);
                 }
                 if (work.Process.Recipient is long who)
                 {

@@ -67,6 +67,9 @@ namespace MingMo.People.Agency.Living
         public Binding Binding { get; }
         public bool DeliberateSwitch { get; }
         internal Aim[] Expected { get; }
+        internal readonly Dictionary<(long, string), (long Before, long After)> Observed =
+            new Dictionary<(long, string), (long, long)>();
+        internal readonly HashSet<Aim> Continuing = new HashSet<Aim>();
         internal Proposal(string reason, Aim[] aims, Operation step = null, bool automatic = false,
             Binding binding = null, bool deliberateSwitch = false, Aim[] expected = null)
         {
@@ -109,8 +112,35 @@ namespace MingMo.People.Agency.Living
         readonly List<(long From, long Until)> free;
         readonly Dictionary<long, Operation> blocked = new Dictionary<long, Operation>();
         readonly Customs habits = new Customs();
-        readonly Dictionary<(long, string, string), (long Source, string Opening, bool Automatic, bool Switched)> begun =
-            new Dictionary<(long, string, string), (long, string, bool, bool)>();
+        sealed class Trial
+        {
+            internal long Source, Target;
+            internal string Opening;
+            internal bool Automatic, Switched;
+            internal readonly Dictionary<(long, string), (long Before, long After)> Progress =
+                new Dictionary<(long, string), (long, long)>();
+
+            // A continuation must still use a result of the old attempt.
+            internal bool Supports(Aim aim, Route route)
+            {
+                if (Target != aim.Target) return false;
+                foreach (var op in route.Steps)
+                {
+                    foreach (var r in op.Requirements)
+                        if (Progress.TryGetValue((r.Object, r.Property), out var v) &&
+                            (v.Before < r.Min || v.Before > r.Max) && v.After >= r.Min && v.After <= r.Max)
+                            return true;
+                    foreach (var c in op.Changes)
+                        if (Progress.TryGetValue((c.Object, c.Property), out var value) &&
+                            ((c.Object == aim.Object && c.Property == aim.Property) ||
+                            (c.Delta < 0 && value.Before < -c.Delta && value.After >= -c.Delta)))
+                            return true;
+                }
+                return false;
+            }
+        }
+        readonly Dictionary<(long, string, string), Trial> begun =
+            new Dictionary<(long, string, string), Trial>();
         string role;
         readonly (long Object, Provision Share, string Effect, string Case)[] shares;
         readonly Dictionary<long, (Dictionary<(long, string), long> Seen, AffordanceView View)> memories =
@@ -156,8 +186,23 @@ namespace MingMo.People.Agency.Living
             receipts[evidence.Id] = evidence;
         }
 
-        public void Notice(long obj, string property, long quantity, bool inspected = false)
+        public void Notice(long obj, string property, long quantity, bool inspected = false, Proposal own = null)
         {
+            // Post delivers the actor's own changes before Feedback. A bystander
+            // instead sees external facts, which can immediately end an episode.
+            if (seen.TryGetValue((obj, property), out long old) && old != quantity)
+            {
+                if (own != null) own.Observed[(obj, property)] = (old, quantity);
+                foreach (var entry in begun.ToArray())
+                {
+                    if (own != null && own.Concerns.Any(a => Key(a) == entry.Key)) continue;
+                    var trial = entry.Value;
+                    if (entry.Key.Item1 == obj && entry.Key.Item2 == property && trial.Target == quantity)
+                        begun.Remove(entry.Key);
+                    else if (trial.Progress.Remove((obj, property)) && trial.Progress.Count == 0)
+                        begun.Remove(entry.Key);
+                }
+            }
             // Fresh inspection can confirm that a lost prerequisite is back.
             // Clock ticks, unrelated changes and old memories cannot.
             if (inspected || seen.TryGetValue((obj, property), out var prior) && prior != quantity)
@@ -289,14 +334,15 @@ namespace MingMo.People.Agency.Living
             var automatic = new HashSet<long>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
-                bool started = group.Key == paused?.Id || group.Any(w => begun.ContainsKey(Key(w.Aim)));
+                bool started = group.Key == paused?.Id || group.Any(w =>
+                    begun.TryGetValue(Key(w.Aim), out var trial) && trial.Supports(w.Aim, w.Route));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(w.Route.First.Name))) automatic.Add(group.Key);
                 offers.Add(new Offer(group.Key, group.Max(w => w.Remaining), group.Min(w => w.Until),
                     started || automatic.Contains(group.Key)));
             }
             bool alternatives = ways.Select(w => Key(w.Aim)).Distinct().Count() == 1;
-            var verdict = Choice.Decide(now, offers, grounds, Person, receipts.Values, alternatives, seen);
+            var verdict = RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
             if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First).ToArray();
             bindings.TryGetValue(verdict.First.Value, out var binding);
@@ -304,9 +350,13 @@ namespace MingMo.People.Agency.Living
             bool switched = alternatives && !byHabit && automatic.Count > 0 &&
                 grounds.Any(g => g.First == verdict.First && automatic.Contains(g.Other) &&
                     verdict.Grounds.TryGetValue(g.Id, out var standing) && standing == Standing.Supported);
-            return new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
+            var proposal = new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
+            foreach (var w in chosen)
+                if (begun.TryGetValue(Key(w.Aim), out var trial) && trial.Supports(w.Aim, w.Route))
+                    proposal.Continuing.Add(w.Aim);
+            return proposal;
         }
 
         static (long, string, string) Key(Aim a) => (a.Object, a.Property, a.Effect);
@@ -320,8 +370,11 @@ namespace MingMo.People.Agency.Living
             foreach (var aim in proposal.Concerns)
             {
                 var key = Key(aim);
-                if (!begun.TryGetValue(key, out var trial))
-                    begun.Add(key, trial = (source, step.Name, proposal.Automatic, proposal.DeliberateSwitch));
+                if (!proposal.Continuing.Contains(aim) || !begun.TryGetValue(key, out var trial))
+                    begun[key] = trial = new Trial { Source = source, Target = aim.Target, Opening = step.Name,
+                        Automatic = proposal.Automatic, Switched = proposal.DeliberateSwitch };
+                foreach (var observed in proposal.Observed)
+                    trial.Progress[observed.Key] = observed.Value;
                 if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
                 bool reached = actual == aim.Target;
                 if (!reached && !proposal.Expected.Contains(aim)) continue;
