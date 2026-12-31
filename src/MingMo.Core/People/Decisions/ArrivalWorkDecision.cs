@@ -74,16 +74,12 @@ namespace MingMo.Core.People.Decisions
                 Status = letter.Status, ThroughDay = day
             });
             var owner = new ContactParty(offer.Holder, letter.Recipient, DecisionActorKind.Group);
-            // The shift subset saw this exact posting. Its own proposed
-            // hours cap the choice, not the recipient group's total headcount.
+            // This is confirmation of a trial already chosen in the same
+            // resident slice. Aggregate hours measure the application, never
+            // an individual's perception or willingness to do the work.
             var actor = new PersonDecisionContext {
                 ActorId = owner.ActorId, ActorKind = owner.Kind, Address = owner.Address,
-                Day = day, Resolution = "arrival_group",
-                Health = new HealthDecisionInput { PerceivedWorkHours = (int)hours },
-                Permissions = new[] {new DecisionPermission {
-                    Id = offer.WorkerStandingId, ActorId = owner.ActorId, TargetId = offer.Payer,
-                    Scope = WageWorkDecision.RequestAction, FromDay = day, ThroughDay = day
-                }}
+                Day = day, Resolution = "arrival_group", ReadAt = cut
             };
             var job = new DecisionOpportunity {
                 Id = offer.OfferId, BusinessKey = offer.BusinessKey, Action = WageWorkDecision.RequestAction,
@@ -96,10 +92,29 @@ namespace MingMo.Core.People.Decisions
             var right = closed.Batches[closed.Month].Facts.Values.SelectMany(rows => rows)
                 .Single(row => row.Topic == Livelihood.AddressedWorkOffer.StandingTopic &&
                     row.Subject == offer.Region && row.S("ticket") == ticketId && row.S("business_key") == business);
-            var choice = DailyWorkDecision.Select(actor, cut, owner, cut, day, right.S("shift_basis"),
-                hours, new[] {job}, ancestors, new[] {notice},
-                new[] {new CommittedMatterRevision(letter.Source, business, offer.OfferId, 1)});
-            return choice.Intent == null ? Hold(choice.Reason) : (choice.Intent, "", admitted.ApplicationLimit);
+            var standing = new DecisionPermission {
+                Id = offer.WorkerStandingId, ActorId = owner.ActorId, TargetId = offer.Payer,
+                Scope = WageWorkDecision.RequestAction, FromDay = day, ThroughDay = day
+            };
+            var notices = new[] { notice };
+            var delivered = DecisionCutoff.Bind(actor, cut, cut, ancestors, notices);
+            var revisions = new[] { new CommittedMatterRevision(letter.Source, business, offer.OfferId, 1) };
+            var heads = CommittedMatter.Read(delivered, WageWorkDecision.OfferTopic, notices, revisions);
+            if (letter.Source != offer.Payer || offer.BusinessKey != business ||
+                !heads.TryGetValue((offer.Payer, business), out var head) ||
+                !head.Allows(offer.OfferId, "", day) || head.ReceiptId != letter.Id ||
+                string.IsNullOrWhiteSpace(standing.Id) || standing.Id != right.Basis ||
+                standing.ActorId != delivered.ActorId || standing.Scope != job.Action ||
+                standing.TargetId != letter.Source || delivered.DecisionDay < standing.FromDay ||
+                delivered.DecisionDay > standing.ThroughDay ||
+                string.IsNullOrWhiteSpace(offer.Region))
+                return Hold("daily_work_terms_unproven");
+
+            var basis = new[] { right.S("shift_basis"), standing.Id, letter.Id }
+                .Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            var intent = new PersonActionIntent(PersonDecision.StableId(actor, job, day, basis),
+                actor, job, day, basis, null);
+            return (intent, "", admitted.ApplicationLimit);
         }
     }
 }

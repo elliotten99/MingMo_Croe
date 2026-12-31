@@ -82,8 +82,8 @@ namespace MingMo.Core.People.Living
             return new ReadOnlyDictionary<long, ClaimResult>(results);
         }
 
-        // Only a unique first claimant on this resource has proven precedence
-        // over every other contender. Never infer an order on unrelated limits.
+        // A group may proceed together only if it fits and every member
+        // demonstrably precedes every claimant outside that group.
         static void ClearProvenPrefix(HashSet<long> users, long resource, long left,
             Dictionary<long, IReadOnlyList<long>> ordered, Dictionary<long, Dictionary<long, long>> needs)
         {
@@ -93,26 +93,60 @@ namespace MingMo.Core.People.Living
             var count = users.ToDictionary(id => id, id => 0);
             foreach (var edge in edges) count[edge.id]++;
             var ready = new Queue<long>(users.Where(id => count[id] == 0));
-            var prefix = new List<long>();
-            bool unique = true;
-            int visited = 0;
+            var order = new List<long>(users.Count);
             while (ready.Count > 0)
             {
-                unique &= ready.Count == 1;
                 var id = ready.Dequeue();
-                visited++;
-                if (unique) prefix.Add(id);
+                order.Add(id);
                 foreach (var later in followers[id])
                     if (--count[later] == 0) ready.Enqueue(later);
             }
-            if (visited != users.Count) return;
-            foreach (var id in prefix)
+            if (order.Count != users.Count) return;
+
+            // Any proven group is a prefix in every topological order. At
+            // a cut k the prefix sinks must directly precede all suffix
+            // sources: no intermediate vertex could be on either side.
+            // Count the cuts where each vertex or edge contributes once.
+            int n = order.Count;
+            var index = order.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+            var sourceFrom = new int[n];
+            var sinkThrough = Enumerable.Repeat(n, n).ToArray();
+            foreach (var edge in edges)
             {
-                var amount = needs[id][resource];
+                int a = index[edge.earlier], b = index[edge.id];
+                sourceFrom[b] = Math.Max(sourceFrom[b], a + 1);
+                sinkThrough[a] = Math.Min(sinkThrough[a], b);
+            }
+
+            var sinks = new int[n + 2];
+            var sources = new int[n + 2];
+            var links = new int[n + 2];
+            for (int i = 0; i < n; i++)
+            {
+                sinks[i + 1]++;
+                sinks[sinkThrough[i] + 1]--;
+                sources[sourceFrom[i]]++;
+                sources[i + 1]--;
+            }
+            foreach (var edge in edges)
+            {
+                int from = sourceFrom[index[edge.id]], through = sinkThrough[index[edge.earlier]];
+                if (from > through) continue;
+                links[from]++;
+                links[through + 1]--;
+            }
+            int proven = 0;
+            for (int k = 1; k <= n; k++)
+            {
+                var amount = needs[order[k - 1]][resource];
                 if (amount > left) break;
                 left -= amount;
-                users.Remove(id);
+                sinks[k] += sinks[k - 1];
+                sources[k] += sources[k - 1];
+                links[k] += links[k - 1];
+                if ((long)sinks[k] * sources[k] == links[k]) proven = k;
             }
+            for (int i = 0; i < proven; i++) users.Remove(order[i]);
         }
     }
 }

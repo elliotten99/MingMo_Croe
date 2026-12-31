@@ -22,7 +22,71 @@ namespace MingMo.Core.People.Living
         readonly List<Utterance> spoken = new List<Utterance>();
         readonly List<long> kept = new List<long>();
         readonly Dictionary<long, Utterance> promises = new Dictionary<long, Utterance>();
+        readonly Dictionary<(long Listener, long Line), HearingRecord> fragments =
+            new Dictionary<(long, long), HearingRecord>();
+        // A partly heard answer to a clarification is not a fresh motive.
+        readonly HashSet<(long Person, long Other, long Object, string Action)> pursued =
+            new HashSet<(long, long, long, string)>();
+        readonly HashSet<(long Person, long Target, string Effect)> raised =
+            new HashSet<(long, long, string)>();
         long lastLine;
+
+        bool Meets(Inhabitant actor, Inhabitant other) =>
+            !actor.Blind && actor.Id != other.Id && actor.Place == other.Place && other.Body?.Alive != false;
+
+        // Called instead of starting work when personal deliberation has
+        // found no known route within the person's own perceived window.
+        void ConsiderTalk(long now, Inhabitant actor, Proposal intent)
+        {
+            raised.RemoveWhere(x => x.Person == actor.Id &&
+                !intent.Concerns.Any(c => c.Object == x.Target && c.Effect == x.Effect));
+            if (intent.Reason != "missing_method_or_window" || intent.Concerns.Count != 1 ||
+                actor.Player || actor.Body?.CanSpeak == false || Speaking(actor.Id)) return;
+            var aim = intent.Concerns.Single();
+            var language = actor.Mind.Language;
+            var name = language.Description(aim.Object);
+            if (name == null) return;
+            var others = people.Values.Where(p => Meets(actor, p) && language.WouldAsk(p.Id, aim.Effect))
+                .Take(2).ToArray();
+            if (others.Length != 1 || !raised.Add((actor.Id, aim.Object, aim.Effect))) return;
+            var line = new Utterance(checked(++lastLine), actor.Id, others[0].Id, now,
+                Saying.Ask, aim.Object, name, aim.Effect);
+            talking.Add(actor.Id, new SpeechTurn(line));
+        }
+
+        void Revisit(long now)
+        {
+            var questions = new List<Utterance>();
+            foreach (var actor in people.Values.OrderBy(p => p.Id))
+            {
+                if (actor.Player || actor.Work != null || Speaking(actor.Id) || actor.Body?.CanSpeak == false)
+                    continue;
+                var language = actor.Mind.Language;
+                var unfinished = fragments.Values.Where(h => h.To == actor.Id && h.Action != null &&
+                    h.Target.HasValue && !h.Complete && !Speaking(h.Speaker) &&
+                    !pursued.Contains((actor.Id, h.Speaker, h.Target.Value, h.Action)) &&
+                    h.At / World.SecondsPerDay < now / World.SecondsPerDay &&
+                    language.WantsClarification(h.Speaker, h.Action) && Meets(actor, people[h.Speaker]))
+                    .Select(h => (h.Id, Other: h.Speaker, Target: h.Target.Value, h.Name, h.Action));
+                var debts = promises.Values.Where(u => u.Speaker == actor.Id && !Speaking(u.To) &&
+                    !pursued.Contains((actor.Id, u.To, u.Target, u.Action)) &&
+                    u.At / World.SecondsPerDay < now / World.SecondsPerDay &&
+                    language.WantsClarification(u.To, u.Action) && Meets(actor, people[u.To]))
+                    .Select(u => (u.Id, Other: u.To, u.Target, u.Name, u.Action));
+                var grounds = unfinished.Concat(debts).Take(2).ToArray();
+                if (grounds.Length != 1) continue;
+                var ground = grounds.Single();
+                pursued.Add((actor.Id, ground.Other, ground.Target, ground.Action));
+                var question = new Utterance(checked(++lastLine), actor.Id, ground.Other, now,
+                    Saying.Clarify, ground.Target, ground.Name, ground.Action, reference: ground.Id);
+                questions.Add(question);
+            }
+            foreach (var question in questions)
+            {
+                talking.Add(question.Speaker, new SpeechTurn(question));
+                people[question.Speaker].Dirty = true;
+            }
+        }
 
         internal IReadOnlyList<Utterance> Spoken => spoken.AsReadOnly();
         internal IReadOnlyList<long> Kept => kept.AsReadOnly();
@@ -64,7 +128,7 @@ namespace MingMo.Core.People.Living
             foreach (var turn in talking.Values.Where(t => t.Next == now).OrderBy(t => t.Line.Speaker).ToArray())
             {
                 var actor = people[turn.Line.Speaker];
-                if (actor.Body?.CanSpeak != false)
+                if (actor.Body?.CanSpeak != false && !Busy(actor, now - 1))
                 {
                     var prefix = turn.Line.Prefix(++turn.Count);
                     if (turn.LogIndex < 0)
@@ -95,17 +159,38 @@ namespace MingMo.Core.People.Living
                     var language = listener.Mind.Language;
                     var heard = language.Hear(line, Enumerable.Range(0, segment).ToArray());
                     listener.Seen.Add(line.Parts[segment]);
+                    if (listener.Id == line.To)
+                    {
+                        var key = (listener.Id, line.Id);
+                        if (heard.Complete)
+                        {
+                            fragments.Remove(key);
+                            if (heard.Kind == Saying.Ask && heard.Target.HasValue)
+                            {
+                                pursued.Remove((listener.Id, heard.Speaker, heard.Target.Value, heard.Action));
+                                var older = fragments.Where(pair => pair.Key.Listener == listener.Id &&
+                                    pair.Value.At < heard.At && pair.Value.Speaker == heard.Speaker &&
+                                    pair.Value.Target == heard.Target && pair.Value.Action == heard.Action);
+                                foreach (var previous in older.Select(pair => pair.Key).ToArray())
+                                    fragments.Remove(previous);
+                            }
+                        }
+                        else fragments[key] = heard;
+                    }
                     if (!heard.Complete || listener.Player || listener.Id != line.To ||
                         listener.Body?.CanSpeak == false || Speaking(listener.Id)) continue;
 
                     // A plain answer takes three seconds. No requested term
                     // silently becomes part of the respondent's own words.
-                    var plan = language.Decide(heard, now, checked(now + 3));
+                    var plan = heard.Kind == Saying.Clarify ? language.Explain(heard,
+                        spoken.Where(u => u.Speaker == listener.Id && u.Complete && u.Kind == Saying.Ask),
+                        listener.Mind.Consider(now, listener.Place).Concerns)
+                        : language.Decide(heard, now, checked(now + 3));
                     if (plan != null) proposals.Add((listener.Id, plan));
                 }
 
                 if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue &&
-                    requests.Values.Any(r => r.Id == line.Reference && r.Speaker == line.To &&
+                    spoken.Any(r => r.Kind == Saying.Ask && r.Complete && r.Id == line.Reference && r.Speaker == line.To &&
                         r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action))
                     promises.Add(line.Id, line);
             }
@@ -119,6 +204,7 @@ namespace MingMo.Core.People.Living
                 talking.Add(group.Key, new SpeechTurn(reply));
                 people[group.Key].Dirty = true;
             }
+            if (now % World.SecondsPerDay == 0) Revisit(now);
         }
 
         // Called after the effect was independently verified. A receipt that

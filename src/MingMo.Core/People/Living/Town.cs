@@ -5,7 +5,7 @@ using MingMo.People.Agency.Living;
 
 namespace MingMo.Core.People.Living
 {
-    public sealed class TownAudit
+    public sealed partial class TownAudit
     {
         readonly Town town;
         internal TownAudit(Town town) { this.town = town; }
@@ -26,6 +26,8 @@ namespace MingMo.Core.People.Living
         readonly Dictionary<long, Inhabitant> people = new Dictionary<long, Inhabitant>();
         readonly Dictionary<long, Process> rules;
         readonly Dictionary<long, long> sites;
+        readonly Dictionary<long, (Affordance Pattern, long Site, Authority Authority)> patterns;
+        readonly Dictionary<(long A, long B), bool> contacts;
         readonly (long Person, long Operation, long From, long Until)[] permits;
         readonly SortedDictionary<long, List<Action>> arrivals = new SortedDictionary<long, List<Action>>();
         readonly Dictionary<long, (long Operation, long Seconds)> partial =
@@ -46,6 +48,11 @@ namespace MingMo.Core.People.Living
             sites = new Dictionary<long, long>(input.Sites);
             rules = new Dictionary<long, Process>(input.Rules);
             permits = input.Permits.ToArray();
+            patterns = input.Patterns.ToDictionary(x => x.Key, x => x.Value);
+            contacts = input.Contacts.ToDictionary(x => x.Key, x => x.Value);
+            if (patterns.Keys.Any(rules.ContainsKey) ||
+                contacts.Keys.Any(c => !sites.ContainsKey(c.A) || !sites.ContainsKey(c.B)))
+                throw new ArgumentException("Ambiguous rule or unknown participant");
             foreach (var row in input.Residents)
             {
                 var seed = row.Value;
@@ -53,7 +60,8 @@ namespace MingMo.Core.People.Living
                     Body = seed.Body, Blind = seed.Blind, Deaf = seed.Deaf, Mind = new Resident(seed.Past) };
                 p.Masked.UnionWith(seed.Masked);
                 people.Add(p.Id, p);
-                if (seed.Past.KnownMethods.Any(id => !rules.ContainsKey(id)))
+                if (seed.Past.KnownMethods.Any(id => !rules.ContainsKey(id)) ||
+                    seed.Past.KnownPatterns.Any(id => !patterns.ContainsKey(id)))
                     throw new ArgumentException("Missing effect provider");
             }
             foreach (var r in rules.Values)
@@ -68,7 +76,7 @@ namespace MingMo.Core.People.Living
                         throw new ArgumentException("Contradictory requirements");
             }
             foreach (var grant in permits)
-                if (!people.ContainsKey(grant.Person) || !rules.ContainsKey(grant.Operation) ||
+                if (!people.ContainsKey(grant.Person) || !(rules.ContainsKey(grant.Operation) || patterns.ContainsKey(grant.Operation)) ||
                     grant.From < 0 || grant.From >= grant.Until) throw new ArgumentException("Invalid permit");
 
             foreach (var item in input.Holds)
@@ -95,8 +103,12 @@ namespace MingMo.Core.People.Living
                 {
                     if (p.Place != place || p.Blind || p.Body?.Alive == false) return;
                     p.Watched.Add(view.Object);
+                    foreach (var pair in contacts)
+                        if ((pair.Key.A == view.Object || pair.Key.B == view.Object) &&
+                            p.Watched.Contains(pair.Key.A) && p.Watched.Contains(pair.Key.B))
+                            p.Mind.NoticeContact(pair.Key.A, pair.Key.B, pair.Value);
                     foreach (var q in Quantities.Where(x => x.Key.Object == view.Object))
-                        Notice(p, q.Key, q.Value);
+                        Notice(p, q.Key, q.Value, inspected: true);
                 });
             }
             foreach (var letter in input.Letters)
@@ -109,6 +121,7 @@ namespace MingMo.Core.People.Living
                     p.Dirty = true;
                 });
             }
+            RegisterWindows(input);
             Arrive(0);
         }
 
@@ -126,20 +139,39 @@ namespace MingMo.Core.People.Living
             arrivals.Remove(now);
         }
 
-        static void Notice(Inhabitant p, (long Object, string Property) key, long value)
+        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false)
         {
-            p.Mind.Notice(key.Object, key.Property, value);
+            p.Mind.Notice(key.Object, key.Property, value, inspected);
             p.Seen.Add(FormattableString.Invariant($"{key.Object}/{key.Property}={value}"));
             p.Dirty = true;
         }
 
         static bool Busy(Inhabitant p, long now) => p.Occupied.Any(s => s.From <= now && now < s.Until);
-        static long[] Uses(Operation op) => op.Changes.Select(c => c.Object)
-            .Concat(op.Requirements.Select(r => r.Object)).Distinct().ToArray();
 
-        bool CanTouch(Inhabitant who, Process process) => who.Place == process.Site &&
-            Uses(process.Rule).All(obj => sites[obj] == who.Place) &&
-            (!process.Recipient.HasValue || people[process.Recipient.Value].Place == who.Place);
+        // The actor supplies participants, never effects. Resample the actual
+        // dimensions and contacts only after the intent has been recorded.
+        Process Materialize(Proposal intent, out bool fits)
+        {
+            fits = true;
+            var choice = intent.Binding;
+            if (choice == null) return rules[intent.Step.Id];
+            var source = patterns[choice.DefinitionId];
+            var actual = new AffordanceView();
+            var used = new HashSet<long>(choice.Objects.Values);
+            foreach (var q in Quantities.Where(x => used.Contains(x.Key.Object)))
+                actual.Observe(q.Key.Object, q.Key.Property, q.Value);
+            foreach (var pair in contacts.Where(c => used.Contains(c.Key.A) && used.Contains(c.Key.B)))
+                actual.Touch(pair.Key.A, pair.Key.B, pair.Value);
+            var observed = source.Pattern.Bind(actual, intent.Step.Id, choice.Objects);
+            fits = observed.Status == FitStatus.Ready;
+            // A failed attempt still has its physical duration, but no effects.
+            return new Process { Site = source.Site, Authority = source.Authority,
+                Rule = observed.Step ?? new Operation(intent.Step.Id, source.Pattern.Name, source.Pattern.Seconds) };
+        }
+
+        bool CanTouch(Inhabitant who, Work work) => who.Place == work.Process.Site &&
+            work.Participants.All(obj => sites.TryGetValue(obj, out var site) && site == who.Place) &&
+            (!work.Process.Recipient.HasValue || people[work.Process.Recipient.Value].Place == who.Place);
 
         bool Holds(Operation op) => op.Requirements.All(r =>
         {
@@ -159,13 +191,14 @@ namespace MingMo.Core.People.Living
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
                 p.Review = p.Mind.NextReview(now);
-                if (intent.Step == null) continue;
-                var process = rules[intent.Step.Id];
+                if (intent.Step == null) { ConsiderTalk(now, p, intent); continue; }
+                var process = Materialize(intent, out bool fits);
                 long credit = partial.TryGetValue(p.Id, out var saved) && saved.Operation == intent.Step.Id
                     ? saved.Seconds : 0;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
                     Process = process, From = now, End = checked(now + (process.Rule.Seconds - credit)) };
-                if (Busy(p, now) || p.Body?.CanWork == false || !CanTouch(p, process) ||
+                if (!fits) work.Denied = Result.Blocked;
+                if (Busy(p, now) || p.Body?.CanWork == false || !CanTouch(p, work) ||
                     process.Recipient.HasValue && process.Recipient != p.Id)
                 {
                     Post(work, now, Result.Blocked);
@@ -176,9 +209,9 @@ namespace MingMo.Core.People.Living
             }
             if (requests.Count == 0) return;
             var held = new HashSet<long>(people.Values.Where(p => p.Work != null && !p.Work.Denied.HasValue)
-                .SelectMany(p => Uses(p.Work.Rule)));
-            var claims = requests.Where(w => Holds(w.Rule))
-                .Select(w => new Claim(w.Id, Uses(w.Rule).Select(o => (o, 1L)).ToArray())).ToArray();
+                .SelectMany(p => p.Work.Participants));
+            var claims = requests.Where(w => !w.Denied.HasValue && Holds(w.Rule))
+                .Select(w => new Claim(w.Id, w.Participants.Select(o => (o, 1L)).ToArray())).ToArray();
             var capacity = claims.SelectMany(x => x.Needs).Select(n => n.Resource).Distinct()
                 .ToDictionary(o => o, o => held.Contains(o) ? 0L : 1L);
             var decisions = Contention.Resolve(claims, capacity);
@@ -246,7 +279,7 @@ namespace MingMo.Core.People.Living
         {
             if (work.Denied.HasValue) { Post(work, now, work.Denied.Value); return; }
             bool valid = work.Process.Authority == Authority.Unrestricted ||
-                permits.Any(x => x.Person == work.Actor && x.Operation == work.Rule.Id &&
+                permits.Any(x => x.Person == work.Actor && x.Operation == work.Kind &&
                     x.From <= now && now < x.Until);
             Post(work, now, valid ? Result.Done : work.Process.Authority == Authority.Use
                 ? Result.UnauthorizedUse : Result.Ineffective);
@@ -262,7 +295,7 @@ namespace MingMo.Core.People.Living
 
         WorkReceipt Post(Work work, long now, Result result)
         {
-            var previous = Receipt(work.Id, work.Actor, work.Rule.Id);
+            var previous = Receipt(work.Id, work.Actor, work.Kind);
             if (previous != null) return previous;
             var p = people[work.Actor];
             var applied = result == Result.Done || result == Result.UnauthorizedUse;
@@ -294,7 +327,8 @@ namespace MingMo.Core.People.Living
             p.Dirty = true;
             if (result == Result.Interrupted)
             {
-                partial[p.Id] = (work.Rule.Id, work.Rule.Seconds - (work.End - now));
+                if (!work.Denied.HasValue)
+                    partial[p.Id] = (work.Rule.Id, work.Rule.Seconds - (work.End - now));
                 p.Dirty = !Busy(p, now);
             }
             else if (now > work.From)
@@ -302,7 +336,7 @@ namespace MingMo.Core.People.Living
                 partial.Remove(p.Id);
                 p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, applied);
             }
-            return Results[work.Id] = new WorkReceipt(work, now, result, updates);
+            return RecordCompletion(Results[work.Id] = new WorkReceipt(work, now, result, updates));
         }
     }
 }

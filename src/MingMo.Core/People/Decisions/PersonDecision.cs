@@ -252,7 +252,7 @@ namespace MingMo.Core.People.Decisions
             basis.Add(right.Id); through = Math.Min(through, right.ThroughDay); return true;
         }
 
-        private static string StableId(PersonDecisionContext c, DecisionOpportunity o, int through, IEnumerable<string> basis)
+        internal static string StableId(PersonDecisionContext c, DecisionOpportunity o, int through, IEnumerable<string> basis)
         {
             // Preserve IDs for unconditioned terms. A distinct frame prevents a
             // receipt for a different minimum from authorizing a reassignment.

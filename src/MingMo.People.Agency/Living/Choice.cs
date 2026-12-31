@@ -41,6 +41,15 @@ namespace MingMo.People.Agency.Living
         public bool Concede { get; }
         public bool Recognized { get; }
         public bool Revoked { get; }
+        public (long Object, string Property, long Min, long Max)? Condition { get; private set; }
+
+        public ChoiceEvidence When(long obj, string property, long min, long max = long.MaxValue)
+        {
+            Operation.Key(obj, property);
+            if (min < 0 || min > max || Condition.HasValue) throw new ArgumentException();
+            return new ChoiceEvidence(Id, Actor, First, Other, From, Until, Concede, Recognized, Revoked)
+                { Condition = (obj, property, min, max) };
+        }
 
         public ChoiceEvidence(long id, long actor, long first, long other, long from, long until,
             bool concede = false, bool recognized = true, bool revoked = false)
@@ -56,9 +65,15 @@ namespace MingMo.People.Agency.Living
             Revoked = revoked;
         }
 
-        internal bool Applies(long now, Ground claim) =>
-            Id > 0 && Recognized && !Revoked && From <= now && now <= Until &&
-            First == claim.First && Other == claim.Other && Concede == claim.Concede;
+        internal bool Applies(long now, Ground claim, IReadOnlyDictionary<(long, string), long> seen)
+        {
+            if (Id <= 0 || !Recognized || Revoked || From > now || now > Until ||
+                First != claim.First || Other != claim.Other || Concede != claim.Concede) return false;
+            if (!Condition.HasValue) return true;
+            var c = Condition.Value;
+            return seen != null && seen.TryGetValue((c.Object, c.Property), out long value) &&
+                c.Min <= value && value <= c.Max;
+        }
     }
 
     public sealed class Ground
@@ -118,7 +133,7 @@ namespace MingMo.People.Agency.Living
         // An unopposed personal ground can defeat a challenge. A cycle without
         // an independent defence stays unresolved, even if it has more voices.
         static Dictionary<long, Standing> Resolve(Ground[] reasons, long now,
-            IEnumerable<ChoiceEvidence> evidence)
+            IEnumerable<ChoiceEvidence> evidence, IReadOnlyDictionary<(long, string), long> seen)
         {
             var receipts = evidence.GroupBy(e => e.Id).Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.Single());
@@ -144,7 +159,7 @@ namespace MingMo.People.Agency.Living
                 // willingness to lose a particular opportunity may not.
                 bool rooted = r.Evidence == 0
                     ? r.Requires.Count > 0 && !r.Concede
-                    : receipts.TryGetValue(r.Evidence, out var receipt) && receipt.Applies(now, r);
+                    : receipts.TryGetValue(r.Evidence, out var receipt) && receipt.Applies(now, r, seen);
                 if (!rooted || r.Requires.Any(id => !nodes.ContainsKey(id)))
                     Set(r.Id, Standing.Defeated);
                 else if (pending[r.Id] == 0)
@@ -204,12 +219,13 @@ namespace MingMo.People.Agency.Living
         }
 
         public static Verdict Decide(long now, IEnumerable<Offer> offers,
-            IEnumerable<Ground> reasons = null, long actor = 0, IEnumerable<ChoiceEvidence> evidence = null)
+            IEnumerable<Ground> reasons = null, long actor = 0, IEnumerable<ChoiceEvidence> evidence = null,
+            bool alternatives = false, IReadOnlyDictionary<(long, string), long> seen = null)
         {
             if (now < 0) throw new ArgumentOutOfRangeException(nameof(now));
             var all = offers.ToDictionary(x => x.Key);
             var mine = (reasons ?? Array.Empty<Ground>()).Where(r => r.Actor == actor).ToArray();
-            var state = Resolve(mine, now, (evidence ?? Array.Empty<ChoiceEvidence>()).Where(e => e.Actor == actor));
+            var state = Resolve(mine, now, (evidence ?? Array.Empty<ChoiceEvidence>()).Where(e => e.Actor == actor), seen);
             Verdict Hold(string why) => new Verdict(null, why, Array.Empty<long>(), state);
             if (all.Count == 0) return Hold("no_offer");
             if (all.Values.Any(x => x.After.Any(id => !all.ContainsKey(id))))
@@ -218,7 +234,11 @@ namespace MingMo.People.Agency.Living
                 x.Seconds <= x.Until - now).ToArray();
             if (possible.Length == 0) return Hold("no_available_start");
 
-            var starts = possible.Where(x => Fits(now, x, all.Values)).ToArray();
+            // Several openings toward the same end are substitutes. Taking
+            // one of them need not leave time for all the other methods.
+            if (alternatives && all.Values.Any(x => x.After.Count != 0))
+                throw new ArgumentException("Supply whole routes as alternatives");
+            var starts = alternatives ? possible : possible.Where(x => Fits(now, x, all.Values)).ToArray();
             var risk = new Dictionary<long, long[]>();
             if (starts.Length == 0)
             {

@@ -33,7 +33,7 @@ namespace MingMo.Core.People.Living
         internal long? Review;
     }
 
-    public sealed class TownOpening
+    public sealed partial class TownOpening
     {
         internal readonly Dictionary<long, (Background Past, string Identity, long Place, bool Player,
             Body Body, bool Blind, bool Deaf, int[] Masked)> Residents =
@@ -42,6 +42,9 @@ namespace MingMo.Core.People.Living
             new Dictionary<(long, string), long>();
         internal readonly Dictionary<long, long> Sites = new Dictionary<long, long>();
         internal readonly Dictionary<long, Process> Rules = new Dictionary<long, Process>();
+        internal readonly Dictionary<long, (Affordance Pattern, long Site, Authority Authority)> Patterns =
+            new Dictionary<long, (Affordance, long, Authority)>();
+        internal readonly Dictionary<(long A, long B), bool> Contacts = new Dictionary<(long, long), bool>();
         internal readonly List<(long Person, long Operation, long From, long Until)> Permits =
             new List<(long, long, long, long)>();
         internal readonly List<(long Person, long From, long Until, bool Known)> Holds =
@@ -79,6 +82,18 @@ namespace MingMo.Core.People.Living
                 Authority = authority, Recipient = drinker, Intake = intake });
         }
 
+        public void Define(Affordance actual, long place, Authority authority = Authority.Unrestricted)
+        {
+            if (place <= 0 || !Enum.IsDefined(typeof(Authority), authority)) throw new ArgumentException();
+            Patterns.Add(actual.Id, (actual.Seal(), place, authority));
+        }
+
+        public void Contact(long a, long b, bool touching)
+        {
+            if (a <= 0 || b <= 0) throw new ArgumentOutOfRangeException();
+            Contacts.Add(a < b ? (a, b) : (b, a), touching);
+        }
+
         public void Allow(long person, long operation, long from, long until) =>
             Permits.Add((person, operation, from, until));
         public void Occupy(long person, long from, long until, bool known) =>
@@ -105,7 +120,7 @@ namespace MingMo.Core.People.Living
         {
             Attempt = work.Id;
             Actor = work.Actor;
-            Operation = work.Rule.Id;
+            Operation = work.Kind;
             From = work.From;
             Until = until;
             Outcome = outcome;
@@ -119,6 +134,9 @@ namespace MingMo.Core.People.Living
         internal Proposal Proposal;
         internal Process Process;
         internal Operation Rule => Process.Rule;
+        internal long Kind => Proposal.Binding?.DefinitionId ?? Rule.Id;
+        internal IEnumerable<long> Participants => Proposal.Binding?.Objects.Values.Distinct() ??
+            Rule.Changes.Select(c => c.Object).Concat(Rule.Requirements.Select(r => r.Object)).Distinct();
         internal Result? Denied;
     }
 }

@@ -10,7 +10,9 @@ namespace MingMo.People.Agency.Living
         public long Person { get; }
         public string Role { get; }
         public Listener Language { get; }
+        public IEnumerable<long> KnownPatterns => Patterns.Select(x => x.Id);
         public IEnumerable<long> KnownMethods => Skills.Select(s => s.Id);
+        internal readonly List<Affordance> Patterns = new List<Affordance>();
         internal readonly List<Operation> Skills = new List<Operation>();
         internal readonly List<(string Effect, string Property, long Amount)> Observations =
             new List<(string, string, long)>();
@@ -44,6 +46,7 @@ namespace MingMo.People.Agency.Living
             Observations.Add((effect, property, amount));
         public void Remember(long obj, string property, long amount) => Beliefs.Add((obj, property, amount));
         public void Learned(Operation operation) => Skills.Add(operation.Snapshot());
+        public void Learned(Affordance rule) => Patterns.Add(rule.Seal());
         public void Reason(Ground ground) => Grounds.Add(ground);
         public void ExpectTime(long from, long until)
         {
@@ -61,12 +64,19 @@ namespace MingMo.People.Agency.Living
         public string Reason { get; }
         public IReadOnlyList<Aim> Concerns { get; }
         public bool Automatic { get; }
-        internal Proposal(string reason, Aim[] aims, Operation step = null, bool automatic = false)
+        public Binding Binding { get; }
+        public bool DeliberateSwitch { get; }
+        internal Aim[] Expected { get; }
+        internal Proposal(string reason, Aim[] aims, Operation step = null, bool automatic = false,
+            Binding binding = null, bool deliberateSwitch = false, Aim[] expected = null)
         {
             Step = step;
             Reason = reason;
             Concerns = Array.AsReadOnly(aims);
             Automatic = automatic;
+            Binding = binding;
+            DeliberateSwitch = deliberateSwitch;
+            Expected = expected ?? Array.Empty<Aim>();
         }
     }
 
@@ -76,13 +86,20 @@ namespace MingMo.People.Agency.Living
     {
         readonly Methods methods = new Methods();
         readonly Ground[] grounds;
+        readonly Affordance[] patterns;
+        readonly AffordanceView measurements = new AffordanceView();
+        readonly Dictionary<long, Binding> bindings = new Dictionary<long, Binding>();
+        readonly Dictionary<string, long> occurrences = new Dictionary<string, long>();
+        readonly HashSet<long> reserved;
+        long nextOccurrence = long.MaxValue;
         readonly Dictionary<long, ChoiceEvidence> receipts = new Dictionary<long, ChoiceEvidence>();
+        readonly HashSet<long> withdrawn = new HashSet<long>();
         readonly Dictionary<(long, string), long> closes;
         readonly List<(long From, long Until)> free;
-        readonly HashSet<long> blocked = new HashSet<long>();
+        readonly Dictionary<long, Operation> blocked = new Dictionary<long, Operation>();
         readonly Customs habits = new Customs();
-        readonly Dictionary<(long, string, string), (long Source, string Opening, bool Automatic)> begun =
-            new Dictionary<(long, string, string), (long, string, bool)>();
+        readonly Dictionary<(long, string, string), (long Source, string Opening, bool Automatic, bool Switched)> begun =
+            new Dictionary<(long, string, string), (long, string, bool, bool)>();
         readonly string role;
         readonly (long Object, Provision Share, string Effect, string Case)[] shares;
         readonly Dictionary<(long, string), long> seen = new Dictionary<(long, string), long>();
@@ -101,19 +118,69 @@ namespace MingMo.People.Agency.Living
             free = prior.Free.ToList();
             closes = new Dictionary<(long, string), long>(prior.Deadlines);
             grounds = prior.Grounds.ToArray();
+            patterns = prior.Patterns.ToArray();
+            reserved = new HashSet<long>(prior.KnownMethods.Concat(patterns.Select(x => x.Id)));
+            if (reserved.Count != prior.Skills.Count + patterns.Length)
+                throw new ArgumentException("Repeated skill identity");
+            reserved.UnionWith(grounds.SelectMany(g => new[] { g.First, g.Other }));
             if (grounds.GroupBy(g => g.Id).Any(g => g.Count() != 1))
                 throw new ArgumentException("Ambiguous personal grounds");
         }
 
         public void Notice(ChoiceEvidence evidence)
         {
-            if (evidence.Actor == Person && evidence.Recognized) receipts[evidence.Id] = evidence;
+            if (evidence.Actor != Person || !evidence.Recognized || withdrawn.Contains(evidence.Id)) return;
+            // A retraction is final for this receipt. A fresh agreement needs
+            // its own source. Conflicting copies cannot win by arrival order.
+            if (evidence.Revoked || receipts.TryGetValue(evidence.Id, out var old) &&
+                (old.First != evidence.First || old.Other != evidence.Other || old.From != evidence.From ||
+                 old.Until != evidence.Until || old.Concede != evidence.Concede || old.Condition != evidence.Condition))
+            {
+                withdrawn.Add(evidence.Id);
+                receipts.Remove(evidence.Id);
+                return;
+            }
+            receipts[evidence.Id] = evidence;
         }
 
-        public void Notice(long obj, string property, long quantity)
+        public void Notice(long obj, string property, long quantity, bool inspected = false)
         {
+            // Fresh inspection can confirm that a lost prerequisite is back.
+            // Clock ticks, unrelated changes and old memories cannot.
+            if (inspected || seen.TryGetValue((obj, property), out var prior) && prior != quantity)
+                foreach (var failed in blocked.Values.Where(op =>
+                    op.Requirements.Any(r => r.Object == obj && r.Property == property) ||
+                    op.Changes.Any(c => c.Object == obj && c.Property == property)).ToArray())
+                    blocked.Remove(failed.Id);
+            measurements.Observe(obj, property, quantity);
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
+        }
+
+        public void NoticeContact(long a, long b, bool touching) => measurements.Touch(a, b, touching);
+
+        // Instance handles are private to this mind. Their numeric values have
+        // no ordering significance and cannot supply a right or an objection.
+        void Rebind()
+        {
+            foreach (var id in bindings.Keys) methods.Forget(id);
+            bindings.Clear();
+            foreach (var pattern in patterns)
+            {
+                long Handle(IReadOnlyDictionary<string, long> participants)
+                {
+                    var key = pattern.Id + "/" + string.Join("/", participants.OrderBy(x => x.Key,
+                        StringComparer.Ordinal).Select(x => x.Value));
+                    if (occurrences.TryGetValue(key, out var prior)) return prior;
+                    while (reserved.Contains(nextOccurrence)) nextOccurrence--;
+                    return occurrences[key] = nextOccurrence--;
+                }
+                foreach (var binding in pattern.Expand(measurements, Handle))
+                {
+                    bindings.Add(binding.Step.Id, binding);
+                    methods.Learn(binding.Step);
+                }
+            }
         }
 
         public void LearnOccupation(long start, long end)
@@ -129,6 +196,8 @@ namespace MingMo.People.Agency.Living
 
         public long? NextReview(long now) =>
             free.SelectMany(x => new[] {x.From, x.Until}).Concat(closes.Values)
+                .Concat(receipts.Values.Select(e => e.From))
+                .Concat(receipts.Values.Where(e => e.Until < long.MaxValue).Select(e => e.Until + 1))
                 .Where(x => x > now).Select(x => (long?)x).Min();
 
         // Use the full known route to protect other windows, but propose only
@@ -149,6 +218,7 @@ namespace MingMo.People.Agency.Living
             var until = free.SingleOrDefault(x => x.From <= now && now < x.Until).Until;
             if (aims.Length == 0) return new Proposal("no_difference", aims);
             if (until <= now) return new Proposal("outside_known_time", aims);
+            Rebind();
             var ways = new List<(Aim Aim, Route Route, long Until)>();
             foreach (var aim in aims)
             {
@@ -157,7 +227,7 @@ namespace MingMo.People.Agency.Living
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
                 foreach (var route in methods.Plans(aim, limit - now, needs.ContainsKey(aim)))
-                    if (!route.Steps.Any(s => blocked.Contains(s.Id))) ways.Add((aim, route, limit));
+                    if (!route.Steps.Any(s => blocked.ContainsKey(s.Id))) ways.Add((aim, route, limit));
             }
             if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
 
@@ -173,11 +243,18 @@ namespace MingMo.People.Agency.Living
                 offers.Add(new Offer(group.Key, group.Max(w => w.Route.Seconds), group.Min(w => w.Until),
                     started || automatic.Contains(group.Key)));
             }
-            var verdict = Choice.Decide(now, offers, grounds, Person, receipts.Values);
+            bool alternatives = ways.Select(w => Key(w.Aim)).Distinct().Count() == 1;
+            var verdict = Choice.Decide(now, offers, grounds, Person, receipts.Values, alternatives, seen);
             if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First).ToArray();
+            bindings.TryGetValue(verdict.First.Value, out var binding);
+            bool byHabit = automatic.Contains(verdict.First.Value);
+            bool switched = alternatives && !byHabit && automatic.Count > 0 &&
+                grounds.Any(g => g.First == verdict.First && automatic.Contains(g.Other) &&
+                    verdict.Grounds.TryGetValue(g.Id, out var standing) && standing == Standing.Supported);
             return new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
-                chosen[0].Route.First, automatic.Contains(verdict.First.Value));
+                chosen[0].Route.First, byHabit, binding, switched,
+                chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
         }
 
         static (long, string, string) Key(Aim a) => (a.Object, a.Property, a.Effect);
@@ -185,18 +262,21 @@ namespace MingMo.People.Agency.Living
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened)
         {
             var step = proposal.Step;
-            if (!happened) { blocked.Add(step.Id); return; }
+            if (!happened) { blocked[step.Id] = step; return; }
             foreach (var aim in proposal.Concerns)
             {
                 var key = Key(aim);
                 if (!begun.TryGetValue(key, out var trial))
-                    begun.Add(key, trial = (source, step.Name, proposal.Automatic));
-                if (seen.TryGetValue((aim.Object, aim.Property), out long actual) && actual == aim.Target)
-                {
-                    habits.Record(trial.Source, day, aim.Property, aim.Effect, role, place, trial.Opening,
-                        true, automatic: trial.Automatic);
-                    begun.Remove(key);
-                }
+                    begun.Add(key, trial = (source, step.Name, proposal.Automatic, proposal.DeliberateSwitch));
+                if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
+                bool reached = actual == aim.Target;
+                if (!reached && !proposal.Expected.Contains(aim)) continue;
+                // The physical operation may have succeeded while its expected
+                // benefit did not. This differs from a blocked attempt.
+                if (!reached) blocked[step.Id] = step;
+                habits.Record(trial.Source, day, aim.Property, aim.Effect, role, place, trial.Opening,
+                    reached, automatic: trial.Automatic, deliberate: trial.Switched);
+                begun.Remove(key);
             }
         }
     }

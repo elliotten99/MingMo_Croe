@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace MingMo.People.Agency.Living
 {
-    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify }
+    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify, Confirm }
     public enum ClauseStage { Consent, Start, Maintain, Finish }
 
     public sealed class Clause
@@ -83,6 +83,7 @@ namespace MingMo.People.Agency.Living
                 Saying.Acknowledge => "我听见了。",
                 Saying.Accept => "这事我应下了。",
                 Saying.Refuse => "我不能应你。",
+                Saying.Confirm => "对，我说的就是这一件。",
                 Saying.Clarify => "你说的是这一件吗？",
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
             });
@@ -214,6 +215,37 @@ namespace MingMo.People.Agency.Living
         {
             if (speaker <= 0 || string.IsNullOrWhiteSpace(action)) throw new ArgumentException();
             experience[(speaker, action)] = reliable;
+        }
+
+        // A personal description and a history of relying on this person
+        // for the effect. No lookup of the other person's actual abilities.
+        public string Description(long obj)
+        {
+            var labels = names.Where(e => e.Value == obj).Take(2).ToArray();
+            return labels.Length == 1 ? labels[0].Key : null;
+        }
+
+        public bool WouldAsk(long other, string effect) =>
+            experience.TryGetValue((other, effect), out var reliable) && reliable;
+
+        public bool WantsClarification(long other, string action) =>
+            skills.TryGetValue(action, out var skill) && skill.cares &&
+            (!experience.TryGetValue((other, action), out var reliable) || reliable);
+
+        // A clarification is about what I meant, not another commitment.
+        // Match against my own actual words, not an unseen request id.
+        public ReplyPlan Explain(HearingRecord heard, IEnumerable<Utterance> ownWords, IReadOnlyList<Aim> needs)
+        {
+            if (heard.ListenerId != Person || heard.To != Person || !heard.Complete ||
+                heard.Kind != Saying.Clarify || !heard.Target.HasValue) return null;
+            var originals = ownWords.Where(u => u.Speaker == Person && u.To == heard.Speaker &&
+                u.At < heard.At && u.Kind == Saying.Ask && u.Parts.Count >= 2 &&
+                u.Action == heard.Action && u.Target == heard.Target).Take(2).ToArray();
+            if (originals.Length != 1) return null;
+            bool reliable = WouldAsk(heard.Speaker, heard.Action) &&
+                needs.Any(aim => aim.Object == heard.Target && aim.Effect == heard.Action);
+            return new ReplyPlan(heard, reliable ? Saying.Confirm : Saying.Refuse,
+                reliable ? "recognized_request" : "unwilling_to_confirm");
         }
 
         public HearingRecord Hear(Utterance line, params int[] masked)

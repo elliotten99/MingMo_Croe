@@ -8,6 +8,12 @@ void Check(bool ok, string reason)
     if (!ok) throw new Exception(reason);
     passed++;
 }
+AffordanceChecks.Run(Check);
+ContentionMoreChecks.Run(Check);
+SpeechFollowupChecks.Run(Check);
+ResidentDays.Run(Check);
+Concessions.Run(Check);
+WindowChecks.Run(Check);
 MethodChecks.Run(Check);
 ChoiceChecks.Run(Check);
 ExchangeChecks.Run(Check);
