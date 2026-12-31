@@ -22,7 +22,7 @@ namespace MingMo.Core.People.Living
     internal sealed class Inhabitant
     {
         internal long Id, Place, Spent;
-        internal bool Player, Deaf, Blind, Dirty = true;
+        internal bool Player, Deaf, Blind, Away, Dirty = true;
         internal Body Body;
         internal Resident Mind;
         internal readonly List<string> Seen = new List<string>();

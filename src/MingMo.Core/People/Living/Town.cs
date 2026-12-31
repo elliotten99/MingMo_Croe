@@ -30,8 +30,8 @@ namespace MingMo.Core.People.Living
         readonly Dictionary<(long A, long B), bool> contacts;
         readonly (long Person, long Operation, long From, long Until)[] permits;
         readonly SortedDictionary<long, List<Action>> arrivals = new SortedDictionary<long, List<Action>>();
-        readonly Dictionary<long, (long Operation, long Seconds)> partial =
-            new Dictionary<long, (long, long)>();
+        readonly Dictionary<long, (Operation Rule, long Seconds)> partial =
+            new Dictionary<long, (Operation, long)>();
         internal readonly Dictionary<(long Object, string Property), long> Quantities;
         internal readonly Dictionary<long, WorkReceipt> Results = new Dictionary<long, WorkReceipt>();
         internal readonly List<(long At, long Actor, Proposal Intent)> Decisions =
@@ -93,15 +93,15 @@ namespace MingMo.Core.People.Living
             {
                 if (c.Quantity < 0 || !Quantities.ContainsKey((c.Object, c.Property)) ||
                     !versions.Add((c.At, c.Object, c.Property))) throw new ArgumentException("Invalid local change");
-                Schedule(c.At, () => Quantities[(c.Object, c.Property)] = c.Quantity);
+                Schedule(c.At, () => SetQuantity(c.Object, c.Property, c.Quantity));
             }
             foreach (var view in input.Sight)
             {
                 var p = people[view.Person];
                 var place = sites[view.Object];
-                Schedule(view.At, () =>
+                InspectAt(view.At, () =>
                 {
-                    if (p.Place != place || p.Blind || p.Body?.Alive == false) return;
+                    if (p.Away || p.Place != place || p.Blind || p.Body?.Alive == false) return;
                     p.Watched.Add(view.Object);
                     foreach (var pair in contacts)
                         if ((pair.Key.A == view.Object || pair.Key.B == view.Object) &&
@@ -122,7 +122,21 @@ namespace MingMo.Core.People.Living
                 });
             }
             RegisterWindows(input);
+            RegisterTrips(input);
             Arrive(0);
+            Relocate();
+        }
+
+        void SetQuantity(long obj, string property, long amount)
+        {
+            if (Quantities[(obj, property)] == amount) return;
+            Quantities[(obj, property)] = amount;
+            // A change to the workpiece can destroy progress even if the
+            // actor will only discover this on coming back.
+            foreach (var entry in partial.Where(e =>
+                e.Value.Rule.Requirements.Any(r => r.Object == obj && r.Property == property) ||
+                e.Value.Rule.Changes.Any(c => c.Object == obj && c.Property == property)).ToArray())
+                partial.Remove(entry.Key);
         }
 
         void Schedule(long at, Action delivery)
@@ -186,14 +200,14 @@ namespace MingMo.Core.People.Living
             var requests = new List<Work>();
             foreach (var p in people.Values)
             {
-                if (p.Player || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
+                if (p.Away || p.Player || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
                 var intent = p.Mind.Consider(now, p.Place);
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
                 p.Review = p.Mind.NextReview(now);
                 if (intent.Step == null) { ConsiderTalk(now, p, intent); continue; }
                 var process = Materialize(intent, out bool fits);
-                long credit = partial.TryGetValue(p.Id, out var saved) && saved.Operation == intent.Step.Id
+                long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == intent.Step.Id
                     ? saved.Seconds : 0;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
                     Process = process, From = now, End = checked(now + (process.Rule.Seconds - credit)) };
@@ -264,12 +278,14 @@ namespace MingMo.Core.People.Living
                 if (p.Work?.End == now) Complete(p.Work, now);
             Arrive(now);
             SpeakAt(now);
+            Relocate();
+            AttendanceChanged(now);
             foreach (var p in people.Values)
             {
                 var w = p.Work;
                 if (w == null) continue;
                 if (p.Body?.CanWork == false) Post(w, now, Result.Exhausted);
-                else if (Busy(p, now) || Speaking(p.Id)) Post(w, now, Result.Interrupted);
+                else if (p.Away || Busy(p, now) || Speaking(p.Id)) Post(w, now, Result.Interrupted);
                 else if (!w.Denied.HasValue && !Holds(w.Rule)) Post(w, now, Result.Blocked);
             }
             prepared = 0;
@@ -309,7 +325,7 @@ namespace MingMo.Core.People.Living
                 }
                 foreach (var u in updates)
                 {
-                    Quantities[(u.Object, u.Property)] = u.After;
+                    SetQuantity(u.Object, u.Property, u.After);
                     foreach (var witness in people.Values)
                         if (witness.Id == p.Id || (witness.Watched.Contains(u.Object) && witness.Body?.Alive != false))
                             Notice(witness, (u.Object, u.Property), u.After);
@@ -327,9 +343,13 @@ namespace MingMo.Core.People.Living
             p.Dirty = true;
             if (result == Result.Interrupted)
             {
-                if (!work.Denied.HasValue)
-                    partial[p.Id] = (work.Rule.Id, work.Rule.Seconds - (work.End - now));
-                p.Dirty = !Busy(p, now);
+                if (!work.Denied.HasValue && Holds(work.Rule))
+                {
+                    long effort = work.Rule.Seconds - (work.End - now);
+                    partial[p.Id] = (work.Rule, effort);
+                    p.Mind.Pause(work.Proposal.Step, effort);
+                }
+                p.Dirty = !p.Away && !Busy(p, now);
             }
             else if (now > work.From)
             {

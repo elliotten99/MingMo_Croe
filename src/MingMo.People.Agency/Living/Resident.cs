@@ -86,8 +86,19 @@ namespace MingMo.People.Agency.Living
     {
         readonly Methods methods = new Methods();
         readonly Ground[] grounds;
+        Operation paused;
+        long paid;
+
+        // Only effort the person actually spent can shorten an anticipated
+        // continuation. No information about an unseen damaged object here.
+        public void Pause(Operation step, long seconds)
+        {
+            if (seconds <= 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            paid = Math.Min(seconds, step.Seconds - 1);
+            paused = step.Snapshot();
+        }
         readonly Affordance[] patterns;
-        readonly AffordanceView measurements = new AffordanceView();
+        AffordanceView measurements = new AffordanceView();
         readonly Dictionary<long, Binding> bindings = new Dictionary<long, Binding>();
         readonly Dictionary<string, long> occurrences = new Dictionary<string, long>();
         readonly HashSet<long> reserved;
@@ -100,9 +111,11 @@ namespace MingMo.People.Agency.Living
         readonly Customs habits = new Customs();
         readonly Dictionary<(long, string, string), (long Source, string Opening, bool Automatic, bool Switched)> begun =
             new Dictionary<(long, string, string), (long, string, bool, bool)>();
-        readonly string role;
+        string role;
         readonly (long Object, Provision Share, string Effect, string Case)[] shares;
-        readonly Dictionary<(long, string), long> seen = new Dictionary<(long, string), long>();
+        readonly Dictionary<long, (Dictionary<(long, string), long> Seen, AffordanceView View)> memories =
+            new Dictionary<long, (Dictionary<(long, string), long>, AffordanceView)>();
+        Dictionary<(long, string), long> seen = new Dictionary<(long, string), long>();
         public Listener Language { get; }
         public long Person => Language.Person;
 
@@ -152,6 +165,13 @@ namespace MingMo.People.Agency.Living
                     op.Requirements.Any(r => r.Object == obj && r.Property == property) ||
                     op.Changes.Any(c => c.Object == obj && c.Property == property)).ToArray())
                     blocked.Remove(failed.Id);
+            if (paused != null && seen.TryGetValue((obj, property), out var remembered) &&
+                remembered != quantity && (paused.Changes.Any(c => c.Object == obj && c.Property == property) ||
+                paused.Requirements.Any(c => c.Object == obj && c.Property == property)))
+            {
+                paused = null;
+                paid = 0;
+            }
             measurements.Observe(obj, property, quantity);
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
@@ -180,6 +200,32 @@ namespace MingMo.People.Agency.Living
                     bindings.Add(binding.Step.Id, binding);
                     methods.Learn(binding.Step);
                 }
+            }
+        }
+
+        // A return restores the last impression of that site, including its
+        // mistakes. No new object or property is inferred from arrival.
+        public void ResumeAt(long previous, long destination, string newRole)
+        {
+            if (previous <= 0 || destination <= 0) throw new ArgumentException();
+            if (newRole != null && newRole != role)
+            {
+                role = Operation.Text(newRole);
+                begun.Clear();
+            }
+            if (previous == destination) return;
+            foreach (var key in seen.Keys) methods.Hide(key.Item1, key.Item2);
+            memories[previous] = (seen, measurements);
+            if (memories.TryGetValue(destination, out var snapshot))
+            {
+                seen = snapshot.Seen;
+                measurements = snapshot.View;
+                foreach (var pair in seen) methods.See(pair.Key.Item1, pair.Key.Item2, pair.Value);
+            }
+            else
+            {
+                seen = new Dictionary<(long, string), long>();
+                measurements = new AffordanceView();
             }
         }
 
@@ -219,15 +265,21 @@ namespace MingMo.People.Agency.Living
             if (aims.Length == 0) return new Proposal("no_difference", aims);
             if (until <= now) return new Proposal("outside_known_time", aims);
             Rebind();
-            var ways = new List<(Aim Aim, Route Route, long Until)>();
+            var ways = new List<(Aim Aim, Route Route, long Until, long Remaining)>();
             foreach (var aim in aims)
             {
                 long limit = closes.TryGetValue((aim.Object, aim.Property), out var deadline)
                     ? Math.Min(until, deadline) : until;
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
-                foreach (var route in methods.Plans(aim, limit - now, needs.ContainsKey(aim)))
-                    if (!route.Steps.Any(s => blocked.ContainsKey(s.Id))) ways.Add((aim, route, limit));
+                long available = limit - now;
+                long horizon = available + Math.Min(paid, long.MaxValue - available);
+                foreach (var route in methods.Plans(aim, horizon, needs.ContainsKey(aim)))
+                {
+                    long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
+                    if (remaining <= available && !route.Steps.Any(s => blocked.ContainsKey(s.Id)))
+                        ways.Add((aim, route, limit, remaining));
+                }
             }
             if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
 
@@ -237,10 +289,10 @@ namespace MingMo.People.Agency.Living
             var automatic = new HashSet<long>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
-                bool started = group.Any(w => begun.ContainsKey(Key(w.Aim)));
+                bool started = group.Key == paused?.Id || group.Any(w => begun.ContainsKey(Key(w.Aim)));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(w.Route.First.Name))) automatic.Add(group.Key);
-                offers.Add(new Offer(group.Key, group.Max(w => w.Route.Seconds), group.Min(w => w.Until),
+                offers.Add(new Offer(group.Key, group.Max(w => w.Remaining), group.Min(w => w.Until),
                     started || automatic.Contains(group.Key)));
             }
             bool alternatives = ways.Select(w => Key(w.Aim)).Distinct().Count() == 1;
@@ -262,6 +314,8 @@ namespace MingMo.People.Agency.Living
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened)
         {
             var step = proposal.Step;
+            paused = null;
+            paid = 0;
             if (!happened) { blocked[step.Id] = step; return; }
             foreach (var aim in proposal.Concerns)
             {

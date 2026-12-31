@@ -13,13 +13,14 @@ namespace MingMo.Core.People.Living
         public long Object { get; }
         public string Property { get; }
         public long Target { get; }
+        public long From { get; }
         public long Until { get; }
         public bool StillRequired { get; }
 
         public CompletionWindow(long id, long actor, long operation, long obj, string property,
-            long target, long until, bool stillRequired = false)
+            long target, long until, bool stillRequired = false, long from = 0)
         {
-            if (id <= 0 || actor <= 0 || operation <= 0 || obj <= 0 || until <= 0 || target < 0 || string.IsNullOrWhiteSpace(property))
+            if (id <= 0 || actor <= 0 || operation <= 0 || obj <= 0 || from < 0 || until <= from || target < 0 || string.IsNullOrWhiteSpace(property))
                 throw new ArgumentException("Invalid window");
             Id = id;
             Actor = actor;
@@ -27,6 +28,7 @@ namespace MingMo.Core.People.Living
             Object = obj;
             Property = property;
             Target = target;
+            From = from;
             Until = until;
             StillRequired = stillRequired;
         }
@@ -94,9 +96,9 @@ namespace MingMo.Core.People.Living
             {
                 var w = input.Windows[visit.Window];
                 var person = people[visit.Person];
-                Schedule(visit.At, () =>
+                InspectAt(visit.At, () =>
                 {
-                    if (person.Blind || person.Body?.Alive == false || person.Place != sites[w.Object] ||
+                    if (person.Away || person.Blind || person.Body?.Alive == false || person.Place != sites[w.Object] ||
                         !ClosedWindows.TryGetValue(w.Id, out var outcome)) return;
                     // A local reading of the posted outcome reveals no unseen deadline or claim.
                     var entry = FormattableString.Invariant($"window/{w.Id}=") + (outcome.Lost ? "lost" : "met");
@@ -110,7 +112,11 @@ namespace MingMo.Core.People.Living
             if ((receipt.Outcome == Result.Done || receipt.Outcome == Result.UnauthorizedUse) &&
                 windows.TryGetValue((receipt.Actor, receipt.Operation), out var active))
                 foreach (var w in active)
-                    if (receipt.Until <= w.Until && receipt.Changes.Any(c => c.Object == w.Object &&
+                    // A past effect cannot satisfy the next interval. A
+                    // completion on their common boundary belongs to the
+                    // interval that just ended.
+                    if (w.From < receipt.Until && receipt.Until <= w.Until &&
+                        receipt.Changes.Any(c => c.Object == w.Object &&
                         c.Property == w.Property && c.After == w.Target && c.Before != c.After))
                         timely.TryAdd(w.Id, receipt.Attempt);
             return receipt;
