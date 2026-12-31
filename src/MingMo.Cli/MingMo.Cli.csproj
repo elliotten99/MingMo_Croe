@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MingMo.Core/MingMo.Core.csproj" />
+    <ProjectReference Include="../MingMo.Geography/MingMo.Geography.csproj" />
   </ItemGroup>
 </Project>

@@ -18,7 +18,7 @@ args=parser.parse_args()
 core=root/"src/MingMo.Core"
 bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
 files={}
-for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
+for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Geography.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
     files["cli/"+name]=(bin_dir/name).read_bytes()
 for destination,path in unity_source_entries(core):
     if destination in files:

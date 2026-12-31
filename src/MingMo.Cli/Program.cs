@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using MingMo.Core;
+using MingMo.Core.Spatial;
 
 namespace MingMo.Cli
 {
@@ -213,12 +214,14 @@ namespace MingMo.Cli
                     case "--day": day=int.Parse(Next(),CultureInfo.InvariantCulture);daySet=true;break;
                     case "--map":
                     case "--place-history":
+                    case "--admin":
                     case "--region-route":
                     case "--site-route":
                     case "--terrain-e5":
                         if(query!=null)throw new ArgumentException("Select a single map query.");
                         query=flag;clock=true;
-                        if(flag=="--place-history")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
+                        if(flag=="--place-history" || flag=="--admin")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
+                        if(flag=="--admin")origin=Next();
                         if(flag=="--terrain-e5")
                         {
                             lonE5=int.Parse(Next(),CultureInfo.InvariantCulture);
@@ -251,6 +254,7 @@ namespace MingMo.Cli
                         Console.WriteLine("daily-world-v5: --clock [--day N | --at DAY HH:MM:SS | --at-second SECONDS] [--world-input FILE]. Day 1 begins at elapsed second 0. Day N closes at N*86400.");
                         Console.WriteLine("--whole selects daily-world-v5 and links buildings, repair, income, mobility and government feedback.");
                         Console.WriteLine("--map | --place-history ELAPSED_SECONDS | --region-route FROM TO | --site-route FROM TO | --terrain-e5 LON LAT. Backend data only. --whole uses geographic itinerary timing.");
+                        Console.WriteLine("--admin ELAPSED_SECONDS QUERY | ID, path, name, site/ID, region/ID or level:, status:, parent:, children:, effective-parent:, effective-children: followed by a value.");
                         Console.WriteLine("--journal includes daily receipts for all newly closed days on the world clock.");
                         Console.WriteLine("A clock read without a target leaves time unchanged. --save and --load also work inside a day.");
                         return 0;
@@ -377,8 +381,9 @@ namespace MingMo.Cli
                 {
                     object data=query switch
                     {
-                        "--map"=>world.ReadWorldMap().Rows,
-                        "--place-history"=>world.ReadPlaceHistory(asOf).Rows,
+                        "--map"=>world.ReadAdministrativeMap().Rows,
+                        "--admin"=>world.ReadAdministration(asOf,origin).Rows,
+                        "--place-history"=>world.ReadAdministrativeHistory(asOf).Rows,
                         "--region-route"=>world.ReadMapRoute(origin,destination),
                         "--site-route"=>world.ReadSiteRoute(origin,destination),
                         "--terrain-e5"=>MingMo.Core.Spatial.TerrainGrid.Read(lonE5,latE5),
