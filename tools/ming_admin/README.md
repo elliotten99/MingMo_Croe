@@ -35,7 +35,7 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 
 ## 证据与时间边界
 
-`periods.csv` 每行记录单位、该段上级、状态、首尾公历年、版本、定位及理由。首尾年均包含。主证使用[固定版地理志卷四十至四十六](../atlas/volumes.csv)的沿革和编次。依据中提及的兵事另见《明史》[卷二十三](https://zh.wikisource.org/w/index.php?oldid=14172317)、[卷二十四](https://zh.wikisource.org/w/index.php?oldid=14172340)和[卷三百九](https://zh.wikisource.org/w/index.php?oldid=14172507)。兵事只用来收窄可推定年段，不能据此写入演化中的政权或实际征收人。编次推定没有逐年独证。推定截止年也不表示建制当年撤销。
+`periods.csv` 每行记录单位、该段上级、状态、首尾公历年、版本、定位及理由。首尾年均包含。主证使用[固定版地理志卷四十至四十六](../atlas/volumes.csv)的沿革和编次。依据中提及的兵事另见《明史》[卷二十三](https://zh.wikisource.org/w/index.php?oldid=14172317)、[卷二十四](https://zh.wikisource.org/w/index.php?oldid=14172340)和[卷三百九](https://zh.wikisource.org/w/index.php?oldid=14172507)。兵事只用来收窄可推定年段，不能据此写入演化中的政权或实际征收人。个别属地兵事只提示局部风险，不能自动改变上级名义隶属，也不能据此认定全境受控。编次推定没有逐年独证。推定截止年也不表示建制当年撤销。
 
 按 `ReadWorldTime` 的公历日和完整日差回推查询日期。1627 至 1643 各开局从 1 月 1 日起，1644 从 12 月 1 日起。对年内新置、改隶、复置等事件，缺少精确公历日期时保守排除变更年和次年。共 133 个单位有可用年段，覆盖两京府州、西安府六州、十三司代表，共 1,711 个单位年。当前各开局中 1627 年采用 126 条，1640 年 79 条，1644 年 12 月暂无可用年段。后者及以后不沿用前期推定。
 
