@@ -17,6 +17,7 @@ PresenceSpeechChecks.Run(Check);
 RoleChecks.Run(Check);
 ReturnChecks.Run(Check);
 MonthChecks.Run(Check);
+PromiseChecks.Run(Check);
 WindowChecks.Run(Check);
 MethodChecks.Run(Check);
 ChoiceChecks.Run(Check);

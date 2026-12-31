@@ -71,12 +71,12 @@ namespace MingMo.Core.People.Living
                 var unfinished = fragments.Values.Where(h => h.To == actor.Id && h.Action != null &&
                     h.Target.HasValue && !h.Complete && !Speaking(h.Speaker) &&
                     !pursued.Contains((actor.Id, h.Speaker, h.Target.Value, h.Action)) &&
-                    h.At / World.SecondsPerDay < now / World.SecondsPerDay &&
+                    (h.At + h.Parts.Count) / World.SecondsPerDay < now / World.SecondsPerDay &&
                     language.WantsClarification(h.Speaker, h.Action) && Encounter(actor, people[h.Speaker]))
                     .Select(h => (h.Id, Other: h.Speaker, Target: h.Target.Value, h.Name, h.Action));
                 var debts = promises.Values.Where(u => u.Speaker == actor.Id && !Speaking(u.To) &&
                     !pursued.Contains((actor.Id, u.To, u.Target, u.Action)) &&
-                    u.At / World.SecondsPerDay < now / World.SecondsPerDay &&
+                    (u.At + u.Parts.Count) / World.SecondsPerDay < now / World.SecondsPerDay &&
                     language.WantsClarification(u.To, u.Action) && Encounter(actor, people[u.To]))
                     .Select(u => (u.Id, Other: u.To, u.Target, u.Name, u.Action));
                 var grounds = unfinished.Concat(debts).Take(2).ToArray();
@@ -106,7 +106,9 @@ namespace MingMo.Core.People.Living
                 return prior.Speaker == player && prior.To == to && prior.Target == obj &&
                     prior.Name == name && prior.Action == action && prior.Due == due;
 
-            if (actor.Away || to == player || !people.ContainsKey(to) || Speaking(player) || actor.Body?.CanSpeak == false ||
+            // The player can call out an addressee. A successful input
+            // means only that speech began, even if no one answers.
+            if (actor.Away || to <= 0 || to == player || Speaking(player) || actor.Body?.CanSpeak == false ||
                 obj <= 0 || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(action) || due < now)
                 return false;
 
@@ -200,9 +202,16 @@ namespace MingMo.Core.People.Living
                 if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue &&
                     spoken.Any(r => r.Kind == Saying.Ask && r.Complete && r.Id == line.Reference && r.Speaker == line.To &&
                         r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action))
-                    promises.Add(line.Id, line);
+                {
+                    // Saying yes again to the same outstanding undertaking
+                    // costs time but creates no second physical obligation.
+                    // Keep separate beneficiaries and distinct terms apart.
+                    bool restated = promises.Values.Any(p => p.Speaker == line.Speaker && p.To == line.To &&
+                        p.Target == line.Target && p.Name == line.Name && p.Action == line.Action &&
+                        p.Due == line.Due && p.Clause == line.Clause);
+                    if (!restated) promises.Add(line.Id, line);
+                }
             }
-
         }
 
         // Speech has paid for [now-1, now). Apply outgoing words before
