@@ -11,7 +11,13 @@ namespace MingMo.People.Agency.Living
         sealed class Need
         {
             internal long Until, Minimum = long.MaxValue;
-            internal readonly Dictionary<long, long> Tail = new Dictionary<long, long>();
+            internal readonly Dictionary<long, long> Total = new Dictionary<long, long>();
+        }
+
+        sealed class Prefix
+        {
+            internal long Opening, Seconds;
+            internal readonly Dictionary<Need, long> Tail = new Dictionary<Need, long>();
         }
 
         internal static Verdict Decide(long now,
@@ -21,27 +27,40 @@ namespace MingMo.People.Agency.Living
             IReadOnlyDictionary<(long, string), long> seen)
         {
             if (alternatives) return Choice.Decide(now, offers, grounds, actor, evidence, true, seen);
-            var needs = new Dictionary<(long, string, string, long), Need>();
-            var costs = new Dictionary<long, long>();
+            var needs = new Dictionary<(long, string, string, long, bool), Need>();
+            var prefixes = new Dictionary<(Prefix Parent, long Step), Prefix>();
             foreach (var way in ways)
             {
-                var aim = way.Aim;
-                var key = (aim.Object, aim.Property, aim.Effect, aim.Target);
+                var key = way.Aim.Key;
                 if (!needs.TryGetValue(key, out var need))
                     needs.Add(key, need = new Need { Until = way.Until });
-                var first = way.Route.First;
-                long tail = way.Route.Seconds - first.Seconds;
-                costs[first.Id] = way.Remaining - tail;
+                long first = way.Route.First.Id;
                 need.Minimum = Math.Min(need.Minimum, way.Remaining);
-                if (!need.Tail.TryGetValue(first.Id, out long old) || tail < old)
-                    need.Tail[first.Id] = tail;
+                if (!need.Total.TryGetValue(first, out long old) || way.Remaining < old)
+                    need.Total[first] = way.Remaining;
+
+                // A step is shared only after the same preceding sequence.
+                // Subtract paid time once, even when the opening occurs again.
+                Prefix parent = null;
+                long tail = way.Route.Seconds;
+                foreach (var step in way.Route.Steps)
+                {
+                    tail -= step.Seconds;
+                    if (!prefixes.TryGetValue((parent, step.Id), out var node))
+                        prefixes.Add((parent, step.Id), node = new Prefix { Opening = first, Seconds = way.Remaining - tail });
+                    if (!node.Tail.TryGetValue(need, out old) || tail < old)
+                        node.Tail[need] = tail;
+                    parent = node;
+                }
             }
-            // Test every opening against the same deadlines. No ordering of
-            // equal deadlines is observable. A shared opening costs time once.
+            // Test the opening alone (independent continuations), then any
+            // longer common prefix. Only the opening is proposed to the actor.
+            var choices = prefixes.Where(p => p.Key.Parent == null || p.Value.Tail.Count > 1)
+                .ToLookup(p => p.Value.Opening, p => p.Value);
             var windows = needs.Values.OrderBy(n => n.Until).ToArray();
-            bool Fits(Offer opening, HashSet<long> retained)
+            bool Fits(Prefix prefix, HashSet<long> retained)
             {
-                long end = now + opening.Seconds;
+                long end = now + prefix.Seconds;
                 long? extra = null;
                 foreach (var need in windows)
                 {
@@ -49,11 +68,10 @@ namespace MingMo.People.Agency.Living
                     if (retained != null)
                     {
                         long? best = null;
-                        foreach (var pair in need.Tail)
+                        foreach (var pair in need.Total)
                             if (retained.Contains(pair.Key))
                             {
-                                long total = costs[pair.Key] + pair.Value;
-                                if (!best.HasValue || total < best.Value) best = total;
+                                if (!best.HasValue || pair.Value < best.Value) best = pair.Value;
                             }
                         if (!best.HasValue) continue;
                         seconds = best.Value;
@@ -62,7 +80,7 @@ namespace MingMo.People.Agency.Living
                     // At least one end must really use this opening. All others
                     // can use it too, or take a separate shorter route. Keep
                     // only the extra time needed to witness one use, never its id.
-                    if (need.Tail.TryGetValue(opening.Key, out long tail))
+                    if (prefix.Tail.TryGetValue(need, out long tail))
                     {
                         seconds = Math.Min(seconds, tail);
                         extra = Math.Min(extra ?? long.MaxValue, tail - seconds);
@@ -75,8 +93,9 @@ namespace MingMo.People.Agency.Living
                 }
                 return extra.HasValue;
             }
-            var actions = offers.Select(o => new Offer(o.Key, costs[o.Key], o.Until, o.Started));
-            return Choice.DecideCore(now, actions, grounds, actor, evidence, false, seen, Fits);
+            var actions = offers.Select(o => new Offer(o.Key, prefixes[(null, o.Key)].Seconds, o.Until, o.Started));
+            return Choice.DecideCore(now, actions, grounds, actor, evidence, false, seen,
+                (opening, retained) => choices[opening.Key].Any(prefix => Fits(prefix, retained)));
         }
     }
 }

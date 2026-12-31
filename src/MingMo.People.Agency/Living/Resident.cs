@@ -114,7 +114,8 @@ namespace MingMo.People.Agency.Living
         readonly Customs habits = new Customs();
         sealed class Trial
         {
-            internal long Source, Target;
+            internal long Source;
+            internal Aim Goal;
             internal string Opening;
             internal bool Automatic, Switched;
             internal readonly Dictionary<(long, string), (long Before, long After)> Progress =
@@ -123,7 +124,7 @@ namespace MingMo.People.Agency.Living
             // A continuation must still use a result of the old attempt.
             internal bool Supports(Aim aim, Route route)
             {
-                if (Target != aim.Target) return false;
+                if (Goal.Key != aim.Key) return false;
                 foreach (var op in route.Steps)
                 {
                     foreach (var r in op.Requirements)
@@ -139,8 +140,8 @@ namespace MingMo.People.Agency.Living
                 return false;
             }
         }
-        readonly Dictionary<(long, string, string), Trial> begun =
-            new Dictionary<(long, string, string), Trial>();
+        readonly Dictionary<(long, string, string, long, bool), Trial> begun =
+            new Dictionary<(long, string, string, long, bool), Trial>();
         string role;
         readonly (long Object, Provision Share, string Effect, string Case)[] shares;
         readonly Dictionary<long, (Dictionary<(long, string), long> Seen, AffordanceView View)> memories =
@@ -195,9 +196,9 @@ namespace MingMo.People.Agency.Living
                 if (own != null) own.Observed[(obj, property)] = (old, quantity);
                 foreach (var entry in begun.ToArray())
                 {
-                    if (own != null && own.Concerns.Any(a => Key(a) == entry.Key)) continue;
+                    if (own != null && own.Concerns.Any(a => a.Key == entry.Key)) continue;
                     var trial = entry.Value;
-                    if (entry.Key.Item1 == obj && entry.Key.Item2 == property && trial.Target == quantity)
+                    if (entry.Key.Item1 == obj && entry.Key.Item2 == property && trial.Goal.Reached(quantity))
                         begun.Remove(entry.Key);
                     else if (trial.Progress.Remove((obj, property)) && trial.Progress.Count == 0)
                         begun.Remove(entry.Key);
@@ -243,7 +244,7 @@ namespace MingMo.People.Agency.Living
                 foreach (var binding in pattern.Expand(measurements, Handle))
                 {
                     bindings.Add(binding.Step.Id, binding);
-                    methods.Learn(binding.Step);
+                    methods.LearnMeasured(binding.Step);
                 }
             }
         }
@@ -302,7 +303,7 @@ namespace MingMo.People.Agency.Living
                     continue;
                 var estimate = s.Share.Forecast(now, s.Case);
                 if (estimate.FirstGap != null && estimate.RequiredNow > stock)
-                    needs.Add(new Aim(s.Object, s.Share.Property, estimate.RequiredNow, s.Effect),
+                    needs.Add(new Aim(s.Object, s.Share.Property, estimate.RequiredNow, s.Effect, minimum: true),
                         estimate.FirstGap.At);
             }
             var aims = methods.Concerns().Concat(needs.Keys).ToArray();
@@ -319,7 +320,7 @@ namespace MingMo.People.Agency.Living
                 if (limit <= now) continue;
                 long available = limit - now;
                 long horizon = available + Math.Min(paid, long.MaxValue - available);
-                foreach (var route in methods.Plans(aim, horizon, needs.ContainsKey(aim)))
+                foreach (var route in methods.Plans(aim, horizon))
                 {
                     long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
                     if (remaining <= available && !route.Steps.Any(s => blocked.ContainsKey(s.Id)))
@@ -335,13 +336,13 @@ namespace MingMo.People.Agency.Living
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
                 bool started = group.Key == paused?.Id || group.Any(w =>
-                    begun.TryGetValue(Key(w.Aim), out var trial) && trial.Supports(w.Aim, w.Route));
+                    begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(w.Route.First.Name))) automatic.Add(group.Key);
                 offers.Add(new Offer(group.Key, group.Max(w => w.Remaining), group.Min(w => w.Until),
                     started || automatic.Contains(group.Key)));
             }
-            bool alternatives = ways.Select(w => Key(w.Aim)).Distinct().Count() == 1;
+            bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
             var verdict = RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
             if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First).ToArray();
@@ -354,12 +355,10 @@ namespace MingMo.People.Agency.Living
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
             foreach (var w in chosen)
-                if (begun.TryGetValue(Key(w.Aim), out var trial) && trial.Supports(w.Aim, w.Route))
+                if (begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route))
                     proposal.Continuing.Add(w.Aim);
             return proposal;
         }
-
-        static (long, string, string) Key(Aim a) => (a.Object, a.Property, a.Effect);
 
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened)
         {
@@ -369,14 +368,14 @@ namespace MingMo.People.Agency.Living
             if (!happened) { blocked[step.Id] = step; return; }
             foreach (var aim in proposal.Concerns)
             {
-                var key = Key(aim);
+                var key = aim.Key;
                 if (!proposal.Continuing.Contains(aim) || !begun.TryGetValue(key, out var trial))
-                    begun[key] = trial = new Trial { Source = source, Target = aim.Target, Opening = step.Name,
+                    begun[key] = trial = new Trial { Source = source, Goal = aim, Opening = step.Name,
                         Automatic = proposal.Automatic, Switched = proposal.DeliberateSwitch };
                 foreach (var observed in proposal.Observed)
                     trial.Progress[observed.Key] = observed.Value;
                 if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
-                bool reached = actual == aim.Target;
+                bool reached = aim.Reached(actual);
                 if (!reached && !proposal.Expected.Contains(aim)) continue;
                 // The physical operation may have succeeded while its expected
                 // benefit did not. This differs from a blocked attempt.

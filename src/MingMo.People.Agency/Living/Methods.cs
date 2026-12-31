@@ -8,17 +8,22 @@ namespace MingMo.People.Agency.Living
 {
     public sealed class Aim
     {
-        internal Aim(long obj, string property, long target, string effect)
+        internal Aim(long obj, string property, long target, string effect, bool minimum = false)
         {
             Object = obj;
             Property = property;
             Target = target;
+            Minimum = minimum;
             Effect = effect;
         }
 
         public long Object { get; }
         public string Property { get; }
         public long Target { get; }
+        public bool Minimum { get; }
+        internal (long Object, string Property, string Effect, long Target, bool Minimum) Key =>
+            (Object, Property, Effect, Target, Minimum);
+        public bool Reached(long amount) => Minimum ? amount >= Target : amount == Target;
         public string Effect { get; }
     }
 
@@ -75,6 +80,11 @@ namespace MingMo.People.Agency.Living
             return this;
         }
 
+        // One-use state belongs to the concrete object. Both the actor and
+        // the world can check it; a new attempt id cannot restore the seal.
+        public Operation UseOnce(long obj, string unused) =>
+            Require(obj, unused, 1, 1).Change(obj, unused, -1);
+
         public Operation Snapshot()
         {
             var copy = new Operation(Id, Name, Seconds) { frozen = true };
@@ -122,8 +132,26 @@ namespace MingMo.People.Agency.Living
             experiences.Add((Operation.Text(effect), Operation.Text(property), amount));
         }
 
-        public void Learn(Operation op) => learned[op.Id] = op.Snapshot();
-        public void Forget(long id) => learned.Remove(id);
+        // A measured fit or ratio describes one binding of the current view.
+        // Its delta needs a new measurement before a further application.
+        private readonly HashSet<long> measured = new HashSet<long>();
+        public void Learn(Operation op)
+        {
+            measured.Remove(op.Id);
+            learned[op.Id] = op.Snapshot();
+        }
+
+        internal void LearnMeasured(Operation op)
+        {
+            Learn(op);
+            measured.Add(op.Id);
+        }
+
+        public void Forget(long id)
+        {
+            measured.Remove(id);
+            learned.Remove(id);
+        }
 
         public IReadOnlyList<Aim> Concerns() =>
             (from benefit in experiences
@@ -132,48 +160,131 @@ namespace MingMo.People.Agency.Living
              where seen.Key.Property == benefit.Property && seen.Value != benefit.Amount
              select new Aim(seen.Key.Object, benefit.Property, benefit.Amount, benefit.Effect)).ToArray();
 
-        // Work backwards from a difference. For each proposed last action, derive
-        // the ranges needed immediately before it, including all side effects.
-        // A bound occurrence is considered once per route. After a real attempt
-        // planning starts anew with the actor's updated observations.
-        public IReadOnlyList<Route> Plans(Aim aim, long availableSeconds) => Plans(aim, availableSeconds, false);
+        private sealed class Visit
+        {
+            internal Bounds Needs;
+            internal Visit Earlier;
+            internal Visit OutsideRun;
+            internal ((long, string) Key, long Gap) Cause;
+        }
 
-        internal IReadOnlyList<Route> Plans(Aim aim, long availableSeconds, bool forecast)
+        // Compare the outstanding conditions on this branch with an earlier
+        // use of the very same operation. Exchanging two empty vessels and
+        // returning to the same or greater deficits makes no progress.
+        private bool Closer(Bounds previous, Bounds current)
+        {
+            foreach (var pair in previous)
+            {
+                long seen = view[pair.Key];
+                var old = pair.Value;
+                if (!current.TryGetValue(pair.Key, out var next)) next = (0L, long.MaxValue);
+                // An already met requirement can loosen. That may permit
+                // a preparation that spends the original stock elsewhere.
+                if (old.Min <= seen && seen <= old.Max)
+                {
+                    if (next.Min <= seen && seen <= next.Max &&
+                        (next.Min < old.Min || next.Max > old.Max)) return true;
+                    continue;
+                }
+                if (seen < old.Min ? next.Min < old.Min : next.Max > old.Max) return true;
+            }
+            return false;
+        }
+
+        // Regress every requirement and side effect per occurrence. Each
+        // branch remembers its own earlier uses. The explicit stack also
+        // handles long runs of a small repeated movement.
+        public IReadOnlyList<Route> Plans(Aim aim, long availableSeconds)
         {
             if (availableSeconds < 0) throw new ArgumentOutOfRangeException(nameof(availableSeconds));
             var routes = new List<Route>();
             if (aim == null || !values.Contains(aim.Effect) ||
-                (!forecast && !experiences.Contains((aim.Effect, aim.Property, aim.Target))) ||
+                (!aim.Minimum && !experiences.Contains((aim.Effect, aim.Property, aim.Target))) ||
                 !view.TryGetValue((aim.Object, aim.Property), out long current) ||
-                current == aim.Target || availableSeconds == 0) return routes;
+                aim.Reached(current) || availableSeconds == 0) return routes;
 
+            var operations = learned.Values.ToArray();
             var steps = new Stack<Operation>();
-            var used = new HashSet<long>();
-            void Search(Bounds needs, long left)
+            var uses = new Dictionary<long, Stack<Visit>>();
+            var pending = new Stack<(Bounds Needs, long Left, int Index)>();
+            var goal = new Bounds { [(aim.Object, aim.Property)] =
+                (aim.Target, aim.Minimum ? long.MaxValue : aim.Target) };
+            pending.Push((goal, availableSeconds, 0));
+            while (pending.Count > 0)
             {
-                if (needs.All(n => view[n.Key] >= n.Value.Min && view[n.Key] <= n.Value.Max))
+                var (needs, left, index) = pending.Pop();
+                if (index == 0 && needs.All(n => view[n.Key] >= n.Value.Min && view[n.Key] <= n.Value.Max))
                 {
-                    routes.Add(new Route(steps, checked(availableSeconds - left)));
-                    return;
+                    routes.Add(new Route(steps, availableSeconds - left));
+                    index = operations.Length;
                 }
-                foreach (var op in learned.Values)
+                if (index == operations.Length)
                 {
-                    if (op.Seconds > left || used.Contains(op.Id)) continue;
-                    var before = Before(op, needs);
-                    if (before == null) continue;
-                    steps.Push(op);
-                    used.Add(op.Id);
-                    Search(before, checked(left - op.Seconds));
-                    used.Remove(op.Id);
-                    steps.Pop();
+                    if (steps.Count != 0) uses[steps.Pop().Id].Pop();
+                    continue;
                 }
+                pending.Push((needs, left, index + 1));
+                var op = operations[index];
+                if (op.Seconds > left) continue;
+                if (!uses.TryGetValue(op.Id, out var usesHere))
+                    uses.Add(op.Id, usesHere = new Stack<Visit>());
+                var prior = usesHere.Count == 0 ? null : usesHere.Peek();
+                var before = Before(op, needs, prior != null, out var cause);
+                if (before == null) continue;
+                if (prior != null)
+                {
+                    // Testing just the latest visit misses longer exchange
+                    // cycles. Keep incomparable observations on this branch.
+                    if (measured.Contains(op.Id)) continue;
+                    var test = prior;
+                    while (test != null)
+                    {
+                        // Along a run that shrinks the same gap, every
+                        // earlier use in that run had a larger gap too.
+                        if (test.Cause.Key == cause.Key && test.Cause.Gap > cause.Gap)
+                            test = test.OutsideRun;
+                        else if (Closer(test.Needs, needs)) test = test.Earlier;
+                        else break;
+                    }
+                    if (test != null) continue;
+                }
+                var outsideRun = prior != null && prior.Cause.Key == cause.Key && prior.Cause.Gap > cause.Gap
+                    ? prior.OutsideRun : prior;
+                usesHere.Push(new Visit { Needs = needs, Earlier = prior, Cause = cause, OutsideRun = outsideRun });
+                steps.Push(op);
+                pending.Push((before, left - op.Seconds, 0));
             }
-            Search(new Bounds { [(aim.Object, aim.Property)] = (aim.Target, aim.Target) }, availableSeconds);
             return routes;
         }
 
-        private Bounds Before(Operation op, Bounds needs)
+        // A preparation may spend stock already set aside for a later
+        // step. Consider replacing that stock even if today's count meets
+        // the bound. The actual supply route must still pass Before.
+        private bool CanReplaceSpentStock(Operation op, Bounds needs)
         {
+            foreach (var source in learned.Values)
+            {
+                bool supplies = source.Changes.Any(c => c.Delta > 0 &&
+                    needs.TryGetValue((c.Object, c.Property), out var input) &&
+                    view[(c.Object, c.Property)] < input.Min);
+                if (!supplies) continue;
+                foreach (var cost in source.Changes)
+                {
+                    var key = (cost.Object, cost.Property);
+                    if (cost.Delta >= 0 || !needs.TryGetValue(key, out var bound) || bound.Min == 0)
+                        continue;
+                    long seen = view[key];
+                    if (seen >= bound.Min && seen <= bound.Max && seen - bound.Min < -cost.Delta &&
+                        op.Changes.Any(c => c.Delta > 0 && (c.Object, c.Property) == key))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private Bounds Before(Operation op, Bounds needs, bool repeated, out ((long, string) Key, long Gap) cause)
+        {
+            cause = default;
             var before = new Bounds(needs);
             bool contributes = false;
             foreach (var c in op.Changes)
@@ -182,7 +293,10 @@ namespace MingMo.People.Agency.Living
                 if (!view.TryGetValue(key, out long seen)) return null;
                 if (!needs.TryGetValue(key, out var range)) range = (0, long.MaxValue);
                 else if ((seen < range.Min && c.Delta > 0) || (seen > range.Max && c.Delta < 0))
+                {
+                    if (!contributes) cause = (key, c.Delta > 0 ? range.Min - seen : seen - range.Max);
                     contributes = true;
+                }
 
                 // Intersect the possible result with representable quantities
                 // before subtracting the signed change. Unknown never means zero.
@@ -191,7 +305,7 @@ namespace MingMo.People.Agency.Living
                 if (min > max) return null;
                 before[key] = (checked(min - c.Delta), checked(max - c.Delta));
             }
-            if (!contributes) return null;
+            if (!contributes && (!repeated || !CanReplaceSpentStock(op, needs))) return null;
             foreach (var r in op.Requirements)
             {
                 var key = (r.Object, r.Property);
