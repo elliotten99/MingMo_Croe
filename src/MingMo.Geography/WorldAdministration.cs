@@ -179,17 +179,21 @@ namespace MingMo.Core.Spatial
                 foreach (var u in Sources.Units.Values)
                     if (term == u.Id || term == Prefix + u.Id || term == u.Path || term == u.Name)
                         hits.Add(Prefix + u.Id);
-                // Bare labels can collide with a different administrative name.
-                // A region label identifies its hub, an explicit region/ID asks
-                // for the full engineering group. Never widen a qualified path.
+                // Preserve homonyms across the source and atlas. Only the
+                // four explicitly paired prefecture labels have a unit alias.
+                // Broad region labels (e.g. 两广) must never mean their hub.
                 if (!term.Contains("/") && !term.StartsWith("mingshi.dili.", StringComparison.Ordinal))
                 {
                     foreach (string place in PlaceNames.Find(history, term))
                     {
-                        string site = place.StartsWith("region/", StringComparison.Ordinal)
-                            ? "site/" + rows[place].S("access_site") : place;
-                        if (rows.TryGetValue(site, out var point))
-                            hits.UnionWith(point.Refs.Where(r => r.StartsWith(Prefix, StringComparison.Ordinal)));
+                        if (place.StartsWith("site/", StringComparison.Ordinal))
+                            hits.UnionWith(rows[place].Refs.Where(r => r.StartsWith(Prefix, StringComparison.Ordinal)));
+                        else if ((place == "region/suzhou" && term == "苏州府") ||
+                                 (place == "region/songjiang" && term == "松江府") ||
+                                 (place == "region/xian" && term == "西安府") ||
+                                 (place == "region/shuntian" && term == "顺天府"))
+                            hits.UnionWith(rows["site/" + rows[place].S("access_site")].Refs
+                                .Where(r => r.StartsWith(Prefix, StringComparison.Ordinal)));
                     }
                 }
                 if ((term.StartsWith("site/", StringComparison.Ordinal) ||

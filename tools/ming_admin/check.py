@@ -80,6 +80,39 @@ def inputs():
     return read(INPUT / "ming_admin_units.csv", UNITS), read(INPUT / "ming_admin_reference_points.csv", POINTS)
 
 
+def validate_periods(units, periods):
+    editions = {v["chapter"]: v["url"] for v in read(HERE.parent / "atlas" / "volumes.csv")}
+    dated, reviews = {}, set()
+    for p in periods:
+        key = p["unit_id"]
+        require(key in units and units[key]["parent_unit_id"], f"unknown unit or derived root: {key}")
+        u = units[key]
+        require(p["source_url"] == editions[u["source_volume"]] and p["basis"].strip() and
+                p["locator"] == f"卷{u['source_volume']}·{u['path']}", f"evidence: {key}")
+        parent = p["parent_unit_id"]
+        if p["status"] in ("historical_only", "pending"):
+            require(not (parent or p["first_year"] or p["last_year"]) and key not in reviews, key)
+            reviews.add(key)
+            continue
+        first, last = int(p["first_year"]), int(p["last_year"])
+        require(p["status"] == "inferred" and parent in units and 1627 <= first <= last <= 1644,
+                f"invalid window: {key}")
+        for year in range(first, last + 1):
+            require((key, year) not in dated, f"overlap: {key}/{year}")
+            dated[key, year] = parent
+    for key, year in dated:
+        seen = set()
+        node = key
+        while units[node]["parent_unit_id"]:
+            require(node not in seen and node not in reviews and (node, year) in dated,
+                    f"incomplete or cyclic dated path: {key}/{year}")
+            seen.add(node)
+            node = dated[node, year]
+    return dated
+
+
 if __name__ == "__main__":
     units = validate(*inputs())
     print("15 roots + 1993 units (162/28/232), 805 modern references to 745 source records")
+    dates = validate_periods(units, read(HERE / "periods.csv"))
+    print(f"{len(dates)} inferred unit-years across {len({key for key, year in dates})} units")

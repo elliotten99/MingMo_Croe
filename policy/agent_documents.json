@@ -47,5 +47,6 @@
   "tests/MingMo.PeopleDecisionChecks/README.md": ["mixed", "人物意图分项范围、宿主责任及合成数据边界"],
   "tests/MingMo.PeopleEconomyChecks/README.md": ["mixed", "生计候选输入输出、原账权属及未接领域边界"],
   "tools/ming_admin/20261230/SOURCES.md": ["evidence", "明史汇编和今地参考点的来源、许可与证据边界"],
+  "tools/ming_admin/README.md": ["entry", "正式世界行政地理查询、年段证据和跨版复跑"],
   "unity/README.md": ["entry", "Editor 与 Player 各自的复验动作和条件"]
 }

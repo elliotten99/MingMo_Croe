@@ -1,6 +1,6 @@
 import unittest
 
-from tools.ming_admin.check import inputs, validate
+from tools.ming_admin.check import HERE, inputs, read, validate, validate_periods
 
 
 class MingAdminChecks(unittest.TestCase):
@@ -21,3 +21,16 @@ class MingAdminChecks(unittest.TestCase):
         points[0]["unit_id"] = points[1]["unit_id"]
         with self.assertRaises(ValueError):
             validate(units, points)
+
+    def test_disjoint_periods(self):
+        units = validate(*inputs())
+        periods = read(HERE / "periods.csv")
+        dated = validate_periods(units, periods)
+        self.assertEqual(1711, len(dated))
+        self.assertNotIn(("mingshi.dili.45.1517", 1633), dated)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            validate_periods(units, periods + [periods[0]])
+        for changes in ({"parent_unit_id": periods[0]["unit_id"]}, {"source_url": ""},
+                        {"last_year": "1645"}, {"first_year": "1631"}):
+            with self.assertRaises(ValueError):
+                validate_periods(units, [dict(periods[0], **changes)] + periods[1:])

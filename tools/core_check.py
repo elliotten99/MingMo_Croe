@@ -22,6 +22,8 @@ def steps(tier: str, py: str) -> list[list[str]]:
         cli,
         [py, "tools/agent_policy.py", "lint"],
         identity,
+        [py, "tools/ming_admin/check.py"],
+        ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.GeographyChecks"],
         # Review changed entry points and run the actual World decisions.
         [py, "tools/v6_commitments.py", "--check"],
         ["dotnet", "run", "-c", "Release", "--project", "tests/MingMo.CommitmentChecks"],
