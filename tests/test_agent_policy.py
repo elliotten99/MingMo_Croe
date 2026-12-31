@@ -129,7 +129,7 @@ class AgentPolicyTests(unittest.TestCase):
                 "tools/check_opening_migration.py": "# fixture",
                 "tests/MingMo.Tests/fixtures/pr7-day33.json": "{}",
                 "src/MingMo.Core/link.xml": (ROOT / "src/MingMo.Core/link.xml").read_text(),
-                **{str(file.relative_to(ROOT)): file.read_text(encoding="utf-8")
+                **{file.relative_to(ROOT).as_posix(): file.read_text(encoding="utf-8")
                    for name in ("MingMo.Core", "MingMo.People.Agency")
                    for suffix in (".asmdef", ".csproj")
                    for file in [ROOT / "src" / name / (name + suffix)]},

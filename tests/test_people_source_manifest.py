@@ -92,7 +92,8 @@ class CoreSourceInventoryTests(unittest.TestCase):
         self.write("link.xml", "<linker/>")
         self.assertNotEqual(core_source_digest(self.core), both)
         package = dict(unity_source_entries(self.core))
-        self.assertEqual(package["unity/Runtime/MingMo.People.Agency/A.cs"], source)
+        self.assertEqual(package["unity/Runtime/MingMo.People.Agency/A.cs"].resolve(strict=True),
+                         source.resolve(strict=True))
         self.assertIn("unity/Runtime/MingMo.People.Agency/MingMo.People.Agency.asmdef", package)
         self.write("MingMo.People.Agency/A.cs", "duplicate")
         with self.assertRaisesRegex(ValueError, "reserved"):
