@@ -74,6 +74,88 @@ static class SearchChecks
             mind.Hide(21, "stock");
             check(None(mind, 6), "a hidden supply cannot support a new route");
         }
+        // A full cup can provide the first pour. An empty tray can receive
+        // the first batch. Both need a reset before the second use.
+        foreach (bool reverse in new[] { false, true })
+        foreach (bool full in new[] { false, true })
+        foreach (long direction in new long[] { -1, 1 })
+        {
+            var mind = Start(full ? 0 : 2, full ? 2 : 0);
+            long ready = direction < 0 ? 1 : 0;
+            mind.See(20, "contents", ready);
+            mind.See(21, "available", 1);
+            var use = new Operation(43, "transfer", 2).Require(20, "contents", ready, ready)
+                .Change(20, "contents", direction).Change(10, "water", full ? -1 : 1);
+            var reset = new Operation(44, "reset", 1).Require(20, "contents", 1 - ready, 1 - ready)
+                .Change(20, "contents", -direction).UseOnce(21, "available");
+            mind.Learn(reverse ? reset : use);
+            mind.Learn(reverse ? use : reset);
+            check(None(mind, 4), "the intervening reset needs a real second");
+            check(Has(mind, 5, 43, 44, 43), "restore a currently satisfied condition between uses");
+            mind.See(21, "available", 0);
+            check(None(mind, long.MaxValue), "the reset must be physically available");
+            mind.Hide(21, "available");
+            check(None(mind, 5), "an unseen reset is not available by default");
+        }
+        {
+            var mind = Start(3);
+            mind.See(20, "contents", 2);
+            mind.Learn(new Operation(45, "pour", 2).Require(20, "contents", 1, 2)
+                .Change(20, "contents", -1).Change(10, "water", 1));
+            mind.Learn(new Operation(46, "fill", 1).Require(20, "contents", 0, 0)
+                .Change(20, "contents", 2));
+            check(None(mind, 6), "enough for the next pour is not enough for three");
+            check(Has(mind, 7, 45, 45, 46, 45), "empty the two measures before refilling");
+        }
+        {
+            var mind = Start(4);
+            mind.See(20, "contents", 4);
+            mind.Learn(new Operation(47, "filter", 2).Require(20, "contents", 2, 4)
+                .Change(20, "contents", -2).Change(10, "water", 1));
+            mind.Learn(new Operation(48, "refill", 1).Require(20, "contents", 0, 1)
+                .Change(20, "contents", 3));
+            check(None(mind, 9), "the three-measure refill has to happen twice");
+            check(Has(mind, 10, 47, 47, 48, 47, 48, 47),
+                "a later refill may follow a different remainder from the first");
+        }
+        {
+            var mind = Start(2);
+            mind.See(20, "contents", 0);
+            mind.Learn(new Operation(71, "pour", 1).Require(20, "contents", 1, 2)
+                .Change(20, "contents", -1).Change(10, "water", 1));
+            mind.Learn(new Operation(72, "draw and fill", 1).Require(20, "contents", 0, 0)
+                .Change(20, "contents", 2).Change(10, "water", 1));
+            mind.Learn(new Operation(73, "fill", 1).Require(20, "contents", 0, 1)
+                .Change(20, "contents", 1));
+            mind.Learn(new Operation(74, "empty", 1).Require(20, "contents", 1, 2)
+                .Change(20, "contents", -1));
+            check(!Has(mind, 5, 73, 73, 74, 71, 72), "an extra fill and drain add nothing to the route");
+            check(Has(mind, 3, 73, 71, 72) && Has(mind, 2, 72, 71),
+                "different useful routes survive even when one takes longer");
+        }
+        foreach (bool reverse in new[] { false, true })
+        {
+            var mind = Start(1);
+            mind.See(20, "stock", 2);
+            mind.See(20, "reserve", 1);
+            mind.See(21, "rinsed", 0);
+            mind.See(22, "rinsed", 0);
+            var rinseCup = new Operation(81, "rinse cup", 1).Change(20, "stock", -1).Change(21, "rinsed", 1);
+            var rinseStrainer = new Operation(82, "rinse strainer", 1).Change(20, "stock", -1).Change(22, "rinsed", 1);
+            var refill = new Operation(83, "refill", 1).Require(20, "stock", 0, 0)
+                .Change(20, "stock", 1).UseOnce(20, "reserve");
+            var strain = new Operation(84, "strain", 1).Require(21, "rinsed", 1).Require(22, "rinsed", 1)
+                .Change(20, "stock", -1).Change(10, "water", 1);
+            var skills = new[] { rinseCup, rinseStrainer, refill, strain };
+            foreach (var op in reverse ? skills.Reverse() : skills) mind.Learn(op);
+            check(Has(mind, 4, 81, 82, 83, 84) && Has(mind, 4, 82, 81, 83, 84),
+                "both rinses draw on the water needed for straining");
+            check(None(mind, 3), "the two rinses and straining leave no time to refill");
+            mind.See(20, "reserve", 0);
+            check(None(mind, 5), "time cannot compensate for the missing reserve");
+            mind.See(20, "stock", 3);
+            check(Has(mind, 3, 82, 81, 84), "three measures need no refill");
+        }
         {
             var mind = Start(1);
             mind.See(20, "open", 0);

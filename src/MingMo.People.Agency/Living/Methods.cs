@@ -96,7 +96,7 @@ namespace MingMo.People.Agency.Living
 
     public sealed class Route
     {
-        internal Route(Stack<Operation> steps, long seconds)
+        internal Route(IEnumerable<Operation> steps, long seconds)
         {
             Steps = Array.AsReadOnly(steps.ToArray());
             Seconds = seconds;
@@ -204,7 +204,7 @@ namespace MingMo.People.Agency.Living
                 aim.Reached(current) || availableSeconds == 0) return routes;
 
             var operations = learned.Values.ToArray();
-            var steps = new Stack<Operation>();
+            var steps = new Stack<(Operation Step, Bounds After)>();
             var uses = new Dictionary<long, Stack<Visit>>();
             var pending = new Stack<(Bounds Needs, long Left, int Index)>();
             var goal = new Bounds { [(aim.Object, aim.Property)] =
@@ -215,12 +215,13 @@ namespace MingMo.People.Agency.Living
                 var (needs, left, index) = pending.Pop();
                 if (index == 0 && needs.All(n => view[n.Key] >= n.Value.Min && view[n.Key] <= n.Value.Max))
                 {
-                    routes.Add(new Route(steps, availableSeconds - left));
+                    if (!CanSkipWork(steps))
+                        routes.Add(new Route(steps.Select(s => s.Step), availableSeconds - left));
                     index = operations.Length;
                 }
                 if (index == operations.Length)
                 {
-                    if (steps.Count != 0) uses[steps.Pop().Id].Pop();
+                    if (steps.Count != 0) uses[steps.Pop().Step.Id].Pop();
                     continue;
                 }
                 pending.Push((needs, left, index + 1));
@@ -229,7 +230,7 @@ namespace MingMo.People.Agency.Living
                 if (!uses.TryGetValue(op.Id, out var usesHere))
                     uses.Add(op.Id, usesHere = new Stack<Visit>());
                 var prior = usesHere.Count == 0 ? null : usesHere.Peek();
-                var before = Before(op, needs, prior != null, out var cause);
+                var before = Before(op, needs, out var cause);
                 if (before == null) continue;
                 if (prior != null)
                 {
@@ -251,38 +252,110 @@ namespace MingMo.People.Agency.Living
                 var outsideRun = prior != null && prior.Cause.Key == cause.Key && prior.Cause.Gap > cause.Gap
                     ? prior.OutsideRun : prior;
                 usesHere.Push(new Visit { Needs = needs, Earlier = prior, Cause = cause, OutsideRun = outsideRun });
-                steps.Push(op);
+                steps.Push((op, needs));
                 pending.Push((before, left - op.Seconds, 0));
             }
             return routes;
         }
 
-        // A preparation may spend stock already set aside for a later
-        // step. Consider replacing that stock even if today's count meets
-        // the bound. The actual supply route must still pass Before.
-        private bool CanReplaceSpentStock(Operation op, Bounds needs)
+        // Each After describes every condition for the remaining steps.
+        // If an earlier state already admits that suffix, the intervening
+        // work can be omitted, even when it spans several different moves.
+        private bool CanSkipWork(Stack<(Operation Step, Bounds After)> steps)
         {
-            foreach (var source in learned.Values)
+            if (steps.Count < 2) return false;
+            var history = new List<Quantities>();
+            var current = new Quantities();
+            var span = new Bounds();
+            long At(Quantities state, (long, string) key) =>
+                state.TryGetValue(key, out long value) ? value : view[key];
+
+            foreach (var (step, after) in steps)
             {
-                bool supplies = source.Changes.Any(c => c.Delta > 0 &&
-                    needs.TryGetValue((c.Object, c.Property), out var input) &&
-                    view[(c.Object, c.Property)] < input.Min);
-                if (!supplies) continue;
-                foreach (var cost in source.Changes)
+                history.Add(current);
+                // Bound the prior states first. This avoids scanning a long
+                // history on every pour while the water is steadily rising.
+                // Only one complete state can actually justify a shortcut.
+                bool possible = true;
+                foreach (var pair in after)
                 {
-                    var key = (cost.Object, cost.Property);
-                    if (cost.Delta >= 0 || !needs.TryGetValue(key, out var bound) || bound.Min == 0)
-                        continue;
-                    long seen = view[key];
-                    if (seen >= bound.Min && seen <= bound.Max && seen - bound.Min < -cost.Delta &&
-                        op.Changes.Any(c => c.Delta > 0 && (c.Object, c.Property) == key))
-                        return true;
+                    if (!span.TryGetValue(pair.Key, out var range)) range = (view[pair.Key], view[pair.Key]);
+                    if (range.Max < pair.Value.Min || range.Min > pair.Value.Max)
+                    {
+                        possible = false;
+                        break;
+                    }
+                }
+                if (possible && history.Any(state => after.All(pair =>
+                {
+                    long amount = At(state, pair.Key);
+                    return amount >= pair.Value.Min && amount <= pair.Value.Max;
+                }))) return true;
+
+                current = new Quantities(current);
+                foreach (var c in step.Changes)
+                {
+                    var key = (c.Object, c.Property);
+                    long amount = checked(At(current, key) + c.Delta);
+                    current[key] = amount;
+                    if (!span.TryGetValue(key, out var range)) range = (view[key], view[key]);
+                    span[key] = (Math.Min(amount, range.Min), Math.Max(amount, range.Max));
                 }
             }
             return false;
         }
 
-        private Bounds Before(Operation op, Bounds needs, bool repeated, out ((long, string) Key, long Gap) cause)
+        private static long Gap(long seen, (long Min, long Max) bound, long delta)
+        {
+            return Math.Max(0L, delta > 0 ? bound.Min - seen : seen - bound.Max);
+        }
+
+        // Number of uses needed if this operation alone closes the gap.
+        // It is a relevance check. Every use must still satisfy Before.
+        private long UsesToCloseGap(Operation source, Bounds needs)
+        {
+            long count = 0;
+            foreach (var change in source.Changes)
+            {
+                var key = (change.Object, change.Property);
+                if (!needs.TryGetValue(key, out var target)) continue;
+                long gap = Gap(view[key], target, change.Delta);
+                if (gap > 0) count = Math.Max(count, 1 + (gap - 1) / Math.Abs(change.Delta));
+            }
+            return count;
+        }
+
+        // A step that closes one gap can consume the stock or free space
+        // needed by a later step. The first refill or clearing may therefore
+        // matter even when the container is ready right now.
+        private bool CanRestoreCondition(Operation op, Bounds needs)
+        {
+            foreach (var reset in op.Changes)
+            {
+                var key = (reset.Object, reset.Property);
+                if (!needs.TryGetValue(key, out var bound)) continue;
+                long seen = view[key];
+                // Only the bound in the direction of consumption matters
+                // here. Earlier steps can cross the other bound on the way.
+                long room = reset.Delta > 0 ? seen - bound.Min : bound.Max - seen;
+                foreach (var source in learned.Values)
+                foreach (var cost in source.Changes)
+                {
+                    if ((cost.Object, cost.Property) != key || (cost.Delta > 0) == (reset.Delta > 0))
+                        continue;
+                    // Different preparations can draw on the same reserve.
+                    // This upper bound may include alternative sources. It
+                    // only admits a search branch, never a plan on its own.
+                    long amount = Math.Abs(cost.Delta);
+                    long uses = UsesToCloseGap(source, needs);
+                    if (uses > room / amount) return true;
+                    room -= uses * amount;
+                }
+            }
+            return false;
+        }
+
+        private Bounds Before(Operation op, Bounds needs, out ((long, string) Key, long Gap) cause)
         {
             cause = default;
             var before = new Bounds(needs);
@@ -292,10 +365,14 @@ namespace MingMo.People.Agency.Living
                 var key = (c.Object, c.Property);
                 if (!view.TryGetValue(key, out long seen)) return null;
                 if (!needs.TryGetValue(key, out var range)) range = (0, long.MaxValue);
-                else if ((seen < range.Min && c.Delta > 0) || (seen > range.Max && c.Delta < 0))
+                else if (!contributes)
                 {
-                    if (!contributes) cause = (key, c.Delta > 0 ? range.Min - seen : seen - range.Max);
-                    contributes = true;
+                    long gap = Gap(seen, range, c.Delta);
+                    if (gap > 0)
+                    {
+                        cause = (key, gap);
+                        contributes = true;
+                    }
                 }
 
                 // Intersect the possible result with representable quantities
@@ -305,7 +382,7 @@ namespace MingMo.People.Agency.Living
                 if (min > max) return null;
                 before[key] = (checked(min - c.Delta), checked(max - c.Delta));
             }
-            if (!contributes && (!repeated || !CanReplaceSpentStock(op, needs))) return null;
+            if (!contributes && !CanRestoreCondition(op, needs)) return null;
             foreach (var r in op.Requirements)
             {
                 var key = (r.Object, r.Property);

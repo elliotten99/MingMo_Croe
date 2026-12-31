@@ -56,6 +56,47 @@ static class RepeatChecks
             Last(6).Outcome == Result.UnauthorizedUse && a.Quantity(6, "obstruction") == 0 &&
             a.Worked(5) == 10 && a.Worked(6) == 10, "recheck permission on each use at its real completion");
 
+        foreach (bool grant in new[] { false, true })
+        {
+            var town = new TownOpening();
+            var keeper = new Background(7, "gate keeper");
+            keeper.Care("passage");
+            keeper.Experienced("passage", "closed", 0);
+            keeper.ExpectTime(0, 5);
+            var open = new Operation(71, "open one gate", 2).Require(8, "keys", 1, 1)
+                .Change(8, "keys", -1).Change(9, "closed", -1);
+            var issue = new Operation(72, "issue spare key", 1).Require(8, "keys", 0, 0)
+                .Change(8, "keys", 1).UseOnce(8, "spare");
+            keeper.Learned(open);
+            keeper.Learned(issue);
+            town.Put(8, 1, "keys", 1);
+            town.Put(8, 1, "spare", 1);
+            town.Put(9, 1, "closed", 2);
+            town.Define(open, 1);
+            town.Define(issue, 1, Authority.Issue);
+            town.Allow(7, 72, 0, grant ? 4 : 3);
+            town.Add(keeper, "keeper", 1);
+            town.Look(0, 7, 8);
+            town.Look(0, 7, 9);
+            var clock = Game.OpenWorld(new WorldOptions { StartYear = 1627 });
+            var audit = clock.OpenTown(town);
+            clock.AdvanceToSecond(2);
+            check(audit.Worked(7) == 2 && audit.Quantity(9, "closed") == 1 &&
+                audit.Quantity(8, "keys") == 0 && audit.Quantity(8, "spare") == 1,
+                "use the key in hand before requesting the spare");
+            clock.AdvanceToSecond(3);
+            var middle = audit.Receipts.Single(r => r.Operation == 72);
+            check(middle.From == 2 && middle.Until == 3 && audit.Worked(7) == 3 &&
+                middle.Outcome == (grant ? Result.Done : Result.Ineffective) &&
+                audit.Quantity(8, "keys") == (grant ? 1 : 0) && audit.Quantity(8, "spare") == (grant ? 0 : 1),
+                "the intervening issue still has to pass a live authority check");
+            clock.AdvanceToSecond(5);
+            check(audit.Worked(7) == (grant ? 5 : 3) && audit.Quantity(8, "keys") == 0 &&
+                audit.Quantity(9, "closed") == (grant ? 0 : 1) && audit.Receipts.Count == (grant ? 3 : 2) &&
+                audit.Retry(middle.Attempt, 7, 72) == middle,
+                "only the actual spare can open the second gate, paid work remains either way");
+        }
+
         // The deficit can move from left to right and back in two separate
         // exchanges. Comparing only adjacent uses misses this longer cycle.
         foreach (long cost in new long[] { 1, 2 })
