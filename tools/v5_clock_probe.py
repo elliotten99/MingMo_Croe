@@ -83,6 +83,16 @@ def run(no_build=False):
         meta=geo["data"]["map"]
         assert meta["Numbers"]["enabled"]==1 and len(meta["Text"]["source_sha256"])==64
         assert invoke("--load", save, "--map")==geo
+        original = save.read_bytes()
+        overlay = invoke("--load", save, "--admin-transport", "site/suzhou", "--save", Path(tmp) / "observed.mms")
+        assert overlay["scope"] == "admin-transport" and overlay["state_sha256"] == geo["state_sha256"]
+        assert original == save.read_bytes() == (Path(tmp) / "observed.mms").read_bytes()
+        rows = overlay["data"]
+        assert rows["transport"]["Numbers"]["as_of"] == geo["now"]
+        assert rows["transport"]["Text"]["atlas_sha256"] == meta["Text"]["source_sha256"]
+        assert rows["admin/mingshi.dili.40.0240"]["Text"]["atlas_site"] == "site/suzhou"
+        assert rows["edge/suzhou>songjiang"]["Refs"] == geo["data"]["edge/suzhou>songjiang"]["Refs"]
+        invoke("--load", save, "--admin-transport", "site/suzhou", "--map", reject=True)
         minimal=invoke(*given, "--map")["data"]
         assert minimal["map"]["Numbers"]["enabled"]==1
         assert all(minimal[k]["Numbers"]["service_days"]==r["Numbers"]["service_days"]

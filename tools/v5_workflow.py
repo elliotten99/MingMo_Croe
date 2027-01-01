@@ -43,6 +43,9 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 PY = ["python", "-B"]
 CLI = "src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll"
+# The observer assembly and its embedded tables can change independently of Core.
+GEOGRAPHY_INPUTS = ("src/MingMo.Geography/", "tools/ming_admin/20261230/", "tools/ming_admin/periods.csv")
+CLI_INPUTS = ("src/MingMo.Cli/", *GEOGRAPHY_INPUTS)
 # Standalone historical probes with separate input contracts. V5AuditChecks
 # runs through v5_audit, People cases through the explicit matrix below.
 SPECIAL = {"Feedback", "IntakeFinance", "PrivateEmployment", "PrivatePay",
@@ -97,7 +100,7 @@ def legacy():
                ("tools/v5_audit.py", "tests/MingMo.V5AuditChecks/"), ("audit.json",))
     yield Step("pr7-inspection", [[*BUILD, "src/MingMo.Cli"],
                                   [*PY, "tools/check_opening_migration.py", "--cli", CLI]],
-               ("src/MingMo.Cli/", "tools/check_opening_migration.py", "tests/MingMo.Tests/fixtures/"))
+               (*CLI_INPUTS, "tools/check_opening_migration.py", "tests/MingMo.Tests/fixtures/"))
     for suite, cases in PEOPLE.items():
         project = "tests/MingMo.People" + suite + "Checks"
         for case in cases.split():
@@ -145,7 +148,7 @@ def python_steps():
 def plan(args):
     yield Step("identity", [[*PY, "tools/core_identity.py"]])
     if args.tier != "legacy":
-        yield Step("clock", [[*PY, "tools/v5_clock_probe.py"]], ("src/MingMo.Cli/", "tools/v5_clock_probe.py"))
+        yield Step("clock", [[*PY, "tools/v5_clock_probe.py"]], (*CLI_INPUTS, "tools/v5_clock_probe.py"))
     if args.tier in ("v5", "extended", "full"):
         yield from python_steps()
         for path in sorted((ROOT / "tests").glob("MingMo.*Checks")):
@@ -159,6 +162,8 @@ def plan(args):
                 if duration is not None:  # archived plans may have used the short default
                     cmd.extend(["--", str(duration)])
             inputs = (project + "/",)
+            if name in ("Geography", "District"):
+                inputs += GEOGRAPHY_INPUTS
             inputs += tuple(source for source, users in FIXTURE_USERS.items() if name in users)
             yield Step(name + "Checks", [cmd], inputs)
     if args.tier in ("extended", "full"):

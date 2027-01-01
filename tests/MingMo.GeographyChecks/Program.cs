@@ -115,3 +115,5 @@ for (int year = 1627; year <= 1644; year++)
 }
 Check(unitYears == 1711, "coverage changed");
 Console.WriteLine($"PASS MingAdmin 2008 units, 805 references, 18 openings, {unitYears} inferred unit-years");
+
+TransportChecks.Run();

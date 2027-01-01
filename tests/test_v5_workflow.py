@@ -42,6 +42,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotEqual(summary["audit"], "passed")
         return summary["steps"][-1]
 
+    def test_geography_embedded_sources_invalidate_consumers_only(self):
+        for name in ("Geography", "District"):
+            self.put(f"tests/MingMo.{name}Checks/MingMo.{name}Checks.csproj", "project")
+        args = argparse.Namespace(tier="v5", core=False)
+        plan = {step.name: step.inputs for step in workflow.plan(args)}
+        inspection = next(step for step in workflow.legacy() if step.name == "pr7-inspection")
+        self.assertFalse(self.execute()["reused"])
+        for path in ("src/MingMo.Geography/AdministrativeTransport.cs",
+                     "tools/ming_admin/20261230/ming_admin_units.csv",
+                     "tools/ming_admin/20261230/ming_admin_reference_points.csv", "tools/ming_admin/periods.csv"):
+            for inputs in (plan["clock"], plan["DistrictChecks"], plan["GeographyChecks"], inspection.inputs):
+                self.assertTrue(path.startswith(inputs), path)
+            self.assertFalse(path.startswith(plan["WorldChecks"]))
+            self.put(path, "changed")
+            self.assertFalse(self.execute()["reused"])
+            self.assertTrue(self.execute()["reused"])
+
     def test_linked_fixtures_are_inputs_to_their_consumers(self):
         for name in ("Justice", "Estate", "Household"):
             self.put(f"tests/MingMo.{name}Checks/MingMo.{name}Checks.csproj", "project")

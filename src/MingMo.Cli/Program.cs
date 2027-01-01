@@ -235,13 +235,14 @@ namespace MingMo.Cli
                     case "--map":
                     case "--place-history":
                     case "--admin":
+                    case "--admin-transport":
                     case "--region-route":
                     case "--site-route":
                     case "--terrain-e5":
                         if(query!=null)throw new ArgumentException("Select a single map query.");
                         query=flag;clock=true;
                         if(flag=="--place-history" || flag=="--admin")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
-                        if(flag=="--admin")origin=Next();
+                        if(flag=="--admin" || flag=="--admin-transport")origin=Next();
                         if(flag=="--district-close")closeMonth=int.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
                         if(flag=="--terrain-e5")
                         {
@@ -277,6 +278,7 @@ namespace MingMo.Cli
                         Console.WriteLine("--map | --place-history ELAPSED_SECONDS | --region-route FROM TO | --site-route FROM TO | --terrain-e5 LON LAT. Backend data only. --whole uses geographic itinerary timing.");
                         Console.WriteLine("--districts | --district-close MONTH    Observer settlement groups and closed ledgers.");
                         Console.WriteLine("--upgrade-geography OLD --save NEW    Import compatible pre-district V5 archives into a new file.");
+                        Console.WriteLine("--admin-transport QUERY    Current atlas segments and directed visits for administrative mentions. Synthetic, observer only.");
                         Console.WriteLine("--admin ELAPSED_SECONDS QUERY | ID, path, name, site/ID, region/ID or level:, status:, parent:, children:, effective-parent:, effective-children: followed by a value.");
                         Console.WriteLine("--journal includes daily receipts for all newly closed days on the world clock.");
                         Console.WriteLine("A clock read without a target leaves time unchanged. --save and --load also work inside a day.");
@@ -408,6 +410,7 @@ namespace MingMo.Cli
                         "--district-close"=>world.ReadDistrictClose(closeMonth).Rows,
                         "--map"=>world.ReadAdministrativeMap().Rows,
                         "--admin"=>world.ReadAdministration(asOf,origin).Rows,
+                        "--admin-transport"=>world.ReadAdministrativeTransport(origin).Rows,
                         "--place-history"=>world.ReadAdministrativeHistory(asOf).Rows,
                         "--region-route"=>world.ReadMapRoute(origin,destination),
                         "--site-route"=>world.ReadSiteRoute(origin,destination),

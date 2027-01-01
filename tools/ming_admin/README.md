@@ -10,6 +10,8 @@
 dotnet build -c Release src/MingMo.Cli
 cli=src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll
 dotnet "$cli" --whole --start-year 1627 --admin 0 苏州府
+dotnet "$cli" --whole --start-year 1627 --admin-transport 苏州府
+dotnet "$cli" --whole --start-year 1627 --admin-transport 南京/揚州府/通州
 dotnet "$cli" --whole --start-year 1627 --admin 0 children:南京/蘇州府
 dotnet "$cli" --whole --start-year 1627 --admin 0 parent:河源
 dotnet "$cli" --whole --start-year 1627 --admin 0 effective-parent:河源
@@ -23,6 +25,7 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 |---|---|
 | `world.ReadAdministrativeMap()` / `--map` | 在原有地图副本上增加当前时点的行政索引 |
 | `world.ReadAdministrativeHistory(asOf, names)` / `--place-history 秒` | 对照指定秒的原始地点史、法统、实控和征收期。可选的 `PlaceNames` 用于观察者地名注释 |
+| `world.ReadAdministrativeTransport(query, names)` / `--admin-transport 查询式` | 按当前秒查询文字对应的图册点、相邻图段与有向行程。支持同一套行政查询式 |
 | `world.ReadAdministration(asOf, query, names)` / `--admin 秒 查询式` | 返回筛选命中的单位和 `administration` 表头。表头的状态计数针对全表，`matches` 才是本次命中数 |
 
 原 `World.ReadWorldMap` 和 `ReadPlaceHistory` 仍可独立调用。这些扩展方法只接受正式连续时钟，使用该世界的历法和已到达的时点，不要求调用者另传开局年份。地图点和结算区的 `Refs` 追加 `admin/` 键，使用前按前缀筛选。原来的 `site/`、`region/`、`term/` 引用保持原义。观察不开放人物知识，不提交世界事实，不增账户、道路、运力或控制权。跨版读档仍执行原生配置与状态校验，行政数据的三个摘要另列在查询表头。
@@ -32,6 +35,20 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 - `level:府`、`level:直隶州`、`level:属州`、`level:县`、`level:特殊建制`、`level:省级` 按汇编类型筛选。15 个根连接两京十三司。另有 162 府、28 直隶州、232 属州、1,173 县和 398 项特殊建制，包括 6 个上级为特殊建制的属州。
 - `parent:` 与 `children:` 查询汇编的直接关系，对应单位的 `Text.source_parent` 与 `Refs`。`effective-parent:` 和 `effective-children:` 只循 `Text.effective_parent`。四种关系操作都要求输入唯一，遇同名请用原路径或 ID。有效上级改变时 `Text.path` 仍是来源索引。没有可用关系时返回空集合。
 - `status:` 可取 `derived_root`（派生根）、`inferred`（在该年可采用的名义隶属推定）、`historical_only`（仅历史参考）、`pending`（待核）。未收录、期限外和证据冲突均不填当期上级。无命中不证明历史上不存在。
+
+## 州府与图册交通
+
+`--admin-transport` 从同一个连续世界读取当前行政查询和图册。载档或推进后以 `transport.Numbers.as_of` 为准，不把当前封航状态回填到往日。行政层保留出处、名义上级证据和今地参考点各自的标记。`transport` 标注图册摘要、当前计时方式和合成性质，参见[图册来源](../atlas/sources.json)。
+
+| 返回键 | 读法 |
+|---|---|
+| `admin/单位ID` | 仅沿已审定的 `atlas_site` 文字对应查图。派生根和特殊建制不按名称挂点。没有对应时保留行政行，交通为空 |
+| `site/点ID` | `Refs` 列出该点的相邻图段。不同方式可共用起迄点，须保留段 ID |
+| `segment/段ID` | `a`、`b` 为图册点 ID。保留双向方式、模型长度与当秒封航标志。`Refs` 仅列本次命中的有向行程 |
+| `edge/有向行程ID` | `Refs` 为从起点到终点的全部图段，顺序与原图册一致。完整行程可包含所查地点之外的段 |
+| `visit/edge/有向行程ID/序位` | 序位从 0 开始，区分起点、过境和终点。`incoming`、`outgoing` 分别指前后图段，端点一侧留空 |
+
+例如查苏州府可见 6 个相邻段，其中 2 个为支线。苏州至无锡的运河与公路各自保留。查吴江可见 4 个相邻支线段，经过这里的既有有向服务为 0。查通州保留京师与南京两条行政记录，仅顺天府一条有既有图册对应。缺少图册对应不能证明历史断路。图册中的经过记录不证明古站位置、驿程、通行权或可订运力。
 
 ## 证据与时间边界
 
