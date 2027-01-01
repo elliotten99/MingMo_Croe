@@ -142,7 +142,7 @@ namespace MingMo.Core.People.Living
                     w.Write((byte)(line.Kind == Saying.Inquire ? Input.Inquire : Input.Report));
                     w.Write(line.To); w.Write(line.Target); w.Write(line.Action);
                 }
-                else if (line.Kind == Saying.Ask)
+                else if (line.Kind == Saying.Ask && !line.Reference.HasValue)
                 {
                     w.Write((byte)Input.Ask);
                     w.Write(line.To); w.Write(line.Target); w.Write(line.Name); w.Write(line.Action);

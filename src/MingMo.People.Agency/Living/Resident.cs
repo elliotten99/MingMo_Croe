@@ -67,6 +67,8 @@ namespace MingMo.People.Agency.Living
         public IReadOnlyList<Aim> Concerns { get; }
         public bool Automatic { get; }
         public Binding Binding { get; }
+        public Probe Probe { get; }
+        public IReadOnlyList<Probe> Explanations { get; internal set; } = Array.Empty<Probe>();
         public bool DeliberateSwitch { get; }
         // Estimated from the person's own knowledge, never a reservation.
         public long? ReconsiderAt { get; internal set; }
@@ -82,13 +84,14 @@ namespace MingMo.People.Agency.Living
             new Dictionary<(long, string), (long, long)>();
         internal readonly HashSet<Aim> Continuing = new HashSet<Aim>();
         internal Proposal(string reason, Aim[] aims, Operation step = null, bool automatic = false,
-            Binding binding = null, bool deliberateSwitch = false, Aim[] expected = null)
+            Binding binding = null, bool deliberateSwitch = false, Aim[] expected = null, Probe probe = null)
         {
             Step = step;
             Reason = reason;
             Concerns = Array.AsReadOnly(aims);
             Automatic = automatic;
             Binding = binding;
+            Probe = probe;
             DeliberateSwitch = deliberateSwitch;
             Expected = expected ?? Array.Empty<Aim>();
         }
@@ -492,7 +495,7 @@ namespace MingMo.People.Agency.Living
                 }
                 TryWindow(limit);
             }
-            if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
+            if (ways.Count == 0) return Explore(now, until, aims, needs);
 
             bool pair = timeSensitive && ways.Select(w => w.Aim.Key).Distinct().Count() == 2;
             if (pair && alternativesToCheck != null && !Timing.NextJoint(now, scheduled, seen).HasValue)

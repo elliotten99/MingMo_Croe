@@ -101,7 +101,8 @@ namespace MingMo.Core.People.Living
                 !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
             var choice = options.Single();
             var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
-                Saying.Ask, choice.Object, choice.name, choice.Effect, pay: pay);
+                Saying.Ask, choice.Object, choice.name, choice.Effect,
+                due: actor.Mind.RequestBy(concern, now), pay: pay);
             talking.Add(actor.Id, new SpeechTurn(line));
         }
 
@@ -152,7 +153,7 @@ namespace MingMo.Core.People.Living
             if (input <= 0 || !people.TryGetValue(player, out var actor) || !actor.Player) return false;
             if (searches.ContainsKey(input) || walksByInput.ContainsKey(input) || actions.ContainsKey(input)) return false;
             if (requests.TryGetValue(input, out var prior))
-                return prior.Kind == Saying.Ask && prior.Speaker == player && prior.To == to && prior.Target == obj &&
+                return prior.Kind == Saying.Ask && !prior.Reference.HasValue && prior.Speaker == player && prior.To == to && prior.Target == obj &&
                     prior.Name == name && prior.Action == action && prior.Due == due && prior.Pay == pay;
 
             // The player can call out an addressee. A successful input
@@ -287,8 +288,7 @@ namespace MingMo.Core.People.Living
             }
             var plan = heard.Kind == Saying.Clarify
                 ? listener.Mind.RevisitRequest(heard, spoken.Where(u => u.Speaker == listener.Id), now, listener.Place)
-                : listener.Mind.Language.Decide(heard, now, checked(now + 3),
-                    listener.Mind.WantsPay(heard, now, listener.Place));
+                : listener.Mind.AnswerRequest(heard, now, listener.Place);
             if (plan != null) replies.Add((listener.Id, heard.Speaker, heard, plan));
         }
 

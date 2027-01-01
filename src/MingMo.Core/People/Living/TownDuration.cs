@@ -53,6 +53,7 @@ namespace MingMo.Core.People.Living
                 if (stack.Count == 0) temporary.Remove(item.Key);
                 long amount = checked(Quantities[item.Key] - item.Change.Value);
                 SetQuantity(item.Key.Object, item.Key.Property, amount, replace: false);
+                MarkInterference(item.Key.Object, item.Key.Property);
                 expired[item.Key] = amount;
             }
             lapses.Remove(now);
@@ -107,6 +108,7 @@ namespace MingMo.Core.People.Living
             foreach (var work in completed)
             {
                 var actor = people[work.Actor];
+                ObserveTest(work, actor, now);
                 actor.Mind.CheckImitation(work.Proposal);
                 CheckUndertakings(now, work, actor);
                 RecordPayment(work, now);

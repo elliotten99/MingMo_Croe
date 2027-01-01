@@ -130,10 +130,7 @@ namespace MingMo.Core.People.Living
             if (replace)
             {
                 temporary.Remove((obj, property));
-                foreach (var p in people.Values)
-                    if (p.Work != null && (p.Work.Rule.Changes.Any(c => c.Object == obj && c.Property == property) ||
-                        p.Work.Rule.Requirements.Any(r => r.Object == obj && r.Property == property)))
-                        p.Work.Replaced = true;
+                MarkInterference(obj, property);
             }
             ConditionChanged(obj, property);
             // A change to the workpiece can destroy progress even if the
@@ -174,6 +171,7 @@ namespace MingMo.Core.People.Living
         Process Materialize(long person, Proposal intent, out bool fits)
         {
             fits = true;
+            if (intent.Probe != null) return TestMotion(people[person], intent, out fits);
             var choice = intent.Binding;
             if (choice == null)
                 return imitations.TryGetValue((person, intent.Step.Id), out var attempt)
@@ -185,7 +183,7 @@ namespace MingMo.Core.People.Living
                 actual.Observe(q.Key.Object, q.Key.Property, q.Value);
             foreach (var pair in contacts.Where(c => used.Contains(c.Key.A) && used.Contains(c.Key.B)))
                 actual.Touch(pair.Key.A, pair.Key.B, pair.Value);
-            var observed = source.Pattern.Bind(actual, intent.Step.Id, choice.Objects);
+            var observed = source.Pattern.Bind(actual, choice.DefinitionId, choice.Objects);
             fits = observed.Status == FitStatus.Ready;
             // A failed attempt still has its physical duration, but no effects.
             return new Process { Site = source.Site, Authority = source.Authority,

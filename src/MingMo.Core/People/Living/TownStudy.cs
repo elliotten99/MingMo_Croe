@@ -13,8 +13,8 @@ namespace MingMo.Core.People.Living
         // conditions, motives, effects or guaranteed outcomes.
         public void DescribeMotion(long operation, string movement)
         {
-            if (operation <= 0 || string.IsNullOrWhiteSpace(movement) || Motions.ContainsValue(movement))
-                throw new ArgumentException("Expected a distinct movement");
+            if (operation <= 0 || string.IsNullOrWhiteSpace(movement))
+                throw new ArgumentException("Expected a visible movement");
             Motions.Add(operation, movement);
         }
     }
@@ -29,7 +29,8 @@ namespace MingMo.Core.People.Living
         {
             foreach (var pair in opening.Motions)
             {
-                if (!rules.TryGetValue(pair.Key, out var process) || process.Recipient.HasValue)
+                if (!patterns.ContainsKey(pair.Key) &&
+                    (!rules.TryGetValue(pair.Key, out var process) || process.Recipient.HasValue))
                     throw new ArgumentException("Expected an observable external operation");
                 motions.Add(pair.Key, pair.Value);
             }
@@ -46,6 +47,13 @@ namespace MingMo.Core.People.Living
         {
             if (work.Denied.HasValue || work.End - now != work.Rule.Seconds ||
                 !motions.ContainsKey(work.Kind)) return;
+            var actor = people[work.Actor];
+            var probe = work.Proposal.Probe;
+            work.ObservedStart = !actor.Blind && work.Participants.All(actor.Watched.Contains) &&
+                work.Rule.Changes.All(c => actor.Mind.MatchesSight(c.Object, c.Property,
+                    Quantities[(c.Object, c.Property)])) &&
+                (probe == null || Quantities.TryGetValue((probe.Object, probe.Property), out long initial) &&
+                    initial == probe.Before && actor.Mind.MatchesSight(probe.Object, probe.Property, initial));
             foreach (var observer in people.Values)
             {
                 if (!Watching(observer, work, now)) continue;
@@ -67,7 +75,7 @@ namespace MingMo.Core.People.Living
 
         void ObserveResult(Work work, long now)
         {
-            if (work.Observers == null) return;
+            if (work.Observers == null || work.Replaced) return;
             var visible = work.Rule.Changes.Select(c => (c.Object, c.Property,
                 Before: work.Opening[(c.Object, c.Property)], After: Quantities[(c.Object, c.Property)])).ToArray();
             foreach (var observer in work.Observers)

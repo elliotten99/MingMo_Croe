@@ -20,16 +20,21 @@ namespace MingMo.Core.People.Living
                 !people.TryGetValue(player, out var actor) || !actor.Player) return false;
             if (requests.TryGetValue(input, out var prior))
                 return prior.Speaker == player && prior.Reference == request &&
-                    (accept ? prior.Kind == Saying.Accept || prior.Kind == Saying.Confirm : prior.Kind == Saying.Refuse);
+                    (accept ? prior.Kind == Saying.Accept || prior.Kind == Saying.Confirm || prior.Kind == Saying.Ask : prior.Kind == Saying.Refuse);
             if (actor.Away || actor.Work != null || pendingAction != null || Speaking(player) ||
                 actor.Body?.CanSpeak == false || Busy(actor, now)) return false;
             var heard = PlayerHearing().SingleOrDefault(h => h.Id == request);
-            if (heard == null || heard.To != player || (heard.Kind != Saying.Ask && heard.Kind != Saying.Clarify) ||
+            if (heard == null || heard.To != player || (heard.Kind != Saying.Ask && heard.Kind != Saying.Clarify && heard.Kind != Saying.Counter) ||
                 !heard.Complete || !heard.Target.HasValue || accept && heard.Pay != null && !heard.PayTarget.HasValue ||
                 spoken.Any(s => s.Speaker == player && s.Complete && s.Reference == request)) return false;
             var kind = !accept ? Saying.Refuse : heard.Kind == Saying.Clarify ? Saying.Confirm : Saying.Accept;
-            var line = new Utterance(checked(++lastLine), player, heard.Speaker, now, kind,
-                heard.Target.Value, heard.Name, heard.Action, reference: request, pay: accept ? heard.Pay : null);
+            long id = checked(lastLine + 1);
+            var line = heard.Kind == Saying.Counter
+                ? actor.Mind.AnswerCounter(request, now, accept)?.Say(id, now)
+                : new Utterance(id, player, heard.Speaker, now, kind,
+                    heard.Target.Value, heard.Name, heard.Action, reference: request, pay: accept ? heard.Pay : null);
+            if (line == null) return false;
+            lastLine = id;
             History.Request(input, line);
             requests.Add(input, line);
             talking.Add(player, new SpeechTurn(line));

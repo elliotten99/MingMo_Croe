@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace MingMo.People.Agency.Living
 {
-    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify, Confirm, Inquire, Report }
+    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify, Confirm, Inquire, Report, Counter }
     public enum ClauseStage { Consent, Start, Maintain, Finish }
 
     public sealed class Clause
@@ -66,6 +66,8 @@ namespace MingMo.People.Agency.Living
                 throw new ArgumentException("A report describes a single past observation.");
             if (kind == Saying.Inquire && (to == speaker || due.HasValue || clause != null ||
                 reference.HasValue || pay != null)) throw new ArgumentException("Expected a question about a property.");
+            if (kind == Saying.Counter && (speaker == to || !due.HasValue || !reference.HasValue || clause != null))
+                throw new ArgumentException("Expected a proposed date for an earlier request.");
             Observation = observation;
             if (id <= 0 || speaker <= 0 || to <= 0 || at < 0 || target <= 0 || due < 0 ||
                 reference <= 0 || reference == id || string.IsNullOrWhiteSpace(name) ||
@@ -94,6 +96,7 @@ namespace MingMo.People.Agency.Living
             if (clause != null) parts.Add(clause.Words + "，");
             parts.Add(kind switch
             {
+                Saying.Counter => "改到这个时候成吗？",
                 Saying.Ask => "能劳你帮忙吗？",
                 Saying.Hint => "有人搭把手就好了。",
                 Saying.Acknowledge => "我听见了。",
@@ -176,13 +179,15 @@ namespace MingMo.People.Agency.Living
     {
         readonly HearingRecord basis;
         readonly Compensation renewedTerms;
+        readonly long? negotiatedDue;
         public Saying Kind { get; }
         public string Reason { get; }
 
-        internal ReplyPlan(HearingRecord heard, Saying kind, string reason, Compensation terms = null)
+        internal ReplyPlan(HearingRecord heard, Saying kind, string reason, Compensation terms = null, long? due = null)
         {
             basis = heard;
             renewedTerms = terms;
+            negotiatedDue = due;
             Kind = kind;
             Reason = reason;
         }
@@ -194,7 +199,7 @@ namespace MingMo.People.Agency.Living
             if (at < basis.At || basis.Pay != null && at - basis.At < basis.Parts.Count)
                 throw new ArgumentOutOfRangeException(nameof(at));
             return new Utterance(id, basis.ListenerId, basis.Speaker, at, Kind, basis.Target.Value,
-                basis.Name, basis.Action, due, clause, spoken, basis.Id, Kind == Saying.Accept ? basis.Pay : renewedTerms);
+                basis.Name, basis.Action, negotiatedDue ?? due, clause, spoken, basis.Id, Kind == Saying.Accept ? basis.Pay : renewedTerms);
         }
     }
 

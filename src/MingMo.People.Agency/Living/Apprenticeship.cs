@@ -57,6 +57,7 @@ namespace MingMo.People.Agency.Living
                     !seen.TryGetValue(key, out long before) || before != c.Before) return null;
                 understood |= RecognizedEffects(c.Property, c.Before, c.After).Count != 0;
             }
+            RememberContrast(witness, motion, seconds, changes, false);
             if (!understood) return null;
 
             foreach (var op in imitations.Values)

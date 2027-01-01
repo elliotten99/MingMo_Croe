@@ -39,7 +39,7 @@ namespace MingMo.People.Agency.Living
         internal static Saying ReadSaying(BinaryReader r, bool hearing = false)
         {
             byte kind = r.ReadByte();
-            Require(kind <= (byte)(hearing ? Saying.Report : Saying.Confirm));
+            Require(kind <= (byte)(hearing ? Saying.Counter : Saying.Confirm));
             return (Saying)kind;
         }
     }
@@ -79,6 +79,9 @@ namespace MingMo.People.Agency.Living
             Due = Number(r); Clause = Condition(r); Reference = Number(r);
             Complete = Flag(r);
             if (Complete) Kind = ReadSaying(r, hearing: true);
+            if (Kind == Saying.Counter)
+                Require(Speaker != To && Due.HasValue && Clause == null && Reference.HasValue == (To == listener) &&
+                    n >= 4 && parts[n - 1] == "改到这个时候成吗？");
             if (Kind == Saying.Inquire)
                 Require(Speaker != To && !Due.HasValue && Clause == null && !Reference.HasValue && Pay == null &&
                     n == 3 && parts[0] == Name + "，" && parts[1] == Action + "，" &&
@@ -177,13 +180,13 @@ namespace MingMo.People.Agency.Living
                 long id = r.ReadInt64();
                 if (!Flag(r)) { c.Questions.Add(id, null); continue; }
                 long to = r.ReadInt64(), at = r.ReadInt64();
-                var kind = ReadSaying(r);
+                var kind = ReadSaying(r, hearing: true);
                 long target = r.ReadInt64();
                 string name = r.ReadString(), action = r.ReadString();
                 var pay = ReadPayment(r);
                 var line = new Utterance(id, Person, to, at, kind, target,
                     name, action, Number(r), Condition(r), reference: Number(r), pay: pay);
-                Require(line.To != Person && (line.Kind == Saying.Ask || line.Kind == Saying.Clarify));
+                Require(line.To != Person && (line.Kind == Saying.Ask || line.Kind == Saying.Clarify || line.Kind == Saying.Counter));
                 c.Questions.Add(id, line);
             }
             for (int i = Count(r); i > 0; i--)

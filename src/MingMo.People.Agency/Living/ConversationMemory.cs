@@ -71,8 +71,12 @@ namespace MingMo.People.Agency.Living
 
         public void RememberOwn(Utterance words)
         {
-            if (!words.Complete || words.Speaker != Person || words.To == Person ||
-                (words.Kind != Saying.Ask && words.Kind != Saying.Clarify)) return;
+            if (!words.Complete || words.Speaker != Person || words.To == Person) return;
+            if ((words.Kind == Saying.Ask || words.Kind == Saying.Refuse) &&
+                words.Reference is long id && PendingCounter(id, words.At) is HearingRecord counter &&
+                words.To == counter.Speaker && words.Target == counter.Target && words.Action == counter.Action)
+                conversation.Questions[counter.Reference.Value] = null;
+            if (words.Kind != Saying.Ask && words.Kind != Saying.Clarify && words.Kind != Saying.Counter) return;
             conversation ??= new Conversation();
             conversation.Questions.TryAdd(words.Id, words);
         }
@@ -85,10 +89,18 @@ namespace MingMo.People.Agency.Living
                 own == null || own.To != heard.Speaker || own.Target != heard.Target || own.Action != heard.Action ||
                 heard.At - own.At < own.Parts.Count || heard.At > long.MaxValue - heard.Parts.Count) return;
 
+            if (own.Kind == Saying.Counter)
+            {
+                if (heard.Kind == Saying.Refuse) conversation.Questions[id] = null;
+                return;
+            }
             // A refusal answers either question. A confirmation answers only
             // a clarification, and an assent alone is no evidence of delivery.
             var yes = own.Kind == Saying.Ask ? Saying.Accept : Saying.Confirm;
             if (heard.Kind != yes && heard.Kind != Saying.Refuse) return;
+            if (heard.Kind == Saying.Accept && own.Reference is long reference &&
+                memory.TryGetValue(reference, out var prior) && prior.Kind == Saying.Counter &&
+                heard.Due != own.Due) return;
             long end = heard.At + heard.Parts.Count;
             conversation.Questions[id] = null; // replaying either line cannot reopen the question
             if (heard.Kind == Saying.Accept)
