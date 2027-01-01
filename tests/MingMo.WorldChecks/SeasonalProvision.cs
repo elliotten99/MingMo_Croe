@@ -10,6 +10,7 @@ internal static partial class WorldChecks
         plain.Parameters[SeasonalPolicy]=new Record{Numbers={["enabled"]=0}};
         var options=new WorldOptions {StartYear=1627};
         var daily=New(options);
+        long initialGrain=daily.Conservation().N("grain");
         var fixedWorld=New(plain);
         var opening=Geography.Create(Game.PrepareNewOptions(options,Profile));
         int warnings=0,signals=0;
@@ -47,7 +48,7 @@ internal static partial class WorldChecks
         Check(!fixedWorld.ReadWorldDay().Rows["local/suzhou"].Numbers.ContainsKey("harvest_cut"),
             "seasonal intervention leaked into control");
         var g=daily.Conservation();
-        Check(g.N("grain")==3116+g.N("produced")-g.N("consumed"),"a predicted crop was spent");
+        Check(g.N("grain")==initialGrain+g.N("produced")-g.N("consumed"),"a predicted crop was spent");
         var beforeClose=daily.ReadWorldTime().Rows["provision/suzhou"];
         Check(beforeClose.N("cut")==70 && beforeClose.N("harvest_cut")==150,"query is not on latest posted cut");
         beforeClose.Numbers.Clear();

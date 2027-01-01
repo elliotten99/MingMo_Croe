@@ -41,16 +41,36 @@ var w=New(x);
 var hash=w.StateHash();
 var data=w.ReadWorldMap().Rows;
 int Count(string prefix)=>data.Keys.Count(k=>k.StartsWith(prefix+"/",StringComparison.Ordinal));
-Assert(Count("site")==132 && Count("segment")==171 && Count("edge")==66,"incomplete map");
-Assert(Count("region")==19 && Count("basin")==17 && Count("drain")==7,"incomplete catchments");
-Assert(Count("corridor")==33 && data["map"].N("enabled")==1,"shared road inventory");
+var oldMap=New(Options(false)).ReadWorldMap().Rows;
+void Inventory(string prefix,IEnumerable<string> ids)
+{
+    var expected=ids.Select(id=>prefix+"/"+id).ToHashSet(StringComparer.Ordinal);
+    Assert(expected.SetEquals(data.Keys.Where(k=>k.StartsWith(prefix+"/",StringComparison.Ordinal))),
+        "wrong map inventory: "+prefix);
+}
+Inventory("region",measured.Regions.Keys);
+Inventory("basin",measured.Basins.Keys);
+Inventory("drain",measured.Basins.Where(p=>p.Value.Downstream!="").Select(p=>p.Key+">"+p.Value.Downstream));
+Inventory("edge",measured.Routes.Keys);
+Inventory("corridor",measured.Routes.Values.Select(r=>r.Corridor));
+foreach(var prefix in new[]{"site/","segment/"})
+    Assert(oldMap.Keys.Where(k=>k.StartsWith(prefix,StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal)
+        .SetEquals(data.Keys.Where(k=>k.StartsWith(prefix,StringComparison.Ordinal))),"changed reference inventory "+prefix);
+var endpoints=data.Where(p=>p.Key.StartsWith("segment/",StringComparison.Ordinal))
+    .SelectMany(p=>new[]{p.Value.S("a"),p.Value.S("b")});
+Inventory("site",endpoints);
+Assert(Count("site")>Count("region") && Count("segment")>=Count("site")-1 && Count("edge")>0 &&
+       data["map"].N("enabled")==1,"incomplete reference network");
+foreach(var region in measured.Regions.Keys)
+    Assert(data["site/"+data["region/"+region].S("access_site")].S("group")==region,"wrong access site "+region);
 Assert(data["site/suzhou"].N("geonames")==1886760 && data["site/suzhou"].S("cell")==
     TerrainGrid.Read(12059538,3130408).S("cell"),"wrong Suzhou");
 Assert(data["site/jiading"].S("group")=="suzhou" && data["site/qingpu"].S("group")=="songjiang",
        "modern town reassignment");
 Assert(data.Where(p=>p.Key.StartsWith("site/")).All(p=>!p.Value.Numbers.ContainsKey("people")),
     "copied regional population into reference sites");
-Assert(data.Where(p=>p.Key.StartsWith("region/")).Sum(p=>p.Value.N("people"))==4295,"duplicated population");
+Assert(measured.Regions.All(p=>data["region/"+p.Key].N("people",-1)==p.Value.People) &&
+       measured.Regions.Values.Sum(r=>r.People)==w.Conservation().N("people"),"duplicated population");
 foreach(var r in measured.Routes.Values)
 {
     var e=data["edge/"+r.Id];
@@ -78,10 +98,9 @@ data["site/suzhou"].Text.Clear();
 data["edge/suzhou>songjiang"].Refs.Clear();
 Assert(w.StateHash()==hash && w.ReadWorldMap().Rows["site/suzhou"].S("label")=="苏州",
     "observer altered the atlas");
-var oldMap=New(Options(false)).ReadWorldMap().Rows;
 Assert(oldMap["map"].N("enabled")==0 && oldMap["edge/suzhou>songjiang"].N("service_days")==2,
        "legacy route time changed");
-Console.WriteLine("PASS 132 sites, 171 segments, all regional endpoints, direction, custody, topology and isolated reads");
+Console.WriteLine($"PASS {Count("site")} sites, {Count("segment")} segments, all regional endpoints, direction, custody, topology and isolated reads");
 
 var invalid=Options();invalid.Parameters["v5/atlas"].Numbers["enabled"]=8;
 Reject(()=>New(invalid));

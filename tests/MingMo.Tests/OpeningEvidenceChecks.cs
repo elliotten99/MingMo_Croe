@@ -49,7 +49,16 @@ namespace MingMo.Tests
                     numeric.S("query_audience") == "developer_research_not_actor_knowledge", "opening authority cannot be mislabeled as queried historical control or actor knowledge");
                 queries++;
             }
-            Check(queries == 19 * 18, "all 342 region/year combinations queried");
+            Check(opening.Regions.Count > 0 && queries == opening.Regions.Count * 18,
+                  "all region/year combinations of the selected opening queried");
+            foreach (int year in Enumerable.Range(1627, 18))
+            {
+                var dated = Fresh(year);
+                Check(dated.Regions.Count > 0, "missing opening regions");
+                foreach (string region in dated.Regions.Keys)
+                    Check(OpeningEvidence.Query(dated, region, year).Count(r => r.S("kind") == "binding") == 6,
+                          "incomplete classifications at opening " + year + "/" + region);
+            }
             Refuses(() => OpeningEvidence.Query(opening, "imaginary", 1640), "unknown region refused");
             Refuses(() => OpeningEvidence.Query(opening, "xian", 1626), "unsupported early year refused");
             Refuses(() => OpeningEvidence.Query(opening, "xian", 1645), "unsupported late year refused");
@@ -122,7 +131,7 @@ namespace MingMo.Tests
         public static void Run()
         {
             CoverageAndUnknowns(); SpecificMaterials(); ExecutableSeasonalChoice(); LawPossessionAndArchive();
-            Console.WriteLine("OpeningEvidenceChecks: four groups and 342 region/year queries passed");
+            Console.WriteLine("OpeningEvidenceChecks: four groups and all region/year queries passed");
         }
 
 #if EVIDENCE_STANDALONE

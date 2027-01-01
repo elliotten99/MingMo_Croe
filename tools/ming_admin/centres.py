@@ -1,0 +1,130 @@
+"""Check the reviewed centre-to-site evidence and regenerate the C# lookup offline."""
+import argparse
+import csv
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TARGET = HERE.parents[1] / "src/MingMo.Core/Spatial/DistrictCentres.cs"
+COLUMNS = "unit_id,first_year,last_year,role,source_url,locator,basis".split(",")
+# Review decisions bind the original identity to a specific text revision and
+# site. Do not infer a centre from its modern label, coordinates or traffic.
+# Keys omit only the common mingshi.dili. prefix.
+REVIEW = {
+    "40.0001": ("beijing", "capital", 14172579, "京師/順天府"),
+    "40.0009": ("tongzhou", "garrison", 14172663, "京師/順天府/通州"),
+    "40.0029": ("baoding", "garrison", 14172663, "京師/保定府"),
+    "40.0189": ("nanjing", "capital", 14172579, "南京/應天府"),
+    "40.0217": ("huai", "commerce", 14172677, "南京/淮安府"),
+    "40.0229": ("yangzhou", "commerce", 14172677, "南京/揚州府"),
+    "40.0240": ("suzhou", "commerce", 853972, "南京/蘇州府"),
+    "40.0247": ("taicang", "garrison", 14172579, "南京/蘇州府/太倉州"),
+    "40.0249": ("songjiang", "commerce", 14172675, "南京/松江府"),
+    "41.0457": ("taiyuan", "provincial", 14172582, "山西/太原府"),
+    "42.0578": ("kaifeng", "provincial", 14172584, "河南/開封府"),
+    "42.0694": ("xian", "provincial", 14172584, "陝西/西安府"),
+    "43.0851": ("chengdu", "provincial", 14172586, "四川/成都府"),
+    "43.1042": ("nanchang", "provincial", 14172586, "江西/南昌府"),
+    "44.1133": ("wuchang", "provincial", 14172588, "湖廣/武昌府"),
+    "44.1314": ("hangzhou", "provincial", 14172588, "浙江/杭州府"),
+    "45.1401": ("fuzhou", "provincial", 14172590, "福建/福州府"),
+    "46.1816": ("guiyang", "provincial", 14172592, "貴州/貴陽軍民府"),
+}
+
+
+def rows(path, columns=None):
+    with path.open(encoding="utf-8", newline="") as data:
+        reader = csv.DictReader(data, strict=True)
+        if columns and reader.fieldnames != columns:
+            raise ValueError(f"Unexpected columns in {path}")
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"Malformed {path} line {reader.line_num}")
+            yield row
+
+
+def index(records, key):
+    result = {}
+    for row in records:
+        if not row[key] or row[key] in result:
+            raise ValueError(f"Missing or repeated {key}: {row[key]}")
+        result[row[key]] = row
+    return result
+
+
+def checked_centres():
+    units = index(rows(HERE / "20261230/ming_admin_units.csv"), "unit_id")
+    sites = index(rows(HERE.parent / "atlas/sites.csv"), "id")
+    candidates = defaultdict(set)
+    for uid, unit in units.items():
+        candidates[unit["source_volume"] + "/" + unit["name"]].add(uid)
+    dates = defaultdict(list)
+    for period in rows(HERE / "periods.csv"):
+        dates[period["unit_id"]].append(period)
+    centres = index(rows(HERE / "centres.csv", COLUMNS), "unit_id")
+    if set(centres) != {"mingshi.dili." + k for k in REVIEW}:
+        raise ValueError("Centre list differs from the reviewed sources")
+    result = {}
+    for key, (site, role, revision, path) in REVIEW.items():
+        uid = "mingshi.dili." + key
+        unit, item = units[uid], centres[uid]
+        if site in result or unit["path"] != path or unit["name"] != path.split("/")[-1]:
+            raise ValueError(f"Unexpected centre identity: {uid}")
+        term = key[:2] + "/" + unit["name"]
+        if sites[site]["gazetteer"] != term or unit["source_volume"] != key[:2]:
+            raise ValueError(f"Wrong atlas reference: {site}")
+        if site == "tongzhou":
+            # The other Tongzhou in volume 40 belongs to Yangzhou.
+            if (sites[site]["group"] != "shuntian" or
+                    candidates[term] != {uid, "mingshi.dili.40.0238"}):
+                raise ValueError("Tongzhou requires the Shuntian group")
+        elif candidates[term] != {uid}:
+            raise ValueError(f"Ambiguous atlas reference: {term}")
+        if (item["role"] != role or not item["locator"].strip() or not item["basis"].strip()
+                or item["source_url"] != f"https://zh.wikisource.org/w/index.php?oldid={revision}"):
+            raise ValueError(f"Unreviewed role or source: {uid}")
+        first, last = int(item["first_year"]), int(item["last_year"])
+        if not 1627 <= first <= last <= 1643:
+            raise ValueError(f"Unsupported opening years: {uid}")
+        for year in range(first, last + 1):
+            valid = [p for p in dates[uid] if p["status"] == "inferred"
+                     and int(p["first_year"]) <= year <= int(p["last_year"])]
+            if (len(valid) != 1 or valid[0]["parent_unit_id"] != unit["parent_unit_id"]
+                    or any(p["status"] != "inferred" for p in dates[uid])):
+                raise ValueError(f"Missing or ambiguous parent: {uid}/{year}")
+        result[site] = (first, last, uid, role)
+    return result
+
+
+def render(centres):
+    lines = [
+        "// Generated by tools/ming_admin/centres.py from reviewed opening evidence.",
+        "namespace MingMo.Core.Spatial",
+        "{",
+        "    internal static class DistrictCentres",
+        "    {",
+        "        internal static (string Unit, string Role) At(string site, int year)",
+        "        {",
+    ]
+    for site, (first, last, uid, role) in sorted(centres.items()):
+        lines.append(f'            if (site == "{site}" && year >= {first} && year <= {last})')
+        lines.append(f'                return ("{uid}", "{role}");')
+    lines.extend(['            return ("", "");', "        }", "    }", "}", ""])
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="Regenerate DistrictCentres.cs")
+    args = parser.parse_args()
+    centres = checked_centres()
+    text = render(centres)
+    if args.write:
+        TARGET.write_bytes(text.encode("utf-8"))
+    elif not TARGET.exists() or TARGET.read_text(encoding="utf-8") != text:
+        raise SystemExit("DistrictCentres.cs is stale. Run python -B tools/ming_admin/centres.py --write")
+    print(f"Checked {len(centres)} dated centre roles.")
+
+
+if __name__ == "__main__":
+    main()

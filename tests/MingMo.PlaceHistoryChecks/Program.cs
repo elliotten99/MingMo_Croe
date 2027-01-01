@@ -109,7 +109,10 @@ internal static class PlaceHistoryChecks
             }
             else Check(point.Refs.Single()=="region/"+group && rows.ContainsKey(point.Refs[0]),"bad group link");
         }
-        Check(regions==19 && sites>regions && sea>0,"incomplete reference coverage");
+        var expected=world.State.Jurisdictions.Keys.Select(id=>"region/"+id).ToHashSet(StringComparer.Ordinal);
+        Check(expected.Count>0 && regions==expected.Count && sites>regions && sea>0 &&
+              expected.SetEquals(rows.Keys.Where(k=>k.StartsWith("region/",StringComparison.Ordinal))) &&
+              sites==rows.Keys.Count(k=>k.StartsWith("site/",StringComparison.Ordinal)),"incomplete reference coverage");
         Console.WriteLine($"PASS {regions} regions, {sites} sites, {sea} unassigned points at second {world.ElapsedSeconds}");
     }
 

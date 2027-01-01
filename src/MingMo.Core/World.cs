@@ -103,7 +103,7 @@ namespace MingMo.Core
             }
             // Timed physical interruptions are part of saved configuration.
             // A future closure must not reseed any prior local decision.
-            var hidden=scenario.Parameters.Keys.Where(k=>k.StartsWith(Spatial.Atlas.Stop,StringComparison.Ordinal) ||
+            var hidden=scenario.Parameters.Keys.Where(k=>k==DistrictOption || k.StartsWith(Spatial.Atlas.Stop,StringComparison.Ordinal) ||
                 k.StartsWith(ClosureAt,StringComparison.Ordinal)).ToArray();
             if(hidden.Length!=0)
             {
@@ -179,8 +179,10 @@ namespace MingMo.Core
         public WorldState State {get{return WorldSave.Copy(state);}}
         public int Day {get{return state.Day;}}
         public string SnapshotDigest {get{return StateHash();}}
-        public string StateHash()=>secondInDay!=0 ? WorldSave.Digest(configHash,state,dayProgress,secondInDay) :
-            UsesDailyPhaseCheckpoint ? WorldSave.Digest(configHash,state,dayProgress) : WorldSave.Digest(configHash,state);
+        public string StateHash()=>StateDigest(configHash,dayProgress);
+        private string StateDigest(string configuration,DayProgress progress)=>secondInDay!=0
+            ? WorldSave.Digest(configuration,state,progress,secondInDay)
+            : UsesDailyPhaseCheckpoint ? WorldSave.Digest(configuration,state,progress) : WorldSave.Digest(configuration,state);
         public string Save()=>UsesDailyPhaseCheckpoint?
             WorldSave.EncodeDayCheckpoint(options,configHash,CheckpointOpening(),dayProgress,null,StateHash()):
             WorldSave.Encode(options,configHash,state,StateHash());
@@ -197,7 +199,7 @@ namespace MingMo.Core
                 throw new InvalidDataException("Opening, options or domain versions differ");
             if(header.DayCheckpoint!=null)
             {
-                world.RestoreClockDay(header.DayCheckpoint,header.ArrivalStatusChoices);
+                world.RestoreClockDay(header.DayCheckpoint,header.ArrivalStatusChoices,world.configHash);
                 if(world.StateHash()!=header.Result)throw new InvalidDataException("Materialized daily state disagrees with the saved digest");
                 return world;
             }
@@ -629,6 +631,9 @@ namespace MingMo.Core
                     staff.ClericalServiceWorkers=Math.Min(staff.QualifiedServiceWorkers,staff.ClericalServiceWorkers-used);
                 }
             }
+            // Fingerprint the actual account inputs before the rule runs.
+            // Receipts are observer evidence and never enter a plan or a message.
+            var decisions=UsesWorldDay ? DistrictDecisions(market) : null;
             plans["economy"]=Plan("economy",market);
             if(UsesWorldDay)ReviewCreditApplications(plans["economy"],month);
             if(EarnedLivelihood)PrivateEmployment.OfferWorkerFood(market,plans["economy"]);
@@ -723,6 +728,7 @@ namespace MingMo.Core
             }
             var materialCost=new Dictionary<string,long>(StringComparer.Ordinal);
             Clear(draft,batch,plans,room,materialCost);
+            if(UsesWorldDay)batch.Facts["districts"].AddRange(decisions);
             SettleWorkerFood(draft,batch,natural,plans["economy"]);
             PublishWorkerFoodOutcomes(draft,batch);
             PublishDailyWagePayments(draft,batch);
@@ -959,7 +965,7 @@ namespace MingMo.Core
         private void Clear(WorldState draft,Batch batch,SortedDictionary<string,DomainPlan> plans,SortedDictionary<string,long> room,Dictionary<string,long> materialCost)
         {
             var free=WorldSave.Copy(draft.Accounts);
-            foreach(var kv in free)
+            foreach(var kv in ClearingAccounts(free,batch))
             {
                 // A beneficiary opened at this cutoff has no spendable opening balance.
                 if(!batch.OpeningBalances.TryGetValue(kv.Key,out var start))
@@ -1009,6 +1015,7 @@ namespace MingMo.Core
             AddProvisionClaims(draft,batch,plans,claims,room);
             AddRepairRefunds(draft,batch,claims,room);
             claims.Sort((a,b)=>StringComparer.Ordinal.Compare(a.Identity,b.Identity));
+            DistrictLimits(batch,free,false);
             foreach(var group in claims.GroupBy(c=>c.Order.Priority).OrderBy(g=>g.Key))
             {
                 // Weighted fair filling. Integral physical lots retain their exact
@@ -1024,6 +1031,7 @@ namespace MingMo.Core
             }
             if(atlas!=null)
             {
+                // Reservation order is independent of district membership.
                 var refused=claims.Where(c=>c.CarrierDenied>0).Select(c=>new Fact
                 {
                     Topic="carrier_refused",Subject=opening.Routes[c.Order.Route[0]].Origin,Basis=c.Identity,
@@ -1031,6 +1039,7 @@ namespace MingMo.Core
                 }).ToList();
                 if(refused.Count>0)batch.Facts.Add("carrier_requests",refused);
             }
+            DistrictLimits(batch,free,true);
             if(EarnedLivelihood)FundReinvestments(draft,batch,claims);
             foreach(var c in claims.Where(x=>x.Done>0))
             {

@@ -52,7 +52,8 @@ internal static partial class WorldChecks
         var opening=Geography.Create(Game.PrepareNewOptions(options,Profile));
         var regions=opening.Regions.Keys;
         int localReviews=0,monthlyReviews=0,lastXun=0,lastCalendarMonth=0;
-        Check(regions.Count==19,"fixture");
+        Check(regions.Count>0 && regions.ToHashSet(StringComparer.Ordinal).SetEquals(initial.Jurisdictions.Keys),
+              "opening jurisdictions");
         Check(!Game.OpenNew(options).State.Domains.ContainsKey("day_frame"),"unrequested daily world");
         for(int d=1;d<=31;d++)
         {

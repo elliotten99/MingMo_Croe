@@ -32,8 +32,9 @@ static partial class WholeChecks
         long net = -accounts.Sum(a => a.N("escort_grain_eaten"));
         foreach (var batch in state.Batches.Values)
         {
-            Check(batch.Facts.TryGetValue("diet", out var meals) && meals.Count == 19 &&
-                meals.Select(f => f.Subject).Distinct().Count() == 19, "Missing local food accounts");
+            Check(batch.Facts.TryGetValue("diet", out var meals) && batch.Regions.Count > 0 &&
+                meals.Count == batch.Regions.Count && meals.Select(f => f.Subject).ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(batch.Regions.Keys), "Missing local food accounts");
             foreach (var m in meals)
             {
                 Check(m.Basis == batch.Id && batch.Regions.ContainsKey(m.Subject) &&
@@ -49,7 +50,8 @@ static partial class WholeChecks
                 + meals.Sum(m => m.N("food_eaten")) - batch.Provisions.Sum(p => p.Grain);
         }
         Check(original.N("grain")+net == grain, "Batch reconciliation");
-        Check(state.Interventions.Count == 0 && state.Assets.Count == 76, "Unexpected intervention or assets");
+        Check(state.Interventions.Count == 0 && state.Jurisdictions.Count > 0 &&
+            state.Assets.Count == 4 * state.Jurisdictions.Count, "Unexpected intervention or assets");
         foreach (var asset in state.Assets.Values)
             Check(asset.Opening + asset.NewCompleted == asset.Sound + asset.Damaged + asset.Destroyed +
                 asset.Repairing + asset.Rebuilding && asset.UsableCapacity >= 0, "Building balance");
@@ -69,7 +71,8 @@ static partial class WholeChecks
         {
             var ledger = batch.Facts.Values.SelectMany(f => f).ToArray();
             var housing = ledger.Where(f => f.Topic == "regional_shelter_balance").ToArray();
-            Check(housing.Length == 19 && housing.Select(f => f.Subject).Distinct().Count() == 19,
+            Check(batch.Regions.Count > 0 && housing.Length == batch.Regions.Count &&
+                housing.Select(f => f.Subject).ToHashSet(StringComparer.Ordinal).SetEquals(batch.Regions.Keys),
                 "Missing regional shelter register");
             foreach (var f in housing)
                 Check(f.N("ordinary_housed") + f.N("kin_hosted") + f.N("service_hosted") +

@@ -116,7 +116,8 @@ namespace MingMo.Core
                 var name=r.ReadString();
                 if(expected==typeof(Intervention))
                 {
-                    if(name==nameof(AdmissionExperiment))expected=typeof(AdmissionExperiment);
+                    if(name==nameof(DistrictReviewChange))expected=typeof(DistrictReviewChange);
+                    else if(name==nameof(AdmissionExperiment))expected=typeof(AdmissionExperiment);
                     else if(name==nameof(ResidentCoverageChange))expected=typeof(ResidentCoverageChange);
                 }
                 if(name!=expected.Name)throw new InvalidDataException("Unexpected daily checkpoint type");

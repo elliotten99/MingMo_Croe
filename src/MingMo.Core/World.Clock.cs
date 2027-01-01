@@ -67,7 +67,7 @@ namespace MingMo.Core
             return cut;
         }
 
-        private void RestoreClockDay(DayCheckpoint checkpoint,SortedDictionary<string,Record> choices)
+        private void RestoreClockDay(DayCheckpoint checkpoint,SortedDictionary<string,Record> choices,string configuration)
         {
             int second=0;
             var domains=checkpoint?.Completed?.Domains;
@@ -82,7 +82,7 @@ namespace MingMo.Core
                 second=(int)row.N("second");
                 domains.Remove(CursorRow);
             }
-            RestoreDayCheckpoint(checkpoint,choices);
+            RestoreDayCheckpoint(checkpoint,choices,configuration);
             if(second!=0)RunUntil(second);
         }
 

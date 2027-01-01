@@ -123,7 +123,7 @@ namespace MingMo.Core
                 Geography.Office(o, "steppe", "steppe", "steppe", new string[]{"steppe"});
                 Geography.Office(o, "joseon", "joseon", "joseon", new string[]{"joseon"});
             }
-            else if (o.StartYear < 1636)
+            else if (o.StartYear <= 1636)
             {
                 Geography.Polity(o, "ming", "明廷", "shuntian", 104, true, "", 12, 8, 3, 3, 3, "hold_districts", 2);
                 Geography.Polity(o, "later_jin", "后金", "later_jin", 86, true, "", 9, 9, 2, 3, 5, "seek_commissions", 1);

@@ -11,7 +11,10 @@ class AtlasTests(unittest.TestCase):
     def test_compiled_map_and_inherited_network(self):
         sites, lines, edges = atlas.read()
         self.assertGreaterEqual(len(sites),125)
-        self.assertEqual((len(lines),sum(x["role"]=="hub" for x in sites.values())),(33,19))
+        groups,corridors = atlas.coverage()
+        self.assertEqual({frozenset(pair) for pair in lines}, set(corridors))
+        self.assertEqual(len(lines), len(corridors))
+        self.assertCountEqual([x["group"] for x in sites.values() if x["role"]=="hub"], groups)
         self.assertEqual(sites["suzhou"]["geonames"],"1886760")
         self.assertEqual(sites["jining"]["geonames"],"1805518")
         self.assertEqual(sites["zhangzhou"]["geonames"],"1785018")

@@ -46,7 +46,8 @@
 | 固定开局 | [CLI](../../src/MingMo.Cli/Program.cs) 的 `--whole --start-year 1627 --seed 0 --content-pack` 与 [Game](../../src/MingMo.Core/Game.cs) | 核 `rules_source`、`options`、`opening`。保留普通和联动模式之别。工程开局含合成部分 |
 | 时间与回执 | [时钟](../../src/MingMo.Core/World.Clock.cs) 的 `AdvanceToSecond`、[时间视图](../../src/MingMo.Core/World.ClockRead.cs)、[逐日回执](../../src/MingMo.Core/World.Journal.cs)。命令用 `--clock`、`--at`、`--at-second`、`--day`、`--journal` | 输入绝对目标，第 1 日零点为 0。暂停停止推进，快进由核心运算。区分日内状态、刚跨过的日结和仍在途。回看用早期快照再推进，不插值 |
 | 地点和实体 | [地图](../../src/MingMo.Core/World.Map.cs)、[地点史](../../src/MingMo.Core/World.PlaceHistory.cs)，`--map`、`--region-route`、`--place-history`。按地点 `Text.group` 找地区，按地区 `Text.access_site` 找接入点 | WGS84 坐标 `lon_e5`、`lat_e5` 除以十万。参考点无精确辖区。未预订路径不证明派发、占用或到达 |
-| 州府隶属 | [行政地理](../../tools/ming_admin/README.md)，`--admin 0 南京/蘇州府`、`--admin 0 effective-parent:河源`。地图及地点史另含 `admin/` 行 | 区分来源路径和时点推定，今地参考不证明治所、控制、道路和边界。原 19 区独立结算 |
+| 州府隶属 | [行政地理](../../tools/ming_admin/README.md)，`--admin 0 南京/蘇州府`、`--admin 0 effective-parent:河源`。地图及地点史另含 `admin/` 行 | 区分来源路径和时点推定，今地参考不证明治所、控制、道路和边界。逐户核算，按期分组 |
+| 结算组与存档 | [分组口径](../../tools/ming_admin/README.md#月结和交割)，`--districts`、`--district-close 1`、`--upgrade-geography OLD --save NEW` | 本期成员取该期关账回执。汇编隶属、实控征收、订运权和结算分组分开读取 |
 | 状态与当事人 | [Contracts.cs](../../src/MingMo.Core/Contracts.cs) 中 `DomainState.Rows` 以键索引 `Record` 的 `Numbers/Text/Refs`。查 `timeline` 的 `region/`、`household/`、`field/`、`health/`、`production/`。完整账户、在途、信件和月批次从 [World.State](../../src/MingMo.Core/World.cs) 副本核查 | CLI 不返回所有字段。`View`、`Recall` 是收件与回忆视图。世界事实、收件、可用于决策和实际行动分列。聚合人口不拆成虚构居民。未接入、未观测、尚未送达、确实为零须分开 |
 | 快照和实验 | `--save`、`--load` 交 [WorldSave](../../src/MingMo.Core/WorldSave.cs) 原样存读。`--world-input` 按 [允许字段](../../src/MingMo.Cli/WorldTimeInput.cs) 和具体规则校验 | 展示 JSON 不能当存档。禁止旧档换参数，不承诺跨核心读档。无读口或未知单位不可补数 |
 

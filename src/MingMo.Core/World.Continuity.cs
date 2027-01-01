@@ -67,6 +67,7 @@ namespace MingMo.Core
             OpenWear(frame);
             state.Domains.Add(DayFrame,frame);
             OpenCarriers(frame);
+            OpenDistricts();
             CheckMemberProfiles();
         }
 
@@ -202,6 +203,7 @@ namespace MingMo.Core
 
                 var frame=CloseWorldDay(closed,day);
                 state.Domains[DayFrame]=frame;
+                if(boundary)CloseDistricts(state.Batches[state.Month]);
                 receipt.ResultToken=ClosedDayToken();
                 dayProgress.LastP2=receipt;
                 dayProgress.PendingRations=null;

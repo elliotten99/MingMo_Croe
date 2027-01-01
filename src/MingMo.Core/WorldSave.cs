@@ -96,7 +96,7 @@ namespace MingMo.Core
             if (v is int i) { w.Write((byte)3); w.Write(i); return; }
             if (v is bool b) { w.Write((byte)4); w.Write(b); return; }
             if(expected!=null && v.GetType()!=expected &&
-               !(expected==typeof(Intervention) && (v is AdmissionExperiment || v is ResidentCoverageChange)))
+               !(expected==typeof(Intervention) && (v is AdmissionExperiment || v is ResidentCoverageChange || v is DistrictReviewChange)))
                 throw new InvalidDataException("Unsupported checkpoint subtype");
             if (v is IDictionary map)
             {

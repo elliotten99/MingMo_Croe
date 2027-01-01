@@ -12,8 +12,34 @@ namespace MingMo.Core.Spatial
         private const string Prefix = "admin/";
         private static AdministrativeSources Sources => AdministrativeSources.Instance;
 
-        public static DomainState ReadAdministrativeMap(this World world) =>
-            Annotate(world, world.ReadWorldMap(), world.ElapsedSeconds);
+        public static DomainState ReadAdministrativeMap(this World world)
+        {
+            var view=Annotate(world, world.ReadWorldMap(), world.ElapsedSeconds);
+            var districts=world.ReadDistricts();
+            view.Rows["map"].Text["settlement_version"]=districts.Rows["districts"].S("version");
+            foreach (var p in districts.Rows.Where(p=>p.Key.StartsWith("region/",StringComparison.Ordinal)))
+                view.Rows[p.Key].Text["settlement_group"]=p.Value.S("group");
+            return view;
+        }
+
+        public static DomainState ReadSettlementMap(this World world)
+        {
+            var view=world.ReadDistrictCustody();
+            var map=world.ReadAdministrativeMap();
+            foreach (var p in map.Rows.Where(p=>p.Key.StartsWith(Prefix,StringComparison.Ordinal)))
+            {
+                string region=p.Value.S("reference_group");
+                if (region=="") continue;
+                var row=view.Row(p.Key);
+                row.Text["reference_group"]=region;
+                row.Text["name"]=p.Value.S("name");
+                row.Text["atlas_site"]=p.Value.S("atlas_site");
+                row.Text["status"]=p.Value.S("status");
+                row.Text["basis"]="textual_mention_only";
+                view.Rows[region].Refs.Add(p.Key);
+            }
+            return view;
+        }
 
         public static DomainState ReadAdministrativeHistory(this World world, long asOf, PlaceNames names = null) =>
             Annotate(world, world.ReadPlaceHistory(asOf, names), asOf);

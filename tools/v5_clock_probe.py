@@ -89,13 +89,16 @@ def run(no_build=False):
                    for k,r in geo["data"].items() if k.startswith("edge/"))
         before=invoke("--load", save, "--place-history", "0")
         assert before["state_sha256"]==geo["state_sha256"] and before["data"]["history"]["Numbers"]["as_of"]==0
-        assert len([k for k in before["data"] if k.startswith("term/")])==3*19
+        regions = {k[7:] for k in minimal if k.startswith("region/")}
+        assert regions and regions == {k[7:] for k in geo["data"] if k.startswith("region/")}
+        assert {k for k in before["data"] if k.startswith("term/")} == {
+            f"term/{region}/{role}/0" for region in regions for role in ("legal_polity", "controller", "collector")}
         invoke("--load", save, "--place-history", str(geo["now"]+1), "--save", save, reject=True)
         assert invoke("--load", save, "--map")==geo
         cfg.write_text(json.dumps({"v5/garden":{"enabled":1}, "v5/garden/sichuan":{"enabled":0},
             "v5/textile/suzhou":{"qualified":1, "locality":"synthetic_probe"}}), encoding="utf8")
         regional=invoke(*linked, "--world-input", cfg, "--day", "1", "--clock")["timeline"]
-        assert "garden/sichuan" not in regional and len([k for k in regional if k.startswith("garden/")])==18
+        assert "sichuan" in regions and {k[7:] for k in regional if k.startswith("garden/")} == regions - {"sichuan"}
         city=invoke("--load", save, "--site-route", "suzhou", "qingpu")
         place=invoke("--load", save, "--region-route", "suzhou", "songjiang")
         assert city["state_sha256"]==place["state_sha256"]==geo["state_sha256"]
@@ -111,11 +114,17 @@ def run(no_build=False):
         cfg.write_text('{"v5/sowing":{"enabled":2}}', encoding="utf8")
         invoke(*linked, "--world-input", cfg, "--clock", reject=True)
         timeline = world["timeline"]
-        assert len([k for k in timeline if k.startswith("asset/")]) == 76
-        assert len([k for k in timeline if k.startswith("society/")]) == 19
+        assert {k for k in timeline if k.startswith("asset/")} == {
+            f"asset/{region}/{family}" for region in regions
+            for family in ("housing", "public_service", "granary", "waterworks")}
+        assert {k for k in timeline if k.startswith("society/")} == {"society/"+r for r in regions}
         assert timeline["season"]["Numbers"]["year"] == 1627
         assert timeline["provision/suzhou"]["Numbers"]["harvest_cut"] == 150
-        assert sum(v["Numbers"]["end"] for k,v in timeline.items() if k.startswith("opening_balance/")) == 5396
+        assert {k for k in timeline if k.startswith("opening_balance/")} == {"opening_balance/"+r for r in regions}
+        for region in regions:
+            ledger = timeline["opening_balance/"+region]["Numbers"]
+            assert ledger["yield_bp"] == 8500 and ledger["periods"] == 12
+            assert ledger["start"] + ledger["harvest"] - ledger["used"] == ledger["end"] == ledger["balance/12"]
         invoke(*linked, "--world-baseline", "monthly-legacy", "--clock", reject=True)
         invoke("--load", save, "--whole", "--clock", reject=True)
         cfg.write_text('{"v5/debt/x":{"silver":2,"silver":1}}', encoding="utf8")

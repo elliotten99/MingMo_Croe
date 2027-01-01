@@ -36,25 +36,31 @@ namespace MingMo.Core
         public int OpenDayPhase => dayProgress.PendingRations==null ? 0 : checked(state.Day+1);
 
         private int digestedInterventions;
-        private string interventionPrefix="";
+        private string interventionPrefix="", observedInterventions="";
 
         private string ClosedDayToken() => DayStamp(configHash);
-        private string ClosedDayReference() => DayStamp(behaviourKey);
+        private string ClosedDayReference() => DayStamp(behaviourKey,true);
 
-        private string DayStamp(string key)
+        private string DayStamp(string key,bool forDecision=false)
         {
             // Each World owns an append-only committed intervention journal.
             // A restored World rebuilds the prefix on first use.
             while(digestedInterventions<state.Interventions.Count)
             {
-                interventionPrefix=WorldSave.Digest(interventionPrefix,state.Interventions[digestedInterventions]);
+                var change=state.Interventions[digestedInterventions];
+                interventionPrefix=WorldSave.Digest(interventionPrefix,change);
+                // A scheduling experiment belongs to checkpoint identity.
+                // It is not an event observable by any participant.
+                if(!(change is DistrictReviewChange))
+                    observedInterventions=WorldSave.Digest(observedInterventions,change);
                 digestedInterventions++;
             }
+            string prefix=forDecision ? observedInterventions : interventionPrefix;
             string batch=state.Batches.TryGetValue(state.Month,out var completed)?completed.Id:"";
             if(UsesWorldDay)
-                return WorldSave.Digest(key,state.Day,state.Month,batch,interventionPrefix,
+                return WorldSave.Digest(key,state.Day,state.Month,batch,prefix,
                     state.Domains[DayFrame].Rows["clock"]);
-            return WorldSave.Digest(key,state.Day,state.Month,batch,interventionPrefix);
+            return WorldSave.Digest(key,state.Day,state.Month,batch,prefix);
         }
 
         public string DayPhaseToken() => OpenDayPhase==0 ? ClosedDayToken() : dayProgress.LastP1.ResultToken;
@@ -135,7 +141,7 @@ namespace MingMo.Core
             return fact;
         }
 
-        private void RestoreDayCheckpoint(DayCheckpoint checkpoint,SortedDictionary<string,Record> choices)
+        private void RestoreDayCheckpoint(DayCheckpoint checkpoint,SortedDictionary<string,Record> choices,string configuration)
         {
             if(!UsesDailyPhaseCheckpoint || checkpoint?.Completed==null || checkpoint.Progress==null ||
                checkpoint.Completed.Day<0 || checkpoint.Completed.Month!=checkpoint.Completed.Day/30 ||
@@ -168,7 +174,7 @@ namespace MingMo.Core
                dayProgress.PendingRations.Any(x=>x.Value==null || x.Value.Quantities==null ||
                     !x.Value.Quantities.TryGetValue(RationDay,out var rationDay) || rationDay!=OpenDayPhase ||
                     !ValidPreparedWageRation(x.Key,x.Value)) ||
-               phase.BaseToken!=ClosedDayToken() ||
+               phase.BaseToken!=DayStamp(configuration) ||
                phase.ResultToken!=PrepareDayToken(phase.BaseToken,phase.Day,dayProgress.PendingRations))
                 throw new InvalidDataException("Malformed pending daily settlement");
         }

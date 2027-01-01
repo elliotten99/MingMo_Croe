@@ -12,7 +12,7 @@ internal static partial class WorldChecks
     private static void OpeningReserves()
     {
         long unaltered=New(new WorldOptions{StartYear=1627}).Conservation().N("grain");
-        Check(unaltered==3116,"unrequested change of opening inventory");
+        Check(unaltered==Geography.Create(new WorldOptions{StartYear=1627}).Regions.Values.Sum(r=>r.Grain),"unrequested change of opening inventory");
         foreach(var year in new[]{1627,1644})
         foreach(int rate in new[]{0,7000,8500,10000})
         {

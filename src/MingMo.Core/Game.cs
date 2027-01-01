@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MingMo.Core
 {
@@ -93,6 +94,23 @@ namespace MingMo.Core
         public static World Open(WorldOptions options)
         {
             return new World(Geography.Create(options),options,Rules());
+        }
+
+        // Explicit import only. The caller keeps the source archive and the
+        // returned receipt alongside the newly saved world.
+        public static World UpgradeGeography(string saved,out WorldOptions options) =>
+            UpgradeGeography(saved,out options,out _);
+
+        public static World UpgradeGeography(string saved,out WorldOptions options,out Record receipt)
+        {
+            var header=WorldSave.Decode(saved);
+            options=header.Options;
+            if(header.DayCheckpoint==null || ReadBaseline(options)!=WorldBaseline ||
+               options.Parameters.Keys.Any(k=>k=="v5/districts" || k.StartsWith("v5/districts/",StringComparison.Ordinal)))
+                throw new System.IO.InvalidDataException("Expected a pre-district V5 checkpoint from f4b80e8.");
+            var opening=Geography.Create(options);
+            var world=new World(opening,options,Rules());
+            return world.UpgradeGeography(header,opening,out receipt);
         }
 
         public static World Restore(string save) => Restore(save,out _);

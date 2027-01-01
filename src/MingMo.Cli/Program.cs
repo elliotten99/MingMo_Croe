@@ -21,6 +21,24 @@ namespace MingMo.Cli
 
         static int Run(string[] args)
         {
+            if(args.Length>0 && args[0]=="--upgrade-geography")
+            {
+                if(args.Length!=4 || args[2]!="--save")
+                    throw new ArgumentException("Use --upgrade-geography OLD --save NEW");
+                string target=Path.GetFullPath(args[3]);
+                if(File.Exists(target))throw new IOException("Upgrade destination already exists");
+                var upgraded=Game.UpgradeGeography(File.ReadAllText(args[1]),out _,out var proof);
+                string temp=Path.Combine(Path.GetDirectoryName(target),Guid.NewGuid().ToString("N")+".tmp");
+                try
+                {
+                    WorldSave.SaveAtomic(upgraded,temp);
+                    File.Move(temp,target);
+                }
+                finally { if(File.Exists(temp)) File.Delete(temp); }
+                Print(new {receipt=proof});
+                return 0;
+            }
+            int closeMonth=0;
             var options=new WorldOptions();
             string load=null, save=null, actor=null, phase=null, phaseBase=null, worldBaseline=Game.CurrentBaseline;
             int day=90;
@@ -212,6 +230,8 @@ namespace MingMo.Cli
                         string a=Next(), b=Next();
                         options.BlockedRoutes.Add(a+">"+b);options.BlockedRoutes.Add(b+">"+a);newOptions=true;break;
                     case "--day": day=int.Parse(Next(),CultureInfo.InvariantCulture);daySet=true;break;
+                    case "--districts":
+                    case "--district-close":
                     case "--map":
                     case "--place-history":
                     case "--admin":
@@ -222,6 +242,7 @@ namespace MingMo.Cli
                         query=flag;clock=true;
                         if(flag=="--place-history" || flag=="--admin")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
                         if(flag=="--admin")origin=Next();
+                        if(flag=="--district-close")closeMonth=int.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
                         if(flag=="--terrain-e5")
                         {
                             lonE5=int.Parse(Next(),CultureInfo.InvariantCulture);
@@ -254,6 +275,8 @@ namespace MingMo.Cli
                         Console.WriteLine("daily-world-v5: --clock [--day N | --at DAY HH:MM:SS | --at-second SECONDS] [--world-input FILE]. Day 1 begins at elapsed second 0. Day N closes at N*86400.");
                         Console.WriteLine("--whole selects daily-world-v5 and links buildings, repair, income, mobility and government feedback.");
                         Console.WriteLine("--map | --place-history ELAPSED_SECONDS | --region-route FROM TO | --site-route FROM TO | --terrain-e5 LON LAT. Backend data only. --whole uses geographic itinerary timing.");
+                        Console.WriteLine("--districts | --district-close MONTH    Observer settlement groups and closed ledgers.");
+                        Console.WriteLine("--upgrade-geography OLD --save NEW    Import compatible pre-district V5 archives into a new file.");
                         Console.WriteLine("--admin ELAPSED_SECONDS QUERY | ID, path, name, site/ID, region/ID or level:, status:, parent:, children:, effective-parent:, effective-children: followed by a value.");
                         Console.WriteLine("--journal includes daily receipts for all newly closed days on the world clock.");
                         Console.WriteLine("A clock read without a target leaves time unchanged. --save and --load also work inside a day.");
@@ -381,6 +404,8 @@ namespace MingMo.Cli
                 {
                     object data=query switch
                     {
+                        "--districts"=>world.ReadSettlementMap().Rows,
+                        "--district-close"=>world.ReadDistrictClose(closeMonth).Rows,
                         "--map"=>world.ReadAdministrativeMap().Rows,
                         "--admin"=>world.ReadAdministration(asOf,origin).Rows,
                         "--place-history"=>world.ReadAdministrativeHistory(asOf).Rows,

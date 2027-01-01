@@ -15,7 +15,9 @@ internal static partial class WorldChecks
             var state=w.State;
             var snapshot=w.ReadWorldTime().Rows;
             int Count(string prefix)=>snapshot.Keys.Count(k=>k.StartsWith(prefix,StringComparison.Ordinal));
-            Check(Count("stock/")==19 && Count("society/")==19 && Count("asset/")==76,"missing stocks, social register or assets");
+            Check(opening.Regions.Count>0 && Count("stock/")==opening.Regions.Count &&
+                  Count("society/")==opening.Regions.Count && Count("asset/")==state.Assets.Count &&
+                  state.Assets.Count==4*opening.Regions.Count,"missing stocks, social register or assets");
             Check(Count("balance/")==opening.PrivateHolders.Count,"private accounts missing");
             foreach(var id in opening.Regions.Keys)
             {

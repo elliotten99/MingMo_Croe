@@ -6,6 +6,7 @@ internal static partial class WorldChecks
     {
         var w=New(new WorldOptions{StartYear=1627});
         var identity=w.Conservation();
+        var households=w.State.Jurisdictions.Keys.Select(id=>"household/"+id).ToHashSet(StringComparer.Ordinal);
         bool observedDelivery=false,observedTrade=false,observedWater=false;
         foreach(int day in new[]{1,2,10,30,31,32,35,36,40,43,45,47,48,52,59,60,61})
         {
@@ -23,7 +24,8 @@ internal static partial class WorldChecks
                 Check(a.N("cloth")==cloth,"intraday cloth in two places");
                 Check((a.N("grain")==grain)==(t<43200),"daily food did not change at its event");
                 Check(view.Rows["clock"].S("last_close")==mother,"published future actions");
-                Check(view.Rows.Keys.Count(x=>x.StartsWith("household/"))==19,"regional time scope");
+                Check(households.Count>0 && households.SetEquals(view.Rows.Keys.Where(
+                    x=>x.StartsWith("household/",StringComparison.Ordinal))),"regional time scope");
                 Check(view.Rows.Keys.Count(x=>x.StartsWith("basin/"))>10,"missing catchment clocks");
                 Check(view.Rows.Keys.Any(x=>x.StartsWith("authority/")),"missing institutional time");
                 if(t>=43200)Check(view.Rows["posted/households/rations"].N("at")==origin+43200,

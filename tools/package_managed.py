@@ -20,6 +20,9 @@ bin_dir=root/"src/MingMo.Cli/bin/Release/net8.0"
 files={}
 for name in ("MingMo.Cli.dll","MingMo.Core.dll","MingMo.Geography.dll","MingMo.Cli.deps.json","MingMo.Cli.runtimeconfig.json"):
     files["cli/"+name]=(bin_dir/name).read_bytes()
+# Distribute the source and licence notes alongside the embedded references.
+for name in ("20261230/SOURCES.md","centres.csv","periods.csv"):
+    files["docs/ming_admin/"+name]=(root/"tools/ming_admin"/name).read_bytes()
 for destination,path in unity_source_entries(core):
     if destination in files:
         raise ValueError("Duplicate managed package destination: "+destination)

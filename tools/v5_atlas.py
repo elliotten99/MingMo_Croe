@@ -60,10 +60,15 @@ def coverage():
     """Read the existing declarations. A runtime check also binds the actual Opening."""
     raw=(CORE/"OpeningRows.cs").read_text(encoding="utf8")
     text=raw+(CORE/"Geography.cs").read_text(encoding="utf8")
-    groups=set(re.findall(r'Geography.Region\(o,\s*"(\w+)"',raw))
+    declared_groups=re.findall(r'Geography\.Region\(o,\s*"(\w+)"',raw)
+    groups=set(declared_groups)
     declarations=re.findall(r'Connect\(o,\s*"(\w+)",\s*"(\w+)",\s*(\d+),\s*(\d+)\)',text)
     links={frozenset((a,b)):(int(capacity),int(days)) for a,b,capacity,days in declarations}
-    require(len(groups)==19 and len(links)==len(declarations)==33,"reconcile the new opening geography")
+    require(groups and len(groups)==len(declared_groups)==raw.count("Geography.Region(o,"),
+            "duplicate or unparsed opening region")
+    require(links and len(links)==len(declarations)==text.count("Connect(o,") and
+            all(len(pair)==2 and min(values)>0 for pair,values in links.items()) and
+            set().union(*links)==groups,"reconcile the new opening geography")
     return groups,links
 
 
