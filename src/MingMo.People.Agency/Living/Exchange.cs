@@ -283,7 +283,14 @@ namespace MingMo.People.Agency.Living
         {
             if (heard.ListenerId != Person || heard.To != Person || !heard.Complete ||
                 heard.Kind != Saying.Clarify || !heard.Target.HasValue) return null;
-            var originals = ownWords.Where(u => u.Speaker == Person && u.To == heard.Speaker &&
+            // A counter and the renewed request may have identical words.
+            // Only a complete answer heard here links the question to one.
+            long? request = null;
+            if (heard.Reference is long id && memory.TryGetValue(id, out var answer) &&
+                answer.Kind == Saying.Accept && answer.Complete && answer.To == Person &&
+                answer.Speaker == heard.Speaker) request = answer.Reference;
+            var originals = ownWords.Where(u => (!request.HasValue || u.Id == request) &&
+                u.Speaker == Person && u.To == heard.Speaker &&
                 u.At < heard.At && u.Kind == Saying.Ask && u.Parts.Count >= 2 &&
                 u.Action == heard.Action && u.Target == heard.Target).Take(2).ToArray();
             if (originals.Length != 1) return null;

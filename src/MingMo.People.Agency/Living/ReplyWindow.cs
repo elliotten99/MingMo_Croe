@@ -4,9 +4,19 @@ namespace MingMo.People.Agency.Living
     {
         // Only a boundary still attainable on the worker's own clock can
         // make this reply the reason for missing it.
-        public bool CanPauseToReply(Proposal active, long now, long speakingSeconds)
+        public bool CanPauseToReply(Proposal active, long now, long speakingSeconds, long place = 0)
         {
-            if (active?.Step == null || speakingSeconds <= 0 ||
+            if (speakingSeconds <= 0) return true;
+            if (place > 0 || earned.Count != 0 || undertakings.Count > 1)
+            {
+                var ways = ReplyWork(now, place, active);
+                if (ways != null && ways.Count != 0 &&
+                    JointWork.Starts(now, ways, free, seen, validUntil)?.Count > 0 &&
+                    (now > long.MaxValue - speakingSeconds ||
+                     JointWork.Starts(now + speakingSeconds, ways, free, seen, validUntil)?.Count == 0))
+                    return false;
+            }
+            if (active?.Step == null ||
                 !(active.ExpectedFinish is long finish) || finish <= now) return true;
 
             foreach (var aim in active.Concerns)

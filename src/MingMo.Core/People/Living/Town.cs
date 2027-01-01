@@ -217,6 +217,7 @@ namespace MingMo.Core.People.Living
                             Notice(p, key, Quantities[key], inspected: true, at: now);
                 var intent = p.Player ? TakeAction() : p.Mind.Consider(now, p.Place);
                 unsolved.Remove(p.Id);
+                pendingHelp.Remove(p.Id);
                 presentWitnesses.Remove(p.Id);
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;

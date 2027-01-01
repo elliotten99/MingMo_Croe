@@ -91,7 +91,7 @@ namespace MingMo.People.Agency.Living
             return AnswerCounter(heard.Id, now, false);
         }
 
-        public ReplyPlan AnswerRequest(HearingRecord heard, long now, long place)
+        public ReplyPlan AnswerRequest(HearingRecord heard, long now, long place, Proposal active = null)
         {
             if (!heard.Complete || heard.ListenerId != Person || heard.To != Person || !Language.HeardHere(heard) ||
                 now < heard.At || now - heard.At < heard.Parts.Count) return null;
@@ -100,11 +100,13 @@ namespace MingMo.People.Agency.Living
             if (!Language.MatchingDate(heard))
                 return new ReplyPlan(heard, Saying.Refuse, "different_terms");
             var plan = Language.Decide(heard, now, now + 3, WantsPay(heard, now, place));
-            if (!heard.Due.HasValue || heard.Clause != null || plan == null ||
-                plan.Kind != Saying.Accept && plan.Reason != "insufficient_time") return plan;
+            if (plan == null || plan.Kind != Saying.Accept && plan.Reason != "insufficient_time") return plan;
 
             var goal = Interpretation(heard.Target.Value, heard.Action);
             if (goal == null) return plan;
+            var joint = WithCommitments(heard, plan, goal, now, place, active);
+            if (joint != null) return joint;
+            if (!heard.Due.HasValue || heard.Clause != null) return plan;
             long duration = Language.WorkSeconds(heard.Action);
             var refuse = new ReplyPlan(heard, Saying.Refuse, "no_known_window");
             if (!methods.Plans(goal, duration, true).Any(route => route.Steps.All(op => !blocked.ContainsKey(op.Id))))
@@ -117,13 +119,12 @@ namespace MingMo.People.Agency.Living
                 return starts.Count == 0 ? (long?)null : starts[0].Earliest + duration;
             }
 
-            // A renewed request is final. Recheck it after actually hearing
-            // it, including the time to speak the date in the assent.
+            // Stating the date costs a phrase on the first assent as well
+            // as on a renewed request. An answered counter is final.
             int parts = heard.Parts.Count;
-            if (heard.Reference.HasValue)
-                return FinishAfter(parts) <= heard.Due
-                    ? new ReplyPlan(heard, Saying.Accept, "agreed_date", due: heard.Due) : refuse;
-            if (FinishAfter(parts - 1) <= heard.Due) return plan;
+            if (FinishAfter(parts) <= heard.Due)
+                return new ReplyPlan(heard, Saying.Accept, "agreed_date", due: heard.Due);
+            if (heard.Reference.HasValue) return refuse;
             // The proposal, renewed question and assent each repeat the date.
             return heard.Due - now > parts && FinishAfter(3 * parts) is long later
                 ? new ReplyPlan(heard, Saying.Counter, "later_window", heard.Pay, later) : refuse;

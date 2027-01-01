@@ -41,6 +41,8 @@ namespace MingMo.Core.People.Living
             }
             w.Write(kept.Count);
             foreach (long id in kept) w.Write(id);
+            w.Write(repairs.Count);
+            foreach (var item in repairs) { w.Write(item.Promise); w.Write(item.Attempt); }
             w.Write(Walks.Count);
             foreach (var leg in Walks)
             {

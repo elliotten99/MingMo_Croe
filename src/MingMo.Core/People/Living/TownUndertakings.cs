@@ -28,6 +28,7 @@ namespace MingMo.Core.People.Living
 
             // A receipt cannot distinguish two beneficiaries of the same
             // undertaking. Nor can restating the undertaking multiply the work.
+            RecordRepair(actor, work, Realized);
             if (promises.Count != 0)
                 foreach (var group in promises.Values.Where(Delivered).ToLookup(p => (p.Target, p.Action)))
                 {

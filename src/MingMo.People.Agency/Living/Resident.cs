@@ -69,6 +69,8 @@ namespace MingMo.People.Agency.Living
         public Binding Binding { get; }
         public Probe Probe { get; }
         public IReadOnlyList<Probe> Explanations { get; internal set; } = Array.Empty<Probe>();
+        public IReadOnlyList<Aim> Shareable { get; internal set; } = Array.Empty<Aim>();
+        public IReadOnlyList<long> AtRisk { get; internal set; } = Array.Empty<long>();
         public bool DeliberateSwitch { get; }
         // Estimated from the person's own knowledge, never a reservation.
         public long? ReconsiderAt { get; internal set; }
@@ -278,6 +280,7 @@ namespace MingMo.People.Agency.Living
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
             WitnessUndertakings(obj, property, quantity);
+            CloseAppeals(obj, property, quantity);
             if (own == null) ReleaseUnworked(obj, property, quantity);
             RefreshImitations();
         }
@@ -385,6 +388,8 @@ namespace MingMo.People.Agency.Living
             var aims = MergeUndertakings(now, needs, personal, out var terms).Concat(PaymentConcerns()).Where(aim =>
             {
                 if (!Recognize(aim, now, out var period)) return false;
+                if (!aim.Undertaken && terms?.ContainsKey(aim) != true && ExpectingHelp(aim, now))
+                    return false;
                 aim.Period = period;
                 return !aim.Reached(seen[(aim.Object, aim.Property)]) || NeedsRenewal(aim, now);
             }).ToArray();
@@ -445,7 +450,10 @@ namespace MingMo.People.Agency.Living
             }
             foreach (var aim in aims)
             {
-                long limit = until;
+                // Other openings may be reserved in thought, but one route
+                // must fit a single stretch and only its first act starts.
+                bool lookAhead = aims.Length > 1 && !aims.Any(x => x.Period.HasValue) && free.Count > 1;
+                long limit = lookAhead ? free.Max(slot => slot.Until) : until;
                 if (aim.Period.HasValue)
                     limit = aim.Period.Value.From > now ? aim.Period.Value.From : aim.Period.Value.Until - 1;
                 if (aim.Reached(seen[(aim.Object, aim.Property)]))
@@ -456,7 +464,9 @@ namespace MingMo.People.Agency.Living
                 int before = ways.Count;
                 void TryWindow(long limit)
                 {
-                    long available = limit - now;
+                    long available = lookAhead ? free.Max(slot =>
+                        Math.Min(limit, slot.Until) - Math.Max(now, slot.From)) : limit - now;
+                    if (available <= 0) return;
                     Renewals(aim, limit, false);
                     long extra = pauses.Count == 0 ? 0 : pauses.Values.Max(x => x.Seconds);
                     long horizon = available + Math.Min(extra, long.MaxValue - available);
@@ -514,7 +524,21 @@ namespace MingMo.People.Agency.Living
                 }
             }
 
-            bool pair = timeSensitive && ways.Select(w => w.Aim.Key).Distinct().Count() == 2;
+            int ends = ways.Select(w => w.Aim.Key).Distinct().Count();
+            var starts = ends > 1 ? JointWork.Starts(now, ways, free, seen, validUntil) : null;
+            bool pair = starts == null && timeSensitive && ends == 2;
+            bool joint = ends > 1 && !pair;
+            if (joint && starts == null) return new Proposal("uncertain_joint_window", aims);
+            if (joint && starts.Count != 0 && starts.Values.Min() > now)
+            {
+                RevisitAt(now, starts.Values.Min());
+                return new Proposal("waiting_for_window", aims);
+            }
+            if (!joint && !pair && !ways.Any(w => w.Aim.Period.HasValue))
+            {
+                ways.RemoveAll(w => w.Remaining > until - now);
+                if (ways.Count == 0) return new Proposal("waiting_for_window", aims);
+            }
             if (pair && alternativesToCheck != null && !Timing.NextJoint(now, scheduled, seen).HasValue)
                 foreach (var option in alternativesToCheck) Renewals(option.Aim, option.Limit, true);
             if (timeSensitive)
@@ -522,7 +546,7 @@ namespace MingMo.People.Agency.Living
                 if (availableNow.Count == 0) return new Proposal("waiting_for_effect", aims);
                 // With two concerns a future opening still needs its time.
                 // Do not offer it as a present substitute for the same end.
-                if (!pair) ways.RemoveAll(w => !availableNow.Contains(w.Route));
+                if (!pair && !joint) ways.RemoveAll(w => !availableNow.Contains(w.Route));
             }
 
             // Alternative routes to one end do not demand two slots. When
@@ -531,29 +555,37 @@ namespace MingMo.People.Agency.Living
             var automatic = new HashSet<long>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
-                bool started = pauses.ContainsKey(group.Key) || group.Any(w =>
+                var present = group.Where(w => joint ? w.Remaining <= until - now :
+                    !pair || availableNow.Contains(w.Route)).ToArray();
+                bool started = present.Length != 0 && pauses.ContainsKey(group.Key) || present.Any(w =>
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
-                if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
+                if (present.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(HabitKey(w.Route.First)))) automatic.Add(group.Key);
-                long seconds = pair ? group.First().Route.First.Seconds - Credit(group.Key)
+                long seconds = pair || joint ? group.First().Route.First.Seconds - Credit(group.Key)
                     : group.Max(w => w.Remaining);
                 offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started || automatic.Contains(group.Key)));
             }
             if (reviewingStep.HasValue) reviewingAvailable = offers.Any(o => o.Key == reviewingStep.Value);
             bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
-            var verdict = pair
+            var verdict = joint ? WeighTogether(now, offers, ways, starts) : pair
                 ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
                     (head, retained) => Timing.Together(now, head.Key, scheduled, retained, seen))
-                : RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
+                : Choice.Decide(now, offers, grounds, Person, receipts.Values, true, seen);
             if (pair && (verdict.Reason == "no_joint_window" || verdict.Reason == "accepted_risk") &&
                 scheduled.Any(r => r.Cycle > 0) && Timing.NextJoint(now, scheduled, seen) is long later && later > now)
             {
                 RevisitAt(now, later);
                 return new Proposal("waiting_for_effect", aims);
             }
-            if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
+            if (!verdict.First.HasValue)
+            {
+                var hold = new Proposal(verdict.Reason, aims);
+                if (joint && verdict.Reason == "no_joint_window")
+                    hold.Shareable = Appeals(now, until, ways, terms);
+                return hold;
+            }
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First &&
-                (!pair || availableNow.Contains(x.Route))).ToArray();
+                (!pair || availableNow.Contains(x.Route)) && (!joint || x.Remaining <= until - now)).ToArray();
             bindings.TryGetValue(verdict.First.Value, out var binding);
             bool byHabit = automatic.Contains(verdict.First.Value);
             bool switched = alternatives && !byHabit && automatic.Count > 0 &&
@@ -562,6 +594,7 @@ namespace MingMo.People.Agency.Living
             var proposal = new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
+            proposal.AtRisk = verdict.AtRisk;
             proposal.TailSeconds = chosen.GroupBy(w => w.Aim).ToDictionary(g => g.Key,
                 g => g.Min(w => w.Route.Seconds - w.Route.First.Seconds));
             if (reports.Count != 0)

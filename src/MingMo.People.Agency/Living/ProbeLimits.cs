@@ -34,6 +34,7 @@ namespace MingMo.People.Agency.Living
             if (ways.Any(w => w.Aim.Period.HasValue)) return false;
 
             var known = new List<(Aim Aim, long Due, TimedRoute Later)>();
+            var remainingWays = new List<(Aim Aim, Route Route, long Until, long Remaining)>();
             void Check(Aim aim, Route route, long due, long left)
             {
                 // Propose can only start a plain multi-step route if all its
@@ -44,7 +45,6 @@ namespace MingMo.People.Agency.Living
                 var original = Estimate(aim, route, left, due, now);
                 if (original.Starts(now).Count == 0) return;
                 known.Add((aim, due, null));
-                if (!SuppliesAfter(aim, route, spent)) return;
                 // Notice discards partial effort when an input changes.
                 var first = route.First;
                 if (first.Requirements.Any(r => spent.ContainsKey((r.Object, r.Property))) ||
@@ -52,7 +52,11 @@ namespace MingMo.People.Agency.Living
                     left = route.Seconds;
                 if (!Fits(finish)) return;
                 var later = Estimate(aim, route, left, due, finish);
-                if (later.Starts(finish).Count > 0) known[known.Count - 1] = (aim, due, later);
+                if (later.Starts(finish).Count == 0) return;
+                // An earlier responsibility may replenish an input. Apply
+                // the single-route stock test only to the timed fallback.
+                if (SuppliesAfter(aim, route, spent)) known[known.Count - 1] = (aim, due, later);
+                remainingWays.Add((aim, route, due, left));
             }
 
             // A route's Until may only be the end of this opening. For
@@ -88,7 +92,13 @@ namespace MingMo.People.Agency.Living
             // Several ways or repeated words may cover the same end.
             // Preserve its tightest attainable time, not the loosest one.
             var ends = known.GroupBy(w => w.Aim.Key).ToArray();
-            if (ends.Length > 2) return false;
+            if (ends.Length == 0) return true;
+            var stock = new Dictionary<(long, string), long>(seen);
+            foreach (var item in spent) stock[item.Key] = item.Value;
+            foreach (var end in ends)
+                if (!remainingWays.Any(w => w.Aim.Key == end.Key && w.Until == end.Min(e => e.Due))) return false;
+            var starts = JointWork.Starts(finish, remainingWays, free, stock, validUntil);
+            if (starts != null) return starts.Count > 0;
             var after = new List<TimedRoute>();
             foreach (var end in ends)
             {
@@ -97,10 +107,7 @@ namespace MingMo.People.Agency.Living
                 if (preserved.Length == 0) return false;
                 after.AddRange(preserved.Select(w => w.Later));
             }
-            if (ends.Length < 2) return true;
-            var stock = new Dictionary<(long, string), long>(seen);
-            foreach (var item in spent) stock[item.Key] = item.Value;
-            return Timing.NextJoint(finish, after, stock).HasValue;
+            return ends.Length < 2 || ends.Length == 2 && Timing.NextJoint(finish, after, stock).HasValue;
         }
 
         // A route may replenish a supply between uses. Recheck only affected

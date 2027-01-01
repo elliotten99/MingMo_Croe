@@ -34,6 +34,7 @@ namespace MingMo.Core.People.Living
             new HashSet<(long, long, string)>();
         readonly Dictionary<long, long[]> presentWitnesses = new Dictionary<long, long[]>();
         readonly Dictionary<long, Aim> unsolved = new Dictionary<long, Aim>();
+        readonly Dictionary<long, IReadOnlyList<Aim>> pendingHelp = new Dictionary<long, IReadOnlyList<Aim>>();
         readonly HashSet<long> reunited = new HashSet<long>();
         readonly HashSet<long> returning = new HashSet<long>();
         readonly List<(long Person, long To, HearingRecord Heard, ReplyPlan Plan)> replies =
@@ -52,6 +53,29 @@ namespace MingMo.Core.People.Living
             if (actor.Away) return;
             raised.RemoveWhere(x => x.Person == actor.Id &&
                 !intent.Concerns.Any(c => c.Object == x.Target && c.Effect == x.Effect));
+            if (intent.Shareable.Count != 0 && !actor.Player && !Speaking(actor.Id) &&
+                actor.Body?.CanSpeak != false && !Busy(actor, now))
+            {
+                var help = (from need in intent.Shareable
+                            from other in people.Values
+                            where Meets(actor, other) && actor.Mind.Language.CanApproach(other.Id, need.Object, need.Effect)
+                            select (Goal: need, Other: other.Id)).ToArray();
+                if (help.Length != 1)
+                {
+                    pendingHelp[actor.Id] = intent.Shareable;
+                    presentWitnesses[actor.Id] = help.Select(o => o.Other).Distinct().ToArray();
+                    return;
+                }
+                var (goal, otherId) = help.Single();
+                if (!actor.Mind.TryOffer(goal.Effect, out var payment) ||
+                    !raised.Add((actor.Id, goal.Object, goal.Effect))) return;
+                var request = new Utterance(checked(++lastLine), actor.Id, otherId, now, Saying.Ask,
+                    goal.Object, actor.Mind.Language.Description(goal.Object), goal.Effect,
+                    due: actor.Mind.RequestBy(goal, now), pay: payment);
+                actor.Mind.AskedForHelp(request, goal);
+                talking.Add(actor.Id, new SpeechTurn(request));
+                return;
+            }
             bool cannotAct = actor.Body?.CanWork == false && needs.ContainsKey(actor.Id);
             if ((!cannotAct && intent.Reason != "missing_method_or_window") || intent.Concerns.Count != 1 ||
                 actor.Player || Speaking(actor.Id)) return;
@@ -108,7 +132,8 @@ namespace MingMo.Core.People.Living
 
         void Revisit(long now)
         {
-            // Only a reunion of this pair is new evidence between day boundaries.
+            // A reunion can clarify a fragment. An overdue speaker can
+            // also become free to ask while the other person is still here.
             bool Encounter(Inhabitant a, Inhabitant b) => Meets(a, b) &&
                 (now % World.SecondsPerDay == 0 || returning.Contains(a.Id) || returning.Contains(b.Id));
             var questions = new List<Utterance>();
@@ -124,9 +149,11 @@ namespace MingMo.Core.People.Living
                     language.WantsClarification(h.Speaker, h.Action) && Encounter(actor, people[h.Speaker]))
                     .Select(h => (h.Id, Other: h.Speaker, Target: h.Target.Value, h.Name, h.Action));
                 var debts = promises.Values.Where(u => u.Speaker == actor.Id && !Speaking(u.To) &&
+                    !Busy(actor, now) && !(u.Due > now) &&
                     !pursued.Contains((actor.Id, u.To, u.Target, u.Action)) &&
                     (u.At + u.Parts.Count) / World.SecondsPerDay < now / World.SecondsPerDay &&
-                    language.WantsClarification(u.To, u.Action) && Encounter(actor, people[u.To]))
+                    language.WantsClarification(u.To, u.Action) &&
+                    (Encounter(actor, people[u.To]) || u.Due.HasValue && actor.Dirty && Meets(actor, people[u.To])))
                     .Select(u => (u.Id, Other: u.To, u.Target, u.Name, u.Action));
                 var grounds = unfinished.Concat(debts).Take(2).ToArray();
                 if (grounds.Length != 1) continue;
@@ -245,6 +272,9 @@ namespace MingMo.Core.People.Living
                         if (heard.Complete)
                         {
                             language.RememberHeard(heard);
+                            if (heard.Kind == Saying.Accept || heard.Kind == Saying.Refuse)
+                                listener.Dirty = true;
+                            if (heard.Kind == Saying.Confirm) ReconsiderLapse(listener, heard, line.Reference, now);
                             fragments.Remove(key);
                             if (heard.Kind == Saying.Ask && heard.Target.HasValue)
                             {
@@ -288,7 +318,7 @@ namespace MingMo.Core.People.Living
             }
             var plan = heard.Kind == Saying.Clarify
                 ? listener.Mind.RevisitRequest(heard, spoken.Where(u => u.Speaker == listener.Id), now, listener.Place)
-                : listener.Mind.AnswerRequest(heard, now, listener.Place);
+                : listener.Mind.AnswerRequest(heard, now, listener.Place, listener.Work?.Proposal);
             if (plan != null) replies.Add((listener.Id, heard.Speaker, heard, plan));
         }
 
@@ -316,6 +346,18 @@ namespace MingMo.Core.People.Living
         internal void AttendanceChanged(long now)
         {
             returning.RemoveWhere(id => people[id].Away);
+            // Losing sight of the addressee mid-question is observable.
+            // Silence after the whole question conveys no such evidence.
+            foreach (var turn in talking.Values.ToArray())
+            {
+                var line = turn.Line;
+                if (line.Kind != Saying.Clarify || !(line.Reference is long id) ||
+                    !promises.TryGetValue(id, out var old) || !old.Due.HasValue ||
+                    Meets(people[line.Speaker], people[line.To])) continue;
+                talking.Remove(line.Speaker);
+                pursued.Remove((line.Speaker, line.To, line.Target, line.Action));
+                people[line.Speaker].Dirty = true;
+            }
             foreach (var id in talking.Keys.Where(id => people[id].Away).ToArray())
             {
                 talking.Remove(id);
@@ -337,6 +379,13 @@ namespace MingMo.Core.People.Living
                         person.Mind.QuestionsFor(id, now, item.Value).Count != 0)) person.Dirty = true;
                 }
 
+            if (returning.Count != 0)
+                foreach (var item in pendingHelp)
+                {
+                    var person = people[item.Key];
+                    if (returning.Any(id => Meets(person, people[id]) && item.Value.Any(aim =>
+                        person.Mind.Language.CanApproach(id, aim.Object, aim.Effect)))) person.Dirty = true;
+                }
             ReconsiderReplies(now);
             // With no personal basis for choosing between simultaneous
             // answers, neither arrival order nor identity breaks the tie.
@@ -361,7 +410,7 @@ namespace MingMo.Core.People.Living
                 // remaining task can still depend on every second left.
                 var active = responder.Work?.Proposal ?? responder.Mind.Consider(now, responder.Place);
                 if (responder.Looking.HasValue || responder.Body?.CanWork != false &&
-                    !responder.Mind.CanPauseToReply(active, now, reply.Parts.Count))
+                    !responder.Mind.CanPauseToReply(active, now, reply.Parts.Count, responder.Place))
                 {
                     // Keep each question until the listener can reconsider
                     // the whole group. One caller might have gone by then.
@@ -373,7 +422,8 @@ namespace MingMo.Core.People.Living
                 people[group.Key].Dirty = true;
             }
             replies.Clear();
-            if (returning.Count != 0 || now % World.SecondsPerDay == 0) Revisit(now);
+            if (returning.Count != 0 || now % World.SecondsPerDay == 0 ||
+                promises.Values.Any(p => p.Due <= now && people[p.Speaker].Dirty)) Revisit(now);
         }
     }
 }
