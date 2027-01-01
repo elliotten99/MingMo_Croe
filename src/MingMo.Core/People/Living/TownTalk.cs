@@ -33,7 +33,10 @@ namespace MingMo.Core.People.Living
         readonly HashSet<(long Person, long Target, string Effect)> raised =
             new HashSet<(long, long, string)>();
         readonly HashSet<long> returning = new HashSet<long>();
-        readonly List<(long Person, long To, ReplyPlan Plan)> replies = new List<(long, long, ReplyPlan)>();
+        readonly List<(long Person, long To, HearingRecord Heard, ReplyPlan Plan)> replies =
+            new List<(long, long, HearingRecord, ReplyPlan)>();
+        // Keep what reached the listener, never a preselected future answer.
+        readonly Dictionary<long, HearingRecord> unanswered = new Dictionary<long, HearingRecord>();
         long lastLine;
 
         bool Meets(Inhabitant actor, Inhabitant other) =>
@@ -216,14 +219,7 @@ namespace MingMo.Core.People.Living
                     if (!heard.Complete || listener.Player || listener.Id != line.To ||
                         listener.Body?.CanSpeak == false || Speaking(listener.Id)) continue;
 
-                    // A plain answer takes three seconds. No requested term
-                    // silently becomes part of the respondent's own words.
-                    var plan = heard.Kind == Saying.Clarify ? language.Explain(heard,
-                        spoken.Where(u => u.Speaker == listener.Id && u.Complete && u.Kind == Saying.Ask),
-                        listener.Mind.Consider(now, listener.Place).Concerns)
-                        : language.Decide(heard, now, checked(now + 3),
-                            listener.Mind.WantsPay(heard, now, listener.Place));
-                    if (plan != null) replies.Add((listener.Id, line.Speaker, plan));
+                    ConsiderReply(listener, heard, now);
                 }
 
                 if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue)
@@ -239,6 +235,34 @@ namespace MingMo.Core.People.Living
             }
         }
 
+        void ConsiderReply(Inhabitant listener, HearingRecord heard, long now)
+        {
+            var plan = heard.Kind == Saying.Clarify
+                ? listener.Mind.RevisitRequest(heard, spoken.Where(u => u.Speaker == listener.Id), now, listener.Place)
+                : listener.Mind.Language.Decide(heard, now, checked(now + 3),
+                    listener.Mind.WantsPay(heard, now, listener.Place));
+            if (plan != null) replies.Add((listener.Id, heard.Speaker, heard, plan));
+        }
+
+        void ReconsiderReplies(long now)
+        {
+            foreach (var entry in unanswered.ToArray())
+            {
+                var listener = people[entry.Value.ListenerId];
+                var speaker = people[entry.Value.Speaker];
+                if (listener.Away || speaker.Away || listener.Place != speaker.Place ||
+                    listener.Body?.Alive == false || speaker.Body?.Alive == false)
+                {
+                    unanswered.Remove(entry.Key);
+                    continue;
+                }
+                if (listener.Work != null || Busy(listener, now) || Speaking(listener.Id) ||
+                    listener.Body?.CanSpeak == false) continue;
+                unanswered.Remove(entry.Key);
+                ConsiderReply(listener, entry.Value, now);
+            }
+        }
+
         // Speech has paid for [now-1, now). Apply outgoing words before
         // transfers and only start the next turn after attendance settles.
         internal void AttendanceChanged(long now)
@@ -250,6 +274,7 @@ namespace MingMo.Core.People.Living
                 people[id].Dirty = true;
             }
 
+            ReconsiderReplies(now);
             // With no personal basis for choosing between simultaneous
             // answers, neither arrival order nor identity breaks the tie.
             foreach (var group in replies.GroupBy(x => x.Person))
@@ -259,7 +284,18 @@ namespace MingMo.Core.People.Living
                 var responder = people[proposal.Person];
                 var recipient = people[proposal.To];
                 if (responder.Away || recipient.Away || responder.Place != recipient.Place) continue;
-                var reply = proposal.Plan.Say(checked(++lastLine), now);
+                var reply = proposal.Plan.Say(checked(lastLine + 1), now);
+                // Between two operations the work slot is empty, but the
+                // remaining task can still depend on every second left.
+                var active = responder.Work?.Proposal ?? responder.Mind.Consider(now, responder.Place);
+                if (!responder.Mind.CanPauseToReply(active, now, reply.Parts.Count))
+                {
+                    // Keep each question until the listener can reconsider
+                    // the whole group. One caller might have gone by then.
+                    unanswered.TryAdd(proposal.Heard.Id, proposal.Heard);
+                    continue;
+                }
+                lastLine = reply.Id;
                 talking.Add(group.Key, new SpeechTurn(reply));
                 people[group.Key].Dirty = true;
             }

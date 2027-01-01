@@ -15,6 +15,10 @@ namespace MingMo.People.Agency.Living
     public sealed partial class Resident
     {
         readonly Dictionary<long, Operation> imitations = new Dictionary<long, Operation>();
+        // ResumeAt retains a distinct set of impressions for each place.
+        // Keep its identity, not a copy of private quantities or a world id.
+        readonly Dictionary<long, Dictionary<(long, string), long>> trialSites =
+            new Dictionary<long, Dictionary<(long, string), long>>();
         readonly Dictionary<long, long?> motionWitnesses = new Dictionary<long, long?>();
 
         // Keep the provenance after a counterexample. Feedback may still
@@ -33,7 +37,8 @@ namespace MingMo.People.Agency.Living
             if (witness <= 0 || seconds <= 0 || string.IsNullOrWhiteSpace(motion) ||
                 visible == null || visible.Count == 0) return null;
             var changes = visible.OrderBy(c => c.Object).ThenBy(c => c.Property, StringComparer.Ordinal).ToArray();
-            bool Matches(Operation op) => op.Name == motion && op.Seconds == seconds &&
+            bool Matches(Operation op) => ReferenceEquals(trialSites[op.Id], seen) &&
+                op.Name == motion && op.Seconds == seconds &&
                 op.Requirements.SequenceEqual(changes.Select(c => (c.Object, c.Property, c.Before, c.Before))) &&
                 op.Changes.SequenceEqual(changes.Select(c => (c.Object, c.Property, c.After - c.Before)));
 
@@ -64,16 +69,21 @@ namespace MingMo.People.Agency.Living
                     .Change(c.Object, c.Property, c.After - c.Before);
             var snapshot = attempt.Snapshot();
             imitations.Add(snapshot.Id, snapshot);
+            trialSites.Add(snapshot.Id, seen);
             imitationHandles.Add(snapshot.Id);
             methods.RecallImitation(snapshot);
             return motionWitnesses[witness] = snapshot.Id;
         }
 
+        bool CanImitateAt(Operation op, Dictionary<(long, string), long> impressions) =>
+            ReferenceEquals(trialSites[op.Id], impressions) && op.Requirements.All(r =>
+                impressions.TryGetValue((r.Object, r.Property), out long n) && n == r.Min);
+
         void RefreshImitations()
         {
             foreach (var op in imitations.Values)
             {
-                if (op.Requirements.All(r => seen.TryGetValue((r.Object, r.Property), out long n) && n == r.Min))
+                if (CanImitateAt(op, seen))
                     methods.RecallImitation(op);
                 else methods.Forget(op.Id);
             }
@@ -93,6 +103,7 @@ namespace MingMo.People.Agency.Living
                 {
                     methods.Forget(op.Id);
                     imitations.Remove(op.Id);
+                    trialSites.Remove(op.Id);
                     blocked.Remove(op.Id);
                     return true;
                 }

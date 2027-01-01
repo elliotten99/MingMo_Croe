@@ -158,12 +158,14 @@ namespace MingMo.People.Agency.Living
     public sealed class ReplyPlan
     {
         readonly HearingRecord basis;
+        readonly Compensation renewedTerms;
         public Saying Kind { get; }
         public string Reason { get; }
 
-        internal ReplyPlan(HearingRecord heard, Saying kind, string reason)
+        internal ReplyPlan(HearingRecord heard, Saying kind, string reason, Compensation terms = null)
         {
             basis = heard;
+            renewedTerms = terms;
             Kind = kind;
             Reason = reason;
         }
@@ -175,7 +177,7 @@ namespace MingMo.People.Agency.Living
             if (at < basis.At || basis.Pay != null && at - basis.At < basis.Parts.Count)
                 throw new ArgumentOutOfRangeException(nameof(at));
             return new Utterance(id, basis.ListenerId, basis.Speaker, at, Kind, basis.Target.Value,
-                basis.Name, basis.Action, due, clause, spoken, basis.Id, Kind == Saying.Accept ? basis.Pay : null);
+                basis.Name, basis.Action, due, clause, spoken, basis.Id, Kind == Saying.Accept ? basis.Pay : renewedTerms);
         }
     }
 

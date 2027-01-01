@@ -59,6 +59,11 @@ namespace MingMo.People.Agency.Living
                 local.See(need.Object, need.Property, sensation);
                 foreach (var op in methods.Repeatable)
                     if (!imitationHandles.Contains(op.Id) && !blocked.ContainsKey(op.Id)) local.Learn(op);
+                // A trial may be absent from today's view. Check its concrete
+                // materials against the remembered site before planning there.
+                foreach (var trial in imitations.Values)
+                    if (!blocked.ContainsKey(trial.Id) && CanImitateAt(trial, history.Seen))
+                        local.RecallImitation(trial);
                 // Only the first step can resume work already paid for.
                 long available = end - now - way.Value;
                 long horizon = available + Math.Min(extra, long.MaxValue - available);

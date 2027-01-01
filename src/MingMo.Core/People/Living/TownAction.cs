@@ -18,15 +18,16 @@ namespace MingMo.Core.People.Living
         {
             if (input <= 0 || walksByInput.ContainsKey(input) || actions.ContainsKey(input) ||
                 !people.TryGetValue(player, out var actor) || !actor.Player) return false;
-            var kind = accept ? Saying.Accept : Saying.Refuse;
             if (requests.TryGetValue(input, out var prior))
-                return prior.Speaker == player && prior.Reference == request && prior.Kind == kind;
+                return prior.Speaker == player && prior.Reference == request &&
+                    (accept ? prior.Kind == Saying.Accept || prior.Kind == Saying.Confirm : prior.Kind == Saying.Refuse);
             if (actor.Away || actor.Work != null || pendingAction != null || Speaking(player) ||
                 actor.Body?.CanSpeak == false || Busy(actor, now)) return false;
             var heard = PlayerHearing().SingleOrDefault(h => h.Id == request);
-            if (heard == null || heard.To != player || heard.Kind != Saying.Ask ||
+            if (heard == null || heard.To != player || (heard.Kind != Saying.Ask && heard.Kind != Saying.Clarify) ||
                 !heard.Complete || !heard.Target.HasValue || accept && heard.Pay != null && !heard.PayTarget.HasValue ||
                 spoken.Any(s => s.Speaker == player && s.Complete && s.Reference == request)) return false;
+            var kind = !accept ? Saying.Refuse : heard.Kind == Saying.Clarify ? Saying.Confirm : Saying.Accept;
             var line = new Utterance(checked(++lastLine), player, heard.Speaker, now, kind,
                 heard.Target.Value, heard.Name, heard.Action, reference: request, pay: accept ? heard.Pay : null);
             History.Request(input, line);

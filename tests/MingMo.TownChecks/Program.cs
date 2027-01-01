@@ -48,6 +48,8 @@ LivingBudgetChecks.Run(Check);
 PaidWorkChecks.Run(Check);
 SeekingChecks.Run(Check);
 ReconsiderChecks.Run(Check);
+ReturnToNeedChecks.Run(Check);
+ResponseChecks.Run(Check);
 TownSaveChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);

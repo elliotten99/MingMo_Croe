@@ -74,6 +74,7 @@ namespace MingMo.People.Agency.Living
         public bool Restoring { get; internal set; }
         public IReadOnlyList<(Aim Aim, long First, long Earliest, long Latest)> Opportunities { get; internal set; }
             = Array.Empty<(Aim, long, long, long)>();
+        internal IReadOnlyDictionary<Aim, long> TailSeconds { get; set; }
         internal Aim[] Expected { get; }
         internal bool NewSupply;
         internal readonly Dictionary<(long, string), (long Before, long After)> Observed =
@@ -540,6 +541,8 @@ namespace MingMo.People.Agency.Living
             var proposal = new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
+            proposal.TailSeconds = chosen.GroupBy(w => w.Aim).ToDictionary(g => g.Key,
+                g => g.Min(w => w.Route.Seconds - w.Route.First.Seconds));
             proposal.Restoring = chosen.Any(w => w.Aim.Period.HasValue && w.Aim.Period.Value.From <= now &&
                 !w.Aim.Reached(seen[(w.Aim.Object, w.Aim.Property)]));
             foreach (var w in chosen)

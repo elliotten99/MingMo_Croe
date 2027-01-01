@@ -139,7 +139,7 @@ namespace MingMo.Core.People.Living
                 }
                 else
                 {
-                    w.Write((byte)(line.Kind == Saying.Accept ? Input.Accept : Input.Refuse));
+                    w.Write((byte)(line.Kind == Saying.Refuse ? Input.Refuse : Input.Accept));
                     w.Write(line.Reference.Value);
                 }
             }
