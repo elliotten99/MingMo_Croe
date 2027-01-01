@@ -2,6 +2,21 @@
 
 [原表及授权范围](20261230/SOURCES.md)　·　[年段证据](periods.csv)　·　[World 查询实现](../../src/MingMo.Geography/WorldAdministration.cs)
 
+## 史料地图数据
+
+`map_data.py` 把已核定的政区表、年段和本地增补包整理为一个 GeoPackage。需要 Python 3.11 以上和 GDAL 的 Python 绑定。只写入仓库外的新文件，输出含私有引文，不得提交或公开。可直接用 QGIS 浏览属性表。
+
+```sh
+python3 -B tools/ming_admin/map_data.py "$ADDON_ZIP" "$PRIVATE_DIR/MingAdmin.gpkg"
+ogrinfo -ro -so "$PRIVATE_DIR/MingAdmin.gpkg"
+```
+
+- `units` 使用原 `unit_id`、汇编上级和卷次，另列核文版本与原书领数。`parent_periods` 按有据年段分列，`late_ming_notes` 保留原表备注。
+- `place_text` 记录山川名称、水系短语、条头位置和异名候选。用原库 `units.text[source_start:source_end]` 回查，按 Unicode 字符从零起算，末位不含。方位只记原词。共用正文标 `shared_text`，题名不一致标 `heading_disagrees`。同段可同时出现水名和水系短语，行数不能当作独立地点数。
+- `mentions` 按原句和类别收录渡口、道路、驿道、桥、关隘等线索。`candidate_sources` 的 `evidence` 指向含提名依据的原句，`also_indexed` 保留并列出处。`stations` 按来源出现计，分别回指 `station_candidates` 和 `itinerary_nodes`，不按同名合站。
+- `itineraries` 和 `itinerary_nodes` 保留卷、篇、原序、转录与年代标记。`reported_distances` 区分原载及分程展开。`reference_pairs` 和 `unlocated_pairs` 只记来源相邻与缺证情况。
+- 仅 `modern_reference` 有几何，为 WGS84 今地参考。其余均为无几何属性表，不从今地点生成治所、站址、边界、道路或河线。`provenance` 列出两张事实表与增补包的摘要。
+
 ## 正式世界的地点与账户
 
 正式连续世界（`daily-world-v5`）从 [Core 地点索引](../../src/MingMo.Core/Spatial/AdministrativeIndex.cs)读取 2,008 个稳定 ID、汇编上级、分年推定上级和 94 个图册文字对应。`AdministrativeIndex.Find(id)` 接受原始单位 ID。`SourceParent` 保留汇编关系，`ParentIn(year)` 在没有该年推定时返回空串。索引由 `python -B tools/ming_admin/runtime.py --write` 从批准的事实表、年段和图册检索词生成，不含今地坐标。纯 Core 宿主无需加载查询程序集或外部表。
