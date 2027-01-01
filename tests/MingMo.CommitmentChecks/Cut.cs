@@ -27,6 +27,15 @@ sealed class Cut
         Routes=new Room(Field<Room>("reservedRoadRoom"),StringComparer.Ordinal);
     }
 
+    // The M3 clearing cut consumes the preceding close's membership.
+    // Reuse a real M2 partition without importing any balances or mail
+    // from that run into the controlled decision.
+    static readonly Lazy<Batch> PriorClose=new(() => {
+        var simulation=Game.OpenWorld(new WorldOptions { StartYear=1627, Seed=0 });
+        simulation.AdvanceTo(60);
+        return simulation.State.Batches[2];
+    });
+
     public static Cut Monthly()
     {
         var world=Game.OpenWorld(new WorldOptions { StartYear=1627, Seed=0 });
@@ -34,6 +43,12 @@ sealed class Cut
         // Keep the opening holders and prepared routes. Stage only the M3
         // decision, with synthetic M1 receipts already read in M2.
         var cut=new Cut(world);
+        var prior=PriorClose.Value;
+        var membership=prior.Facts["districts"].Where(f=>f.Topic=="district_member").ToList();
+        cut.State.Batches.Add(prior.Month,new Batch {
+            Id=prior.Id, Month=prior.Month, CutoffExclusive=prior.CutoffExclusive,
+            Facts={ ["districts"]=membership }
+        });
         cut.State.Month=2;
         cut.State.Day=89;
         return cut;
@@ -105,6 +120,11 @@ sealed class Cut
         };
         foreach(var pair in plans)batch.Facts[pair.Key]=new List<Fact>(pair.Value.Facts);
         Call("Clear",draft,batch,plans,Routes,new Dictionary<string,long>());
+        var prior=State.Batches[batch.Month-1].Facts["districts"];
+        foreach(var member in prior)
+            if(!batch.Facts["districts"].Single(f=>f.Topic=="district_clearance" &&
+                f.Subject==member.S("next_group")).Refs.Contains(member.Subject))
+                throw new InvalidOperationException("Missing prior settlement assignment "+member.Subject);
         long paid=State.Accounts[payer].Silver-draft.Accounts[payer].Silver;
         long shipped=State.Accounts[order.Origin].Grain-draft.Accounts[order.Origin].Grain;
         var posted=batch.PostedFlows.Select(id=>draft.FlowPools[id]).ToList();

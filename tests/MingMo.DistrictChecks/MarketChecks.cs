@@ -16,7 +16,7 @@ static class MarketChecks
     private static void Same<T>(T a, T b, string name, int day) =>
         Check(Dump(a) == Dump(b), name + " diverged at D" + day);
 
-    private static void Ledger(WorldState s, Batch batch, string topic, List<string> ids)
+    internal static void Ledger(WorldState s, Batch batch, string topic, List<string> ids)
     {
         var entries = batch.Facts["districts"].Where(f => f.Topic == topic).ToDictionary(f => f.Subject);
         Check(entries.Count == ids.Count && entries.Keys.ToHashSet().SetEquals(ids), "missing duplicate or extra " + topic);
@@ -141,8 +141,66 @@ static class MarketChecks
         Console.WriteLine($"M{a.Month} decision accounts={left.Count} changed group={left.Count(p => right[p.Key].S("group") != p.Value.S("group"))} market={left.Values.First().S("market_sha256")}");
     }
 
+    // Stress actual pairs selected at opening. Hold their combined stores
+    // constant and block every route. An aggregate inventory test would
+    // hide the short holder's deficit in every one of these cases.
+    private static void SeparateDemand()
+    {
+        var options = Game.PrepareNewOptions(new WorldOptions { StartYear = 1627 }, Game.WorldBaseline);
+        var world = Game.Open(options);
+        var opening = Geography.Create(options);
+        var rows = world.ReadDistricts().Rows;
+        int cases = 0;
+        foreach (var group in rows.Where(p => p.Key.StartsWith("settlement/", StringComparison.Ordinal)
+            && p.Value.Refs.Count >= 2))
+        {
+            var ids = group.Value.Refs.Select(key => key["region/".Length..]).ToArray();
+            foreach (string buyer in ids)
+            {
+                string neighbour = ids.First(id => id != buyer);
+                long target = checked(2 * opening.Regions[buyer].NeedPerMonth);
+                long other = checked(2 * opening.Regions[neighbour].NeedPerMonth);
+                if (target <= 0 || other <= 0) continue;
+                foreach (long stock in new[] { 0L, target / 2, target - 1, target }.Distinct())
+                foreach (int lag in new[] { 0, 1, 3 })
+                {
+                    var copy = world.State;
+                    var input = new MonthInput {
+                        Month = 1, Day = 30, Year = opening.StartYear, MonthOfYear = 1,
+                        Opening = opening, Accounts = copy.Accounts, Jurisdictions = copy.Jurisdictions,
+                        State = Economy.Initial(opening)
+                    };
+                    foreach (string route in opening.Routes.Keys)
+                    {
+                        input.Options.BlockedRoutes.Add(route);
+                        input.RouteRoom[route] = 0;
+                    }
+                    input.Accounts[buyer].Grain = stock;
+                    input.Accounts[neighbour].Grain = checked(target + other - stock);
+                    long shipment = Math.Max(1, target / 3);
+                    if (lag > 0)
+                        input.Pools.Add(new FlowPool {
+                            Id = "test/prior-grain", Origin = neighbour, Destination = buyer, Kind = "trade",
+                            Grain = shipment, DueMonth = input.Month + lag
+                        });
+                    var plan = Economy.Plan(input);
+                    long Report(string id) => plan.Signals.Single(r =>
+                        r.Sender == "region:" + id && r.Recipient == r.Sender && r.Topic == "regional_return")
+                        .Values.N("food_need", -1);
+                    long required = Math.Max(0, target - stock - (lag == 1 ? shipment : 0));
+                    Check(Report(buyer) == required && Report(neighbour) == 0, "pooled demand " + buyer);
+                    Check(!plan.Flows.Any(f => f.Route.Count != 0), "new shipment on blocked routes");
+                    cases++;
+                }
+            }
+        }
+        Check(cases > 0, "no grouped pair tested");
+        Console.WriteLine($"PASS {cases} independent demand reports under closure, no/near/late inbound");
+    }
+
     public static void Run()
     {
+        SeparateDemand();
         var single = new WorldOptions { StartYear = 1627 };
         single.Parameters["v5/districts"] = new Record { Numbers = { ["enabled"] = 0 } };
         var a = Game.OpenWorld(new WorldOptions { StartYear = 1627 });
