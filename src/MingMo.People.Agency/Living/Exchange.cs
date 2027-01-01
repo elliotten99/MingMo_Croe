@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace MingMo.People.Agency.Living
 {
-    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify, Confirm }
+    public enum Saying { Ask, Hint, Acknowledge, Accept, Refuse, Clarify, Confirm, Inquire, Report }
     public enum ClauseStage { Consent, Start, Maintain, Finish }
 
     public sealed class Clause
@@ -42,6 +42,7 @@ namespace MingMo.People.Agency.Living
         public long Target { get; }
         public string Name { get; }
         public string Action { get; }
+        public Observation Observation { get; }
         public Compensation Pay { get; }
         public long? Due { get; }
         public Clause Clause { get; }
@@ -53,7 +54,19 @@ namespace MingMo.People.Agency.Living
         public Utterance(long id, long speaker, long to, long at, Saying kind, long target,
             string name, string action, long? due = null, Clause clause = null, int? spoken = null,
             long? reference = null, Compensation pay = null)
+            : this(null, id, speaker, to, at, kind, target, name, action, due, clause, spoken, reference, pay) { }
+
+        internal Utterance(Observation observation, long id, long speaker, long to, long at, Saying kind,
+            long target, string name, string action, long? due = null, Clause clause = null,
+            int? spoken = null, long? reference = null, Compensation pay = null)
         {
+            if ((kind == Saying.Report) != (observation != null) ||
+                observation != null && (observation.SeenAt > at || to == speaker ||
+                due.HasValue || clause != null || pay != null))
+                throw new ArgumentException("A report describes a single past observation.");
+            if (kind == Saying.Inquire && (to == speaker || due.HasValue || clause != null ||
+                reference.HasValue || pay != null)) throw new ArgumentException("Expected a question about a property.");
+            Observation = observation;
             if (id <= 0 || speaker <= 0 || to <= 0 || at < 0 || target <= 0 || due < 0 ||
                 reference <= 0 || reference == id || string.IsNullOrWhiteSpace(name) ||
                 string.IsNullOrWhiteSpace(action))
@@ -86,6 +99,8 @@ namespace MingMo.People.Agency.Living
                 Saying.Acknowledge => "我听见了。",
                 Saying.Accept => "这事我应下了。",
                 Saying.Refuse => "我不能应你。",
+                Saying.Inquire => "你亲眼见到的情形如何？",
+                Saying.Report => observation.Words,
                 Saying.Confirm => "对，我说的就是这一件。",
                 Saying.Clarify => "你说的是这一件吗？",
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
@@ -99,7 +114,7 @@ namespace MingMo.People.Agency.Living
         public Utterance Prefix(int spoken)
         {
             if (spoken > Parts.Count) throw new ArgumentOutOfRangeException(nameof(spoken));
-            return new Utterance(Id, Speaker, To, At, Kind, Target, Name, Action, Due, Clause, spoken, Reference, Pay);
+            return new Utterance(Observation, Id, Speaker, To, At, Kind, Target, Name, Action, Due, Clause, spoken, Reference, Pay);
         }
     }
 
@@ -119,6 +134,7 @@ namespace MingMo.People.Agency.Living
         public Saying? Kind { get; }
         internal long? Reference { get; }
         public string Action { get; }
+        public Observation Observation { get; }
         public Compensation Pay { get; }
         public long? Due { get; }
         public Clause Clause { get; }
@@ -150,6 +166,7 @@ namespace MingMo.People.Agency.Living
             if (Complete)
             {
                 Kind = line.Kind;
+                Observation = line.Observation;
                 if (line.To == listener) Reference = line.Reference;
             }
         }

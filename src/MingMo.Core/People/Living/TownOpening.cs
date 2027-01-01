@@ -30,6 +30,7 @@ namespace MingMo.Core.People.Living
         internal readonly HashSet<int> Masked = new HashSet<int>();
         internal readonly List<(long From, long Until)> Occupied = new List<(long, long)>();
         internal readonly HashSet<long> Watched = new HashSet<long>();
+        internal (long Object, long From, long Input)? Looking;
         internal Work Work;
         internal long? Review;
     }

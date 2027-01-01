@@ -47,6 +47,12 @@ namespace MingMo.Core.People.Living
                 w.Write(leg.Person); w.Write(leg.Origin); w.Write(leg.Destination);
                 w.Write(leg.From); w.Write(leg.Until); w.Write((int)leg.Outcome);
             }
+            w.Write(Inspections.Count);
+            foreach (var look in Inspections)
+            {
+                w.Write(look.Person); w.Write(look.Object); w.Write(look.From);
+                w.Write(look.Until); w.Write((int)look.Outcome);
+            }
             w.Write(Paid.Count);
             foreach (long id in Paid) w.Write(id);
         }
@@ -59,10 +65,10 @@ namespace MingMo.Core.People.Living
         internal const int MaxRows = 1000000;
         const int MaxBytes = 32 * 1024 * 1024;
         static readonly Encoding Utf8 = new UTF8Encoding(false, true);
-        enum Input : byte { Withdraw, Ask, Act, Accept, Refuse, Walk }
+        enum Input : byte { Withdraw, Ask, Act, Accept, Refuse, Walk, Inspect, Inquire, Report }
         readonly byte[] opening;
-        readonly List<(long At, long Id, long Player, Utterance Line, long Operation, bool Walking)> inputs =
-            new List<(long, long, long, Utterance, long, bool)>();
+        readonly List<(long At, long Id, long Player, Utterance Line, long Argument, Input Kind)> inputs =
+            new List<(long, long, long, Utterance, long, Input)>();
 
         TownHistory(byte[] opening) { this.opening = opening; }
 
@@ -93,14 +99,16 @@ namespace MingMo.Core.People.Living
             return new Town(snapshot) { History = new TownHistory(bytes) };
         }
 
-        internal void Request(long input, Utterance line) => inputs.Add((line.At, input, line.Speaker, line, 0, false));
-        internal void Withdraw(long at, long input, long player) => inputs.Add((at, input, player, null, 0, false));
+        internal void Request(long input, Utterance line) => inputs.Add((line.At, input, line.Speaker, line, 0, Input.Ask));
+        internal void Withdraw(long at, long input, long player) => inputs.Add((at, input, player, null, 0, Input.Withdraw));
         internal void Walk(long at, long input, long player, long destination)
         {
-            inputs.Add((at, input, player, null, destination, true));
+            inputs.Add((at, input, player, null, destination, Input.Walk));
         }
+        internal void Inspect(long at, long input, long player, long obj) =>
+            inputs.Add((at, input, player, null, obj, Input.Inspect));
         internal void Action(long at, long input, long player, long operation) =>
-            inputs.Add((at, input, player, null, operation, false));
+            inputs.Add((at, input, player, null, operation, Input.Act));
 
         static byte[] Outcome(Town town)
         {
@@ -126,8 +134,13 @@ namespace MingMo.Core.People.Living
                 var line = input.Line;
                 if (line == null)
                 {
-                    w.Write((byte)(input.Walking ? Input.Walk : input.Operation == 0 ? Input.Withdraw : Input.Act));
-                    if (input.Operation != 0) w.Write(input.Operation);
+                    w.Write((byte)input.Kind);
+                    if (input.Kind != Input.Withdraw) w.Write(input.Argument);
+                }
+                else if (line.Kind == Saying.Inquire || line.Kind == Saying.Report)
+                {
+                    w.Write((byte)(line.Kind == Saying.Inquire ? Input.Inquire : Input.Report));
+                    w.Write(line.To); w.Write(line.Target); w.Write(line.Action);
                 }
                 else if (line.Kind == Saying.Ask)
                 {
@@ -179,6 +192,9 @@ namespace MingMo.Core.People.Living
                     bool accepted = kind switch
                     {
                         Input.Withdraw => town.Withdraw(now, id, player),
+                        Input.Report => town.Discuss(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(), false),
+                        Input.Inquire => town.Discuss(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(), true),
+                        Input.Inspect => town.Inspect(now, id, player, r.ReadInt64()),
                         Input.Walk => town.BeginWalk(now, id, player, r.ReadInt64()),
                         Input.Act => town.Act(now, id, player, r.ReadInt64()),
                         Input.Ask => town.Ask(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(),

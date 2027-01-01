@@ -16,7 +16,7 @@ namespace MingMo.Core.People.Living
 
         internal bool Answer(long now, long input, long player, long request, bool accept)
         {
-            if (input <= 0 || walksByInput.ContainsKey(input) || actions.ContainsKey(input) ||
+            if (input <= 0 || searches.ContainsKey(input) || walksByInput.ContainsKey(input) || actions.ContainsKey(input) ||
                 !people.TryGetValue(player, out var actor) || !actor.Player) return false;
             if (requests.TryGetValue(input, out var prior))
                 return prior.Speaker == player && prior.Reference == request &&
@@ -40,7 +40,7 @@ namespace MingMo.Core.People.Living
         // Gather will collect it with everybody else's at this same instant.
         internal bool Act(long now, long input, long player, long operation)
         {
-            if (input <= 0 || walksByInput.ContainsKey(input) || requests.ContainsKey(input)) return false;
+            if (input <= 0 || searches.ContainsKey(input) || walksByInput.ContainsKey(input) || requests.ContainsKey(input)) return false;
             if (actions.TryGetValue(input, out var old))
                 return old.Player == player && old.Intent.Step.Id == operation;
             if (!people.TryGetValue(player, out var actor) || !actor.Player || actor.Away ||

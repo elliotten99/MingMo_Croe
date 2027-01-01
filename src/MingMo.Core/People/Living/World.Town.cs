@@ -45,6 +45,13 @@ namespace MingMo.Core
         public IReadOnlyList<Operation> ReadTownMethods() => town.PlayerMethods();
         public bool AnswerTownRequest(long input, long player, long request, bool accept) =>
             town.Answer(ElapsedSeconds, input, player, request, accept);
+        public IReadOnlyList<long> ReadTownObjects() => town.PlayerObjects();
+        public bool InquireTown(long input, long player, long to, long obj, string property) =>
+            town.Discuss(ElapsedSeconds, input, player, to, obj, property, true);
+        public bool ReportTown(long input, long player, long to, long obj, string property) =>
+            town.Discuss(ElapsedSeconds, input, player, to, obj, property, false);
+        public bool InspectTown(long input, long player, long obj) =>
+            town.Inspect(ElapsedSeconds, input, player, obj);
         public bool WalkTo(long input, long player, long destination) =>
             town.BeginWalk(ElapsedSeconds, input, player, destination);
         public bool TryTownWork(long input, long player, long operation) =>

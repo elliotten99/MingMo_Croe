@@ -74,11 +74,16 @@ namespace MingMo.Core.People.Living
 
         // The clock reads active journeys directly. Once withdrawn, a walk
         // has no scheduled callback that could move its traveller later.
-        long NextWalk() => walking.Count == 0 ? long.MaxValue : walking.Values.Min(w => w.End);
+        // Departure can change whom a bystander can ask or answer. The
+        // first second actually spent away is observable even on a long
+        // advance. A withdrawal at the same instant has no such effect.
+        long NextWalk(long now) => walking.Count == 0 ? long.MaxValue :
+            walking.Values.Min(w => w.From == now ? checked(now + 1) : w.End);
 
         bool StopWalking(Inhabitant p, long now)
         {
             if (!walking.TryGetValue(p.Id, out var walk)) return false;
+            if (now > walk.From) reunited.Add(p.Id);
             FinishWalk(p, walk, now, WalkResult.Withdrawn);
             return true;
         }

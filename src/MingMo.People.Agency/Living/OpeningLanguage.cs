@@ -36,10 +36,10 @@ namespace MingMo.People.Agency.Living
         public static Compensation ReadPayment(BinaryReader r) =>
             Flag(r) ? new Compensation(r.ReadString(), r.ReadString(), r.ReadInt64()) : null;
 
-        internal static Saying ReadSaying(BinaryReader r)
+        internal static Saying ReadSaying(BinaryReader r, bool hearing = false)
         {
             byte kind = r.ReadByte();
-            Require(kind <= (byte)Saying.Confirm);
+            Require(kind <= (byte)(hearing ? Saying.Report : Saying.Confirm));
             return (Saying)kind;
         }
     }
@@ -58,6 +58,11 @@ namespace MingMo.People.Agency.Living
             Number(w, Due); Condition(w, Clause); Number(w, Reference);
             w.Write(Complete);
             if (Complete) w.Write((byte)Kind.Value);
+            if (Kind == Saying.Report)
+            {
+                w.Write(Observation.SeenAt);
+                w.Write(Observation.Amount);
+            }
         }
 
         internal HearingRecord(long listener, BinaryReader r)
@@ -73,7 +78,19 @@ namespace MingMo.People.Agency.Living
             Pay = ReadPayment(r); PayTarget = Number(r);
             Due = Number(r); Clause = Condition(r); Reference = Number(r);
             Complete = Flag(r);
-            if (Complete) Kind = ReadSaying(r);
+            if (Complete) Kind = ReadSaying(r, hearing: true);
+            if (Kind == Saying.Inquire)
+                Require(Speaker != To && !Due.HasValue && Clause == null && !Reference.HasValue && Pay == null &&
+                    n == 3 && parts[0] == Name + "，" && parts[1] == Action + "，" &&
+                    parts[2] == "你亲眼见到的情形如何？");
+            if (Kind == Saying.Report)
+            {
+                long when = r.ReadInt64(), amount = r.ReadInt64();
+                Require(when >= 0 && when <= At && amount >= 0 && Speaker != To &&
+                    !Due.HasValue && Clause == null && Pay == null && n == 3);
+                Observation = new Observation(when, amount);
+                Require(parts[0] == Name + "，" && parts[1] == Action + "，" && parts[2] == Observation.Words);
+            }
             Require(!Complete || (n >= 3 && parts.All(p => p.Length > 0)));
             Require(!Reference.HasValue || (Complete && To == listener && Reference > 0 && Reference != Id));
             Require((Name != null) == (n > 0 && parts[0].Length != 0));
@@ -178,7 +195,13 @@ namespace MingMo.People.Agency.Living
             for (int i = Count(r); i > 0; i--)
                 Require(c.Seen.Add((r.ReadInt64(), r.ReadInt64(), r.ReadString())));
             for (int i = Count(r); i > 0; i--)
-                c.Lessons.Add((r.ReadInt64(), r.ReadString(), ReadSaying(r)), (r.ReadInt64(), Flag(r)));
+            {
+                long other = r.ReadInt64();
+                string action = r.ReadString();
+                var question = ReadSaying(r);
+                Require(question == Saying.Ask || question == Saying.Clarify);
+                c.Lessons.Add((other, action, question), (r.ReadInt64(), Flag(r)));
+            }
         }
     }
 }

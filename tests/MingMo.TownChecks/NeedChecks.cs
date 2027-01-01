@@ -10,7 +10,7 @@ static class NeedChecks
         return (world, world.OpenTown(town));
     }
 
-    static TownOpening Kitchen(bool cares = true, bool sees = true, bool allowed = true)
+    static TownOpening Kitchen(bool cares = true, bool sees = true, bool allowed = true, bool knowsDraw = true)
     {
         var town = new TownOpening();
         var tenant = new Background(1, "tenant");
@@ -19,7 +19,7 @@ static class NeedChecks
         tenant.Experienced("relief", "dryness", 0);
         var draw = new Operation(1, "draw", 2).Change(10, "well", -2).Change(11, "cup", 2);
         var sip = new Operation(2, "sip", 1).Change(11, "cup", -2);
-        tenant.Learned(draw);
+        if (knowsDraw) tenant.Learned(draw);
         town.Define(draw, 1);
         town.Define(sip, 1, allowed ? Authority.Unrestricted : Authority.Issue, drinker: 1, intake: 2);
         // Only the remembered method anticipates relief.
@@ -66,12 +66,25 @@ static class NeedChecks
                 log.Receipts.All(r => r.Changes.All(c => c.Property != "dryness")),
                 "the guest sees the cup while the bodily sensation remains personal");
         }
-        foreach (var town in new[] { Kitchen(cares: false), Kitchen(sees: false) })
+        foreach (var town in new[] { Kitchen(cares: false), Kitchen(sees: false, knowsDraw: false) })
         {
             var (world, log) = Start(town);
             world.AdvanceToSecond(20);
             check(log.Witness(1).Contains("1/dryness=1") && !log.Receipts.Any(),
                 "feeling a need cannot supply a preference or knowledge of the well");
+        }
+        {
+            // The remembered drawing technique names a possible source.
+            // Thirst supplies neither its current contents nor a free drink.
+            var (world, log) = Start(Kitchen(sees: false));
+            world.AdvanceToSecond(13);
+            check(!log.Witness(1).Contains("10/well=4") && !log.Receipts.Any(),
+                "an incomplete search cannot reveal the source");
+            world.AdvanceToSecond(20);
+            check(log.Inspections.Single() == (1L, 10L, 11L, 14L, InspectionResult.Seen) &&
+                log.Witness(1).Contains("10/well=4") && log.Receipts.Select(r => (r.From, r.Until))
+                    .SequenceEqual(new[] { (14L, 16L), (16L, 17L) }),
+                "look for the remembered source, draw, then drink");
         }
         {
             var (world, log) = Start(Kitchen(allowed: false));

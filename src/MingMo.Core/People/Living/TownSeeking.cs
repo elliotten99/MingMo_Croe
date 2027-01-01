@@ -57,7 +57,7 @@ namespace MingMo.Core.People.Living
 
         internal bool BeginWalk(long now, long input, long player, long destination)
         {
-            if (input <= 0 || actions.ContainsKey(input) || requests.ContainsKey(input)) return false;
+            if (input <= 0 || searches.ContainsKey(input) || actions.ContainsKey(input) || requests.ContainsKey(input)) return false;
             if (walksByInput.TryGetValue(input, out var old))
                 return old == (player, destination);
             if (!people.TryGetValue(player, out var p) || !p.Player || pendingAction != null ||

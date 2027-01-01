@@ -42,7 +42,7 @@ namespace MingMo.Core.People.Living
                 if (Place == Owner.Place && Low == low && own == null) return;
                 Place = Owner.Place;
                 Low = low;
-                Notice(Owner, (Owner.Id, Property), low ? 1 : 0, own: own, at: now);
+                Notice(Owner, (Owner.Id, Property), low ? 1 : 0, own: own, at: now, personal: true);
             }
         }
 
@@ -63,7 +63,7 @@ namespace MingMo.Core.People.Living
             SenseNeeds(0);
         }
 
-        bool Exerting(Inhabitant p) => walking.ContainsKey(p.Id) || p.Work != null && !p.Work.Process.Light;
+        bool Exerting(Inhabitant p) => p.Looking.HasValue || walking.ContainsKey(p.Id) || p.Work != null && !p.Work.Process.Light;
 
         static bool Able(Inhabitant p, Process process) =>
             p.Body == null || (process.Light ? p.Body.CanTake : p.Body.CanWork);

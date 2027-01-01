@@ -32,6 +32,9 @@ namespace MingMo.Core.People.Living
             new HashSet<(long, long, long, string)>();
         readonly HashSet<(long Person, long Target, string Effect)> raised =
             new HashSet<(long, long, string)>();
+        readonly Dictionary<long, long[]> presentWitnesses = new Dictionary<long, long[]>();
+        readonly Dictionary<long, Aim> unsolved = new Dictionary<long, Aim>();
+        readonly HashSet<long> reunited = new HashSet<long>();
         readonly HashSet<long> returning = new HashSet<long>();
         readonly List<(long Person, long To, HearingRecord Heard, ReplyPlan Plan)> replies =
             new List<(long, long, HearingRecord, ReplyPlan)>();
@@ -51,20 +54,49 @@ namespace MingMo.Core.People.Living
                 !intent.Concerns.Any(c => c.Object == x.Target && c.Effect == x.Effect));
             bool cannotAct = actor.Body?.CanWork == false && needs.ContainsKey(actor.Id);
             if ((!cannotAct && intent.Reason != "missing_method_or_window") || intent.Concerns.Count != 1 ||
-                actor.Player || actor.Body?.CanSpeak == false || Speaking(actor.Id)) return;
+                actor.Player || Speaking(actor.Id)) return;
             var concern = intent.Concerns.Single();
+            unsolved[actor.Id] = concern;
             var language = actor.Mind.Language;
             // Ask only for a gap the speaker can describe to someone they
             // have reason to approach. No ordering among people or remedies.
             var options = (from aim in actor.Mind.Prerequisites(concern).Append(concern)
                            let name = language.Description(aim.Object)
-                           where name != null
+                           where name != null && actor.Body?.CanSpeak != false
                            from other in people.Values
                            where Meets(actor, other) && language.CanApproach(other.Id, aim.Object, aim.Effect)
                            select (other.Id, aim.Object, name, aim.Effect)).Distinct().Take(2).ToArray();
             Compensation pay = null;
             bool canAsk = options.Any(o => actor.Mind.TryOffer(o.Effect, out _));
-            if (ConsiderWalking(actor, now, concern, canAsk)) return;
+            var unknown = CanInspect(actor, now)
+                ? actor.Mind.InquiryTargets(now, InspectionSeconds, concern)
+                    .Where(obj => !searched.Contains((actor.Id, actor.Place, obj))).Take(2).ToArray()
+                : Array.Empty<long>();
+            // The person may know who to question without knowing what
+            // that person has seen, or whether they will answer at all.
+            var questions = (from other in people.Values
+                             where actor.Body?.CanSpeak != false && !Busy(actor, now) && Meets(actor, other)
+                             from item in actor.Mind.QuestionsFor(other.Id, now, concern)
+                             select (other.Id, item.Object, item.Property)).Distinct().Take(2).ToArray();
+            if (questions.Length != 0) presentWitnesses[actor.Id] = questions.Select(q => q.Id).ToArray();
+            if (ConsiderWalking(actor, now, concern, canAsk || unknown.Length != 0 || questions.Length != 0))
+                return;
+            if (questions.Length != 0)
+            {
+                if (!canAsk && unknown.Length == 0 && questions.Length == 1)
+                {
+                    var q = questions.Single();
+                    var inquiry = new Utterance(checked(++lastLine), actor.Id, q.Id, now,
+                        Saying.Inquire, q.Object, language.Description(q.Object), q.Property);
+                    talking.Add(actor.Id, new SpeechTurn(inquiry));
+                }
+                return;
+            }
+            if (unknown.Length != 0)
+            {
+                if (!canAsk && unknown.Length == 1) actor.Looking = (unknown.Single(), now, 0);
+                return;
+            }
             if (options.Length != 1 || !actor.Mind.TryOffer(options[0].Effect, out pay) ||
                 !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
             var choice = options.Single();
@@ -81,7 +113,7 @@ namespace MingMo.Core.People.Living
             var questions = new List<Utterance>();
             foreach (var actor in people.Values.OrderBy(p => p.Id))
             {
-                if (actor.Away || actor.Player || actor.Work != null || Speaking(actor.Id) || actor.Body?.CanSpeak == false)
+                if (actor.Away || actor.Player || actor.Looking.HasValue || actor.Work != null || Speaking(actor.Id) || actor.Body?.CanSpeak == false)
                     continue;
                 var language = actor.Mind.Language;
                 var unfinished = fragments.Values.Where(h => h.To == actor.Id && h.Action != null &&
@@ -118,14 +150,14 @@ namespace MingMo.Core.People.Living
         internal bool Ask(long now, long input, long player, long to, long obj, string name, string action, long? due, Compensation pay)
         {
             if (input <= 0 || !people.TryGetValue(player, out var actor) || !actor.Player) return false;
-            if (walksByInput.ContainsKey(input) || actions.ContainsKey(input)) return false;
+            if (searches.ContainsKey(input) || walksByInput.ContainsKey(input) || actions.ContainsKey(input)) return false;
             if (requests.TryGetValue(input, out var prior))
                 return prior.Kind == Saying.Ask && prior.Speaker == player && prior.To == to && prior.Target == obj &&
                     prior.Name == name && prior.Action == action && prior.Due == due && prior.Pay == pay;
 
             // The player can call out an addressee. A successful input
             // means only that speech began, even if no one answers.
-            if (actor.Work != null || pendingAction != null || actor.Away || to <= 0 || to == player || Speaking(player) || actor.Body?.CanSpeak == false ||
+            if (actor.Looking.HasValue || actor.Work != null || pendingAction != null || actor.Away || to <= 0 || to == player || Speaking(player) || actor.Body?.CanSpeak == false ||
                 obj <= 0 || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(action) || due < now)
                 return false;
 
@@ -139,6 +171,7 @@ namespace MingMo.Core.People.Living
 
         internal bool Withdraw(long now, long input, long player)
         {
+            if (searches.ContainsKey(input)) return StopInspection(now, input, player);
             if (walksByInput.ContainsKey(input)) return WithdrawWalk(now, input, player);
             if (actions.ContainsKey(input)) return StopAction(now, input, player);
             if (!requests.TryGetValue(input, out var line) || line.Speaker != player || line.At > now) return false;
@@ -154,6 +187,8 @@ namespace MingMo.Core.People.Living
         internal void SpeakAt(long now)
         {
             returning.Clear();
+            returning.UnionWith(reunited);
+            reunited.Clear();
             foreach (var person in people.Values)
                 if (person.Away) returning.Add(person.Id);
             var batch = new List<Utterance>();
@@ -183,6 +218,7 @@ namespace MingMo.Core.People.Living
                 if (line.Complete)
                 {
                     source.Mind.Language.RememberOwn(line);
+                    if (line.Kind == Saying.Inquire) source.Mind.RememberInquiry(line);
                     // A speaker acts on their own understanding, even if the
                     // other party meant a different object by the same name.
                     if (line.Kind == Saying.Accept) source.Mind.Undertake(line);
@@ -197,6 +233,11 @@ namespace MingMo.Core.People.Living
                     var language = listener.Mind.Language;
                     var heard = language.Hear(line, Enumerable.Range(0, segment).ToArray());
                     listener.Seen.Add(line.Parts[segment]);
+                    if (heard.Kind == Saying.Report && listener.Mind.HearObservation(heard))
+                    {
+                        attemptedReview.Remove((listener.Id, listener.Place, heard.Target.Value));
+                        listener.Dirty = true;
+                    }
                     if (listener.Id == line.To)
                     {
                         var key = (listener.Id, line.Id);
@@ -214,7 +255,8 @@ namespace MingMo.Core.People.Living
                                     fragments.Remove(previous);
                             }
                         }
-                        else fragments[key] = heard;
+                        else if (line.Kind != Saying.Report && line.Kind != Saying.Inquire)
+                            fragments[key] = heard;
                     }
                     if (!heard.Complete || listener.Player || listener.Id != line.To ||
                         listener.Body?.CanSpeak == false || Speaking(listener.Id)) continue;
@@ -237,6 +279,12 @@ namespace MingMo.Core.People.Living
 
         void ConsiderReply(Inhabitant listener, HearingRecord heard, long now)
         {
+            if (heard.Kind == Saying.Inquire)
+            {
+                if (listener.Mind.DescribeFor(checked(lastLine + 1), heard, now) != null)
+                    replies.Add((listener.Id, heard.Speaker, heard, null));
+                return;
+            }
             var plan = heard.Kind == Saying.Clarify
                 ? listener.Mind.RevisitRequest(heard, spoken.Where(u => u.Speaker == listener.Id), now, listener.Place)
                 : listener.Mind.Language.Decide(heard, now, checked(now + 3),
@@ -274,21 +322,46 @@ namespace MingMo.Core.People.Living
                 people[id].Dirty = true;
             }
 
+            foreach (var previous in presentWitnesses)
+            {
+                var person = people[previous.Key];
+                if (!person.Away && previous.Value.Any(id => !Meets(person, people[id]))) person.Dirty = true;
+            }
+            // A new encounter can open a route to knowledge. Don't wake
+            // unrelated people or consult the arriving person's memory.
+            if (returning.Count != 0)
+                foreach (var item in unsolved)
+                {
+                    var person = people[item.Key];
+                    if (returning.Any(id => Meets(person, people[id]) &&
+                        person.Mind.QuestionsFor(id, now, item.Value).Count != 0)) person.Dirty = true;
+                }
+
             ReconsiderReplies(now);
             // With no personal basis for choosing between simultaneous
             // answers, neither arrival order nor identity breaks the tie.
-            foreach (var group in replies.GroupBy(x => x.Person))
+            bool Together(long a, long b) => !people[a].Away && !people[b].Away &&
+                people[a].Place == people[b].Place && people[a].Body?.Alive != false &&
+                people[b].Body?.Alive != false;
+            foreach (var group in replies.Where(x => Together(x.Person, x.To)).GroupBy(x => x.Person))
             {
-                if (group.Count() != 1) continue;
+                if (group.Count() != 1)
+                {
+                    // No independent reason to choose yet. Keep what was
+                    // actually heard in case the available company changes.
+                    foreach (var pending in group) unanswered.TryAdd(pending.Heard.Id, pending.Heard);
+                    continue;
+                }
                 var proposal = group.Single();
                 var responder = people[proposal.Person];
-                var recipient = people[proposal.To];
-                if (responder.Away || recipient.Away || responder.Place != recipient.Place) continue;
-                var reply = proposal.Plan.Say(checked(lastLine + 1), now);
+                var reply = proposal.Plan != null ? proposal.Plan.Say(checked(lastLine + 1), now)
+                    : responder.Mind.DescribeFor(checked(lastLine + 1), proposal.Heard, now);
+                if (reply == null) continue;
                 // Between two operations the work slot is empty, but the
                 // remaining task can still depend on every second left.
                 var active = responder.Work?.Proposal ?? responder.Mind.Consider(now, responder.Place);
-                if (!responder.Mind.CanPauseToReply(active, now, reply.Parts.Count))
+                if (responder.Looking.HasValue || responder.Body?.CanWork != false &&
+                    !responder.Mind.CanPauseToReply(active, now, reply.Parts.Count))
                 {
                     // Keep each question until the listener can reconsider
                     // the whole group. One caller might have gone by then.

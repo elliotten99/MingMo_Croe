@@ -158,14 +158,16 @@ namespace MingMo.Core.People.Living
             arrivals.Remove(now);
         }
 
-        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null, long? at = null)
+        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null, long? at = null, bool personal = false)
         {
+            if (at.HasValue && !p.Blind && p.Watched.Contains(key.Object) && !personal)
+                p.Mind.RecordSight(at.Value, key.Object, key.Property, value);
             p.Mind.Notice(key.Object, key.Property, value, inspected, own, at);
             p.Seen.Add(FormattableString.Invariant($"{key.Object}/{key.Property}={value}"));
             p.Dirty = true;
         }
 
-        static bool Busy(Inhabitant p, long now) => p.Occupied.Any(s => s.From <= now && now < s.Until);
+        static bool Busy(Inhabitant p, long now) => p.Looking.HasValue || p.Occupied.Any(s => s.From <= now && now < s.Until);
 
         // The actor supplies participants, never effects. Resample the actual
         // dimensions and contacts only after the intent has been recorded.
@@ -209,16 +211,19 @@ namespace MingMo.Core.People.Living
             var requests = new List<Work>();
             foreach (var p in people.Values)
             {
-                if (p.Away || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
+                if (p.Away || p.Looking.HasValue || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
                 if (p.Player && pendingAction == null) continue;
                 if (!p.Player && !p.Blind && !Busy(p, now))
                     foreach (var key in p.Mind.ChecksDue(now))
                         if (p.Watched.Contains(key.Object) && sites[key.Object] == p.Place)
                             Notice(p, key, Quantities[key], inspected: true, at: now);
                 var intent = p.Player ? TakeAction() : p.Mind.Consider(now, p.Place);
+                unsolved.Remove(p.Id);
+                presentWitnesses.Remove(p.Id);
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
                 p.Review = p.Player ? null : p.Mind.NextReview(now);
+                if (!p.Player && Recheck(p, intent, now)) continue;
                 if (intent.Step == null)
                 {
                     ConsiderTalk(now, p, intent);
@@ -274,11 +279,15 @@ namespace MingMo.Core.People.Living
             long next = Math.Min(target, checked((now / World.SecondsPerDay + 1) * World.SecondsPerDay));
             if (arrivals.Count != 0) next = Math.Min(next, arrivals.First().Key);
             next = Math.Min(next, NextWord(now) ?? next);
-            next = Math.Min(next, NextWalk());
+            next = Math.Min(next, NextWalk(now));
+            if (reunited.Count != 0 || revisitReleased)
+                next = Math.Min(next, checked(now + 1));
+            revisitReleased = false;
             foreach (var p in people.Values)
             {
                 if (p.Review > now) next = Math.Min(next, p.Review.Value);
                 if (p.Work != null) next = Math.Min(next, p.Work.End);
+                if (p.Looking.HasValue) next = Math.Min(next, p.Looking.Value.From + InspectionSeconds);
                 if (NeedBoundary(p) is long due && due < next - now) next = checked(now + due);
                 long? left = p.Body?.Boundary(Exerting(p));
                 if (left.HasValue && left.Value < next - now) next = checked(now + left.Value);
@@ -291,6 +300,8 @@ namespace MingMo.Core.People.Living
             start = now;
             return prepared = next;
         }
+
+        bool revisitReleased;
 
         internal void Publish(long now)
         {
@@ -315,6 +326,7 @@ namespace MingMo.Core.People.Living
             SpeakAt(now);
             WalkAt(now);
             Relocate();
+            InspectAtBoundary(now);
             SenseNeeds(now);
             AttendanceChanged(now);
             ContinueObservations(now);
@@ -335,6 +347,11 @@ namespace MingMo.Core.People.Living
                         Post(w, now, Result.SetAside);
                     else p.Review = p.Mind.NextReview(now);
                 }
+                // An interruption here is later than this cut's exchange.
+                // Give deferred questions a real next cut, independent of
+                // the caller's next requested observation time.
+                if (p.Work == null && unanswered.Values.Any(h => h.ListenerId == p.Id))
+                    revisitReleased = true;
             }
             prepared = 0;
         }
