@@ -19,6 +19,7 @@ static class ConversationMemoryChecks
 
     public static void Run(Action<bool,string> check)
     {
+        FirstApproach(check);
         var owner = Local(1);
         owner.Remember(2, "补漏", true);
         owner.Remember(3, "补漏", true);
@@ -97,5 +98,35 @@ static class ConversationMemoryChecks
         check(terms.ExpectedFrom(2, 7).Count == 1, "the same work cannot settle another request");
         terms.WitnessWork(2, 24, 2, 7, "补漏");
         check(terms.ExpectedFrom(2, 7).Count == 0, "new work can settle the fresh request");
+    }
+
+    static void FirstApproach(Action<bool, string> check)
+    {
+        var witness = Local(1);
+        check(!witness.CanApproach(2, 7, "补漏"), "knowing the window gives no reason to approach a stranger");
+        witness.WitnessAbility(2, 7, "补漏");
+        witness.WitnessAbility(2, 7, "补漏");
+        check(witness.SawAbility(2, 7, "补漏") && witness.CanApproach(2, 7, "补漏") &&
+            !witness.WouldAsk(2, "补漏") && witness.ExpectedFrom(2, 7).Count == 0,
+            "seeing a repair permits a first request without inferring reliability or a promise");
+        check(!witness.CanApproach(3, 7, "补漏") && !witness.CanApproach(2, 8, "补漏") &&
+            !witness.CanApproach(2, 7, "糊纸"), "the helper, object and effect must all match");
+        var copy = witness.Copy();
+        copy.WitnessAbility(3, 7, "补漏");
+        witness.WitnessAbility(2, 8, "补漏");
+        check(copy.CanApproach(2, 7, "补漏") && copy.CanApproach(3, 7, "补漏") &&
+            !copy.SawAbility(2, 8, "补漏") && !witness.SawAbility(3, 7, "补漏"),
+            "copies keep independent observations and repeated work gives no preference");
+        witness.RememberOwn(new Utterance(1, 1, 2, 0, Saying.Ask, 7, "东窗", "补漏"));
+        witness.RememberHeard(witness.Hear(new Utterance(2, 2, 1, 3, Saying.Refuse, 7, "东窗", "补漏", reference: 1)));
+        witness.WitnessAbility(2, 7, "补漏");
+        check(witness.SawAbility(2, 7, "补漏") && !witness.CanApproach(2, 7, "补漏") &&
+            !witness.CanApproach(2, 8, "补漏"), "observing ability cannot undo a refusal");
+        copy.Remember(2, "补漏", false);
+        copy.Remember(3, "补漏", true);
+        copy.WitnessAbility(1, 7, "补漏");
+        check(!copy.SawAbility(1, 7, "补漏") && !copy.CanApproach(2, 7, "补漏") &&
+            copy.CanApproach(3, 8, "补漏") && Answer(copy, 3, 6) == Saying.Refuse,
+            "self is excluded and established personal experience still governs requests and replies");
     }
 }

@@ -248,7 +248,7 @@ namespace MingMo.People.Agency.Living
                 u.At < heard.At && u.Kind == Saying.Ask && u.Parts.Count >= 2 &&
                 u.Action == heard.Action && u.Target == heard.Target).Take(2).ToArray();
             if (originals.Length != 1) return null;
-            bool reliable = WouldAsk(heard.Speaker, heard.Action) &&
+            bool reliable = CanApproach(heard.Speaker, heard.Target.Value, heard.Action) &&
                 needs.Any(aim => aim.Object == heard.Target && aim.Effect == heard.Action);
             return new ReplyPlan(heard, reliable ? Saying.Confirm : Saying.Refuse,
                 reliable ? "recognized_request" : "unwilling_to_confirm");

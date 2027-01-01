@@ -21,6 +21,19 @@ namespace MingMo.People.Agency.Living
     {
         internal bool Understands(string effect) => experiences.Any(e => e.Effect == effect);
 
+        internal IReadOnlyList<string> RecognizedEffects(string property, long before, long after)
+        {
+            if (before == after || before < 0 || after < 0 || experiences.Count == 0)
+                return Array.Empty<string>();
+
+            // Resolve the meaning before filtering by the observed change.
+            // Seeing one property cannot disambiguate two uses of a word.
+            return experiences.GroupBy(e => e.Effect, StringComparer.Ordinal)
+                .Where(group => group.Count() == 1).Select(group => group.Single())
+                .Where(e => e.Property == property && !e.Range.Contains(before) && e.Range.Contains(after))
+                .Select(e => e.Effect).OrderBy(effect => effect, StringComparer.Ordinal).ToArray();
+        }
+
         internal Aim Interpretation(long obj, string effect)
         {
             var meanings = experiences.Where(e => e.Effect == effect).Take(2).ToArray();
@@ -37,6 +50,14 @@ namespace MingMo.People.Agency.Living
 
         public bool Understands(string effect) => methods.Understands(effect);
         public Aim Interpretation(long obj, string effect) => methods.Interpretation(obj, effect);
+        public IReadOnlyList<string> RecognizedEffects(string property, long before, long after) =>
+            methods.RecognizedEffects(property, before, after);
+
+        // Called before Notice installs the new observation. No prior reading
+        // means no basis for attributing a change to the work just witnessed.
+        public IReadOnlyList<string> ObservedEffects(long obj, string property, long after) =>
+            seen.TryGetValue((obj, property), out long before)
+                ? RecognizedEffects(property, before, after) : Array.Empty<string>();
 
         public bool Undertake(Utterance own)
         {

@@ -40,21 +40,6 @@ namespace MingMo.Core.People.Living
                     if (!requester.Understands(own.Action) ||
                         Realized(requester.Interpretation(own.Target, own.Action))) kept.Add(reply);
                 }
-
-            // A witness knows neither the private proposal nor the promise
-            // ledger. Only an effect they recognize on a watched object counts.
-            foreach (var witness in people.Values)
-            {
-                if (!Meets(witness, actor) || witness.Body?.Alive == false) continue;
-                var language = witness.Mind.Language;
-                foreach (long obj in receipt.Changes.Select(c => c.Object).Distinct())
-                {
-                    if (!witness.Watched.Contains(obj)) continue;
-                    foreach (var effect in language.ExpectedFrom(actor.Id, obj))
-                        if (Realized(witness.Mind.Interpretation(obj, effect)))
-                            language.WitnessWork(work.Id, now, actor.Id, obj, effect);
-                }
-            }
         }
     }
 }

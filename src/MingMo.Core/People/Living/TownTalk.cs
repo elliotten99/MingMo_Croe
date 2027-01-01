@@ -52,7 +52,7 @@ namespace MingMo.Core.People.Living
             var language = actor.Mind.Language;
             var name = language.Description(aim.Object);
             if (name == null) return;
-            var others = people.Values.Where(p => Meets(actor, p) && language.WouldAsk(p.Id, aim.Effect))
+            var others = people.Values.Where(p => Meets(actor, p) && language.CanApproach(p.Id, aim.Object, aim.Effect))
                 .Take(2).ToArray();
             if (others.Length != 1 || !raised.Add((actor.Id, aim.Object, aim.Effect))) return;
             var line = new Utterance(checked(++lastLine), actor.Id, others[0].Id, now,

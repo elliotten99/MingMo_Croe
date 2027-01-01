@@ -27,9 +27,12 @@ namespace MingMo.People.Agency.Living
         }
 
         Conversation conversation;
+        HashSet<(long Actor, long Target, string Effect)> abilities;
 
         void CopyConversationTo(Listener copy)
         {
+            if (abilities != null)
+                copy.abilities = new HashSet<(long, long, string)>(abilities);
             if (conversation == null) return;
             var next = copy.conversation = new Conversation();
             foreach (var item in conversation.Questions) next.Questions.Add(item.Key, item.Value);
@@ -45,6 +48,26 @@ namespace MingMo.People.Agency.Living
         bool? AnswerAgain(long other, string action) =>
             conversation != null && conversation.Lessons.TryGetValue((other, action, Saying.Clarify), out var lesson)
                 ? lesson.Accepted : (bool?)null;
+
+        // A personally recognized result can precede any conversation.
+        // It says what the other person did here, not what they owe me.
+        public void WitnessAbility(long actor, long target, string effect)
+        {
+            if (actor <= 0 || actor == Person || target <= 0 || string.IsNullOrWhiteSpace(effect)) return;
+            abilities ??= new HashSet<(long, long, string)>();
+            abilities.Add((actor, target, effect));
+        }
+
+        public bool SawAbility(long actor, long target, string effect) =>
+            abilities != null && abilities.Contains((actor, target, effect));
+
+        public bool CanApproach(long other, long target, string effect)
+        {
+            if (other <= 0 || other == Person || target <= 0 || string.IsNullOrWhiteSpace(effect)) return false;
+            if (AskAgain(other, effect).HasValue || experience.ContainsKey((other, effect)))
+                return WouldAsk(other, effect);
+            return SawAbility(other, target, effect);
+        }
 
         public void RememberOwn(Utterance words)
         {

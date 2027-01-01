@@ -73,8 +73,26 @@ namespace MingMo.Core.People.Living
                     var key = (c.Object, c.Property);
                     expired.Remove(key);
                     foreach (var witness in people.Values)
-                        if (witness == actor || witness.Watched.Contains(c.Object) && witness.Body?.Alive != false)
-                            Notice(witness, key, Quantities[key], own: witness == actor ? work.Proposal : null, at: now);
+                    {
+                        long after = Quantities[key];
+                        if (witness == actor)
+                        {
+                            Notice(actor, key, after, own: work.Proposal, at: now);
+                            continue;
+                        }
+                        if (!witness.Watched.Contains(c.Object) || !Meets(witness, actor) ||
+                            witness.Body?.Alive == false) continue;
+
+                        // The witness knows their last impression and the visible
+                        // result, not the operation, its inputs or anyone's plans.
+                        var language = witness.Mind.Language;
+                        foreach (string meaning in witness.Mind.ObservedEffects(c.Object, c.Property, after))
+                        {
+                            language.WitnessAbility(actor.Id, c.Object, meaning);
+                            language.WitnessWork(work.Id, now, actor.Id, c.Object, meaning);
+                        }
+                        Notice(witness, key, after, at: now);
+                    }
                 }
                 CheckUndertakings(now, work, actor);
                 actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);

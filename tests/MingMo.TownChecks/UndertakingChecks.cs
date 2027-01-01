@@ -26,8 +26,54 @@ static class UndertakingChecks
         return weaver.Language.Decide(heard, start, start + 3).Say(32, start, promised);
     }
 
+    static void Recognition(Action<bool, string> check)
+    {
+        var prior = Weaver();
+        prior.Experienced("protect", "layers", 2);
+        prior.Experienced("protect", "layers", 2);
+        prior.Experienced("cool", "heat", new QuantityRange(null, 4, includeUpper: false));
+        prior.Experienced("shield", "layers", 2);
+        prior.Experienced("shield", "thickness", 2);
+        prior.Experienced("fit", "layers", 2);
+        prior.Experienced("fit", "layers", 4);
+        var witness = new Resident(prior);
+        check(witness.RecognizedEffects("layers", 1, 2).SequenceEqual(new[] { "protect", "wrap" }),
+            "distinct meanings survive once each, but an ambiguous word cannot borrow a convenient reading");
+        check(witness.RecognizedEffects("heat", 4, 3).Single() == "cool" &&
+            witness.RecognizedEffects("heat", 3, 4).Count == 0,
+            "a decrease can bring a familiar result across an exclusive boundary");
+        check(witness.RecognizedEffects("layers", 2, 3).Count == 0 &&
+            witness.RecognizedEffects("layers", 2, 2).Count == 0 &&
+            witness.RecognizedEffects("layers", 1, 4).Count == 0 &&
+            witness.RecognizedEffects("Layers", 1, 2).Count == 0,
+            "only a newly reached result on the exact property is recognizable");
+        var novice = new Background(2, "visitor");
+        novice.Language.Learn("wrap", true, true, 2);
+        check(new Resident(novice).RecognizedEffects("layers", 1, 2).Count == 0,
+            "knowing a phrase cannot supply a missing personal observation");
+        check(witness.ObservedEffects(10, "layers", 2).Count == 0 &&
+            witness.ObservedEffects(11, "thickness", 2).Count == 0,
+            "neither a similar roll nor a different measurement supplies the earlier reading");
+        var reversed = new Background(3, "visitor");
+        reversed.Experienced("protect", "layers", 2);
+        reversed.Experienced("wrap", "layers", new QuantityRange(2, 3));
+        var second = new Resident(reversed);
+        second.Notice(11, "layers", 1);
+        var effects = witness.ObservedEffects(11, "layers", 2);
+        check(effects.Count == 2 && effects.SequenceEqual(second.ObservedEffects(11, "layers", 2)) &&
+            witness.ObservedEffects(11, "layers", 2).SequenceEqual(effects),
+            "each person recognizes both purposes independent of teaching order without changing memory");
+        witness.Notice(11, "layers", 2);
+        check(witness.ObservedEffects(11, "layers", 2).Count == 0,
+            "after seeing the result, a second look cannot attribute it again");
+        witness.Notice(11, "layers", 1);
+        check(witness.Consider(0, 1).Concerns.Count == 0,
+            "recognizing another person's work creates no standing interest in the roll");
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        Recognition(check);
         var weaver = new Resident(Weaver());
         var reply = Answer(weaver, requested: 9);
         check(!weaver.Undertake(reply.Prefix(2)) && weaver.Consider(6, 1).Concerns.Count == 0,
