@@ -54,6 +54,8 @@ InquiryChecks.Run(Check);
 TestimonyChecks.Run(Check);
 WitnessChecks.Run(Check);
 ProbeChecks.Run(Check);
+CommitmentChecks.Run(Check);
+DiscriminationChecks.Run(Check);
 TownSaveChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);

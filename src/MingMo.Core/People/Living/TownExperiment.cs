@@ -16,9 +16,10 @@ namespace MingMo.Core.People.Living
                 if (work == null) continue;
                 if (work.Rule.Changes.Any(c => c.Object == obj && c.Property == property) ||
                     work.Rule.Requirements.Any(r => r.Object == obj && r.Property == property) ||
-                    work.Proposal.Probe != null && work.Proposal.Step.Requirements.Any(r =>
-                        r.Object == obj && r.Property == property))
+                    work.Proposal.Probe is Probe probe && probe.Object == obj && probe.Property == property)
                     work.Replaced = true;
+                else if (work.Openings != null)
+                    foreach (var reading in work.Openings.Values) reading.Remove((obj, property));
             }
         }
 
@@ -84,10 +85,11 @@ namespace MingMo.Core.People.Living
                     Quantities.TryGetValue((probe.Object, probe.Property), out long amount))
                     Notice(actor, (probe.Object, probe.Property), amount, own: work.Replaced ? null : work.Proposal, at: now);
             }
-            if (work.ObservedStart && !work.Replaced && actor.Body?.Alive != false && !actor.Blind && work.Began == work.From &&
+            if (work.Openings != null && work.Openings.TryGetValue(actor, out var opening) &&
+                !work.Replaced && actor.Body?.Alive != false && !actor.Blind && work.Began == work.From &&
                 now - work.From == work.Rule.Seconds && work.Participants.All(actor.Watched.Contains) &&
                 motions.TryGetValue(work.Kind, out var motion))
-                actor.Mind.ObserveOwnMotion(work.Proposal, work.Id, motion, now - work.From);
+                actor.Mind.ObserveOwnMotion(work.Proposal, work.Id, motion, now - work.From, opening);
         }
     }
 }

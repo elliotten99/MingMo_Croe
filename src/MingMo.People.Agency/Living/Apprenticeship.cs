@@ -32,7 +32,8 @@ namespace MingMo.People.Agency.Living
         // A demonstrated difference gives no evidence about other ingredients,
         // tolerances, duration of the effect, or the right to perform the work.
         public long? ObserveMotion(long witness, string motion, long seconds,
-            IReadOnlyList<(long Object, string Property, long Before, long After)> visible)
+            IReadOnlyList<(long Object, string Property, long Before, long After)> visible,
+            IReadOnlyDictionary<(long Object, string Property), long> opening = null)
         {
             if (witness <= 0 || seconds <= 0 || string.IsNullOrWhiteSpace(motion) ||
                 visible == null || visible.Count == 0) return null;
@@ -57,7 +58,7 @@ namespace MingMo.People.Agency.Living
                     !seen.TryGetValue(key, out long before) || before != c.Before) return null;
                 understood |= RecognizedEffects(c.Property, c.Before, c.After).Count != 0;
             }
-            RememberContrast(witness, motion, seconds, changes, false);
+            RememberContrast(witness, motion, seconds, changes, false, opening: opening);
             if (!understood) return null;
 
             foreach (var op in imitations.Values)

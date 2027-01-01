@@ -49,17 +49,22 @@ namespace MingMo.Core.People.Living
                 !motions.ContainsKey(work.Kind)) return;
             var actor = people[work.Actor];
             var probe = work.Proposal.Probe;
-            work.ObservedStart = !actor.Blind && work.Participants.All(actor.Watched.Contains) &&
-                work.Rule.Changes.All(c => actor.Mind.MatchesSight(c.Object, c.Property,
-                    Quantities[(c.Object, c.Property)])) &&
-                (probe == null || Quantities.TryGetValue((probe.Object, probe.Property), out long initial) &&
-                    initial == probe.Before && actor.Mind.MatchesSight(probe.Object, probe.Property, initial));
+            var parts = work.Participants.ToHashSet();
+            var fields = Quantities.Where(q => parts.Contains(q.Key.Object)).ToArray();
             foreach (var observer in people.Values)
             {
-                if (!Watching(observer, work, now)) continue;
-                (work.Observers ??= new List<Inhabitant>()).Add(observer);
-                work.Opening ??= work.Rule.Changes.ToDictionary(c => (c.Object, c.Property),
-                    c => Quantities[(c.Object, c.Property)]);
+                if (observer.Blind || (observer == actor
+                    ? !parts.All(actor.Watched.Contains) : !Watching(observer, work, now))) continue;
+                // Freeze each person's own readings. A later look may supply
+                // a result but can never reconstruct the start of a trial.
+                var opening = fields.Where(q => observer.Mind.MatchesSight(q.Key.Object, q.Key.Property, q.Value))
+                    .ToDictionary(q => q.Key, q => q.Value);
+                if (!work.Rule.Changes.All(c => opening.ContainsKey((c.Object, c.Property)))) continue;
+                if (observer == actor && probe != null &&
+                    (!opening.TryGetValue((probe.Object, probe.Property), out long initial) ||
+                        initial != probe.Before)) continue;
+                work.Openings ??= new Dictionary<Inhabitant, Dictionary<(long, string), long>>();
+                work.Openings.Add(observer, opening);
             }
         }
 
@@ -69,19 +74,23 @@ namespace MingMo.Core.People.Living
             foreach (var actor in people.Values)
             {
                 var work = actor.Work;
-                work?.Observers?.RemoveAll(p => !Watching(p, work, now));
+                if (work?.Openings == null) continue;
+                foreach (var observer in work.Openings.Keys.ToArray())
+                    if (observer != actor && !Watching(observer, work, now)) work.Openings.Remove(observer);
             }
         }
 
         void ObserveResult(Work work, long now)
         {
-            if (work.Observers == null || work.Replaced) return;
-            var visible = work.Rule.Changes.Select(c => (c.Object, c.Property,
-                Before: work.Opening[(c.Object, c.Property)], After: Quantities[(c.Object, c.Property)])).ToArray();
-            foreach (var observer in work.Observers)
+            if (work.Openings == null || work.Replaced) return;
+            foreach (var entry in work.Openings)
             {
-                if (observer.Body?.Alive == false) continue;
-                var handle = observer.Mind.ObserveMotion(work.Id, motions[work.Kind], now - work.From, visible);
+                var observer = entry.Key;
+                if (observer.Id == work.Actor || observer.Body?.Alive == false || observer.Blind) continue;
+                var visible = work.Rule.Changes.Select(c => (c.Object, c.Property,
+                    Before: entry.Value[(c.Object, c.Property)], After: Quantities[(c.Object, c.Property)])).ToArray();
+                var handle = observer.Mind.ObserveMotion(work.Id, motions[work.Kind], now - work.From,
+                    visible, entry.Value);
                 if (handle.HasValue) imitations[(observer.Id, handle.Value)] = work.Process;
             }
         }

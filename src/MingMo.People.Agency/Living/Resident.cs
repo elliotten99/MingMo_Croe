@@ -495,7 +495,24 @@ namespace MingMo.People.Agency.Living
                 }
                 TryWindow(limit);
             }
-            if (ways.Count == 0) return Explore(now, until, aims, needs);
+            if (ways.Count == 0) return Explore(now, until, aims, needs, ways);
+
+            // An experiment can precede known work only when doing the
+            // known work first would lose the chance, and FitsProbe has
+            // already protected the time and inputs needed afterwards.
+            if (contrasts.Count != 0 && aims.Any(x => closes.ContainsKey((x.Object, x.Property)) &&
+                !ways.Any(w => w.Aim.Key == x.Key)))
+            {
+                var unresolved = aims.Where(x => !ways.Any(w => w.Aim.Key == x.Key)).ToArray();
+                var attempt = Explore(now, until, unresolved, needs, ways);
+                if (attempt.Probe?.Discriminates == true &&
+                    closes.TryGetValue((attempt.Probe.Object, attempt.Probe.Property), out long end))
+                {
+                    long slack = end - now - (attempt.Step.Seconds - Credit(attempt.Step.Id));
+                    if (ways.All(w => w.Route.First.Seconds - Credit(w.Route.First.Id) > slack))
+                        return attempt;
+                }
+            }
 
             bool pair = timeSensitive && ways.Select(w => w.Aim.Key).Distinct().Count() == 2;
             if (pair && alternativesToCheck != null && !Timing.NextJoint(now, scheduled, seen).HasValue)
