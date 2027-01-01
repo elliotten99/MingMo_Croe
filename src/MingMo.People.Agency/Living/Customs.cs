@@ -61,9 +61,23 @@ namespace MingMo.People.Agency.Living
             Operation.Text(purpose);
             Operation.Text(role);
             Operation.Text(method);
-            if (!witnessed.Add(source) || !present || blocked || !autonomous || !effective.HasValue ||
+            if (!Witness(source) || !present || blocked || !autonomous || !effective.HasValue ||
                 (automatic && effective.Value)) return false;
+            Observe(day, trigger, purpose, role, place, method, effective.Value, deliberate);
+            return true;
+        }
 
+        // A receipt is witnessed once, even when the person tested its
+        // effects against several concerns at the same time.
+        internal bool Witness(long source)
+        {
+            if (source <= 0) throw new ArgumentOutOfRangeException(nameof(source));
+            return witnessed.Add(source);
+        }
+
+        internal void Observe(long day, string trigger, string purpose, string role,
+            long place, string method, bool effective, bool deliberate)
+        {
             Evidence Local(string name)
             {
                 var key = (trigger, purpose, role, place, name);
@@ -71,10 +85,10 @@ namespace MingMo.People.Agency.Living
                 return entry;
             }
 
-            if (!effective.Value)
+            if (!effective)
             {
                 Local(method).Suspend();
-                return true;
+                return;
             }
 
             // Only a deliberate, effective alternative is evidence of leaving
@@ -83,7 +97,6 @@ namespace MingMo.People.Agency.Living
                 foreach (string old in Recall(trigger, purpose, role, place))
                     if (old != method) Local(old).Depart(day);
             Local(method).Confirm(day);
-            return true;
         }
 
         public IReadOnlyList<string> Recall(string trigger, string purpose, string role, long place)

@@ -122,7 +122,7 @@ namespace MingMo.People.Agency.Living
         readonly Customs habits = new Customs();
         sealed class Trial
         {
-            internal long Source;
+            internal HashSet<(string Trigger, string Purpose)> Shared;
             internal Aim Goal;
             internal string Opening;
             internal bool Automatic, Switched;
@@ -497,17 +497,25 @@ namespace MingMo.People.Agency.Living
 
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened, long? at)
         {
+            if (day < 0 || place <= 0) throw new ArgumentOutOfRangeException();
+            if (!habits.Witness(source)) return;
             var step = proposal.Step;
             paused = null;
             paid = 0;
             if (!happened) { blocked[step.Id] = step; return; }
             if (at.HasValue) RememberDurations(proposal, at.Value);
+            // The same opening can support two distinct purposes. Keep its
+            // evidence together even if the later steps finish on different days.
+            HashSet<(string, string)> shared = null;
             foreach (var aim in proposal.Concerns)
             {
                 var key = aim.Key;
                 if (!proposal.Continuing.Contains(aim) || !begun.TryGetValue(key, out var trial))
-                    begun[key] = trial = new Trial { Source = source, Goal = aim, Opening = step.Name,
+                {
+                    if (proposal.Concerns.Count > 1) shared ??= new HashSet<(string, string)>();
+                    begun[key] = trial = new Trial { Shared = shared, Goal = aim, Opening = step.Name,
                         Automatic = proposal.Automatic, Switched = proposal.DeliberateSwitch };
+                }
                 foreach (var observed in proposal.Observed)
                     trial.Progress[observed.Key] = observed.Value;
                 if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
@@ -516,8 +524,10 @@ namespace MingMo.People.Agency.Living
                 // The physical operation may have succeeded while its expected
                 // benefit did not. This differs from a blocked attempt.
                 if (!reached) blocked[step.Id] = step;
-                habits.Record(trial.Source, day, aim.Property, aim.Effect, role, place, trial.Opening,
-                    reached, automatic: trial.Automatic, deliberate: trial.Switched);
+                bool fresh = trial.Shared == null || trial.Shared.Add((aim.Property, aim.Effect));
+                if (!reached || (fresh && !trial.Automatic))
+                    habits.Observe(day, aim.Property, aim.Effect, role, place, trial.Opening,
+                        reached, trial.Switched);
                 begun.Remove(key);
             }
         }

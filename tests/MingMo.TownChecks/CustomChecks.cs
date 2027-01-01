@@ -1,11 +1,14 @@
 using System;
 using System.Linq;
+using MingMo.Core;
+using MingMo.Core.People.Living;
 using MingMo.People.Agency.Living;
 
 static class CustomChecks
 {
     public static void Run(Action<bool, string> check)
     {
+        Shelter(check);
         var c = new Customs();
         bool Has(string method = "press", string role = "keeper", long place = 1) =>
             c.Recall("leak", "retain", role, place).Contains(method);
@@ -50,5 +53,54 @@ static class CustomChecks
         c.Record(18, 11, "leak", "retain", "keeper", 2, "press", false);
         check(!Has(place: 2) && Has(place: 4), "One exception cannot erase other places' earlier contrast");
         check(!new Customs().Recall("leak", "retain", "keeper", 1).Any(), "Evidence belongs to one actor");
+    }
+
+    // One mat can stop both draught and rain. The next day can supply
+    // new evidence. Two uses of the mat on one day cannot do so.
+    static void Shelter(Action<bool, string> check)
+    {
+        const long day = World.SecondsPerDay;
+        foreach (bool reverse in new[] { false, true })
+        foreach (bool sameDay in new[] { true, false })
+        foreach (string lost in new[] { "cover", "screen" })
+        {
+            var t = new TownOpening();
+            var p = new Background(1, "keeper");
+            p.ExpectTime(0, 3 * day);
+            p.Care("dry");
+            p.Care("warm");
+            var enough = new QuantityRange(1, null);
+            if (reverse) p.Experienced("warm", "screen", enough);
+            p.Experienced("dry", "cover", enough);
+            if (!reverse) p.Experienced("warm", "screen", enough);
+            var mat = new Operation(1, "hang", 3).Change(4, "cover", 1).Change(4, "screen", 1);
+            var board = new Operation(2, "brace", 3).Require(4, "wood", 1).Change(4, lost, 1);
+            foreach (var op in new[] { mat, board })
+            {
+                t.Define(op, 1);
+                p.Learned(op);
+            }
+            t.Add(p, "keeper", 1);
+            t.Put(4, 1, "wood", 0);
+            foreach (string prop in new[] { "cover", "screen" })
+            {
+                t.Put(4, 1, prop, 0);
+                t.Change(sameDay ? 20 : day, 4, prop, 0);
+            }
+            t.Look(0, 1, 4);
+            t.Look(sameDay ? 20 : day, 1, 4);
+            t.Look(2 * day, 1, 4);
+            t.Change(2 * day, 4, "wood", 1);
+            t.Change(2 * day, 4, lost, 0);
+            var world = Game.OpenWorld(new WorldOptions { StartYear = 1627 });
+            var log = world.OpenTown(t);
+            world.AdvanceToSecond(2 * day + 3);
+            check(log.Receipts.Count(r => r.Until < 2 * day && r.Operation == 1 && r.Outcome == Result.Done) == 2,
+                "the keeper successfully covered both needs twice");
+            var next = log.Proposals.Single(r => r.At == 2 * day).Intent;
+            check(sameDay ? next.Step == null && log.Worked(1) == 6 :
+                next.Automatic && next.Step?.Id == 1 && log.Worked(1) == 9 && log.Quantity(4, lost) == 1,
+                "one receipt can attest to both purposes without creating another day of practice");
+        }
     }
 }
