@@ -55,6 +55,7 @@ namespace MingMo.Core.Spatial
             header.Text["links"] = "textual_mentions_not_seats_routes_or_boundaries";
             header.Text["dating"] = "inferred_nominal_parent_whole_gregorian_years";
             header.Text["snapshot"] = "MingAdmin/20261230";
+            header.Text["core_places_sha256"] = AdministrativeIndex.Digest;
             header.Text["units_sha256"] = Sources.UnitsHash;
             header.Text["points_sha256"] = Sources.PointsHash;
             header.Text["periods_sha256"] = Sources.PeriodsHash;
@@ -96,9 +97,8 @@ namespace MingMo.Core.Spatial
             {
                 if (!pair.Key.StartsWith("site/", StringComparison.Ordinal)) continue;
                 var site = pair.Value;
-                var unit = Mention(pair.Key, site);
-                if (unit == null) continue;
-                var key = Prefix + unit.Id;
+                string key = site.S("administrative_mention");
+                if (key == "") continue;
                 var row = view.Rows[key];
                 row.Text.Add("atlas_site", pair.Key);
                 row.Text.Add("gazetteer", site.S("gazetteer"));
@@ -111,42 +111,21 @@ namespace MingMo.Core.Spatial
             return view;
         }
 
-        private static Unit Mention(string key, Record site)
-        {
-            string term = site.S("gazetteer");
-            // Explicitly resolve the two Tongzhous by the existing Shuntian
-            // group. Other ambiguous and non-matching terms remain unlinked.
-            if (key == "site/tongzhou" && term == "40/通州" && site.S("group") == "shuntian")
-                return Sources.Units["mingshi.dili.40.0009"];
-            // In these six entries the atlas locator includes a bearing in
-            // the prefecture's text. Do not strip arbitrary direction suffixes.
-            term = term switch
-            {
-                "40/吳江府東南" => "40/吳江",
-                "40/崑山府東" => "40/崑山",
-                "40/常熟府北" => "40/常熟",
-                "40/嘉定府東" => "40/嘉定",
-                "40/青浦府西北" => "40/青浦",
-                "40/上海府東北" => "40/上海",
-                _ => term
-            };
-            return Sources.Mentions.TryGetValue(term, out var unit) ? unit : null;
-        }
-
         private static void DescribeTime(Record row, Unit u, int? year)
         {
             // A window is evidence for one parent only. Absence of a window
             // neither activates the compilation parent nor proves extinction.
             row.Text["status"] = u.Level == 1 ? "derived_root" : "pending";
+            string parent = AdministrativeIndex.Find(u.Id).ParentIn(year ?? 0);
             foreach (var p in u.Periods)
             {
                 if (p.Status != "inferred")
                     row.Text["status"] = p.Status;
                 else
                 {
-                    if (!year.HasValue || !p.Covers(year.Value)) continue;
+                    if (parent == "" || !p.Covers(year.Value)) continue;
                     row.Text["status"] = "inferred";
-                    row.Text["effective_parent"] = Prefix + p.Parent;
+                    row.Text["effective_parent"] = Prefix + parent;
                     row.Numbers["first_year"] = p.First.Value;
                     row.Numbers["last_year"] = p.Last.Value;
                 }
@@ -176,8 +155,12 @@ namespace MingMo.Core.Spatial
         /// (including historical names) to its cross-referenced units.</summary>
         public static DomainState ReadAdministration(this World world, long asOf, string query, PlaceNames names = null)
         {
+            return SelectAdministration(world.ReadAdministrativeHistory(asOf, names), query);
+        }
+
+        internal static DomainState SelectAdministration(DomainState history, string query)
+        {
             if (string.IsNullOrWhiteSpace(query)) throw new ArgumentException("Missing administrative query.");
-            var history = world.ReadAdministrativeHistory(asOf, names);
             var rows = history.Rows;
             var result = new DomainState();
             var header = rows["administration"];
@@ -227,7 +210,10 @@ namespace MingMo.Core.Spatial
                     hits.UnionWith(anchor.Refs.Where(r => r.StartsWith(Prefix, StringComparison.Ordinal)));
                 if (filter != "")
                 {
-                    if (hits.Count != 1) throw new ArgumentException("Use one qualified administrative ID or source path.");
+                    // A reference group is never one administrative unit, even if
+                    // only one of its sites currently has a textual match.
+                    if (term.StartsWith("region/", StringComparison.Ordinal) || hits.Count != 1)
+                        throw new ArgumentException("Use one qualified administrative ID or source path.");
                     string id = hits.Single();
                     hits.Clear();
                     if (filter == "children") hits.UnionWith(rows[id].Refs);

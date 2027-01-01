@@ -68,6 +68,8 @@ foreach (var (label, path, region) in new[] { ("苏州府", "南京/蘇州府", 
 Check(Find(world, "四川").Single() == "四川" && Find(world, "两广").Length == 0 &&
       Find(world, "region/lingnan").Contains("廣東/廣州府"), "group label mistaken for its hub");
 Reject(() => Find(world, "parent:通州"));
+Check(Find(world, "region/southwest").Length == 1, "expected a single textual match");
+Reject(() => Find(world, "effective-parent:region/southwest"));
 Reject(() => Find(world, "children:西安"));
 Reject(() => Find(world, "通州", 1));
 Reject(() => Find(world, "通州", -1));
@@ -85,6 +87,8 @@ world.AdvanceToSecond(7201);
 var aliases = new PlaceNames();
 aliases.Add("site/songjiang", 7201, "test-alias", "check");
 string saved = world.Save();
+Check(world.ReadAdministrativeTransport("test-alias", aliases).Rows["site/songjiang"].S("label") == "test-alias",
+      "live transport label differs from query cut");
 Check(Find(world, "test-alias", 7200, aliases).Length == 0 &&
       Find(world, "test-alias", 7201, aliases).Single() == "南京/松江府", "name cut");
 Check(saved == world.Save() && Find(Game.Restore(saved), "松江府", 7201).Single() == "南京/松江府",
@@ -95,6 +99,7 @@ for (int year = 1627; year <= 1644; year++)
 {
     var w = Game.OpenNew(new WorldOptions { StartYear = year }, Game.WorldBaseline);
     var cut = w.ReadAdministrativeHistory(0);
+    RuntimePlaceChecks.CheckCut(w, year, cut);
     var table = cut.Rows;
     Check(table["administration"].S("gregorian_date") == (year == 1644 ? "1644-12-01" : $"{year}-01-01"), "epoch");
     var active = Units(cut).Where(r => r.S("status") == "inferred").ToList();
@@ -117,3 +122,5 @@ Check(unitYears == 1711, "coverage changed");
 Console.WriteLine($"PASS MingAdmin 2008 units, 805 references, 18 openings, {unitYears} inferred unit-years");
 
 TransportChecks.Run();
+
+RuntimePlaceChecks.Run();

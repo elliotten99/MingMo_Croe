@@ -11,7 +11,8 @@ namespace MingMo.Core.Spatial
         public static DomainState ReadAdministrativeTransport(this World world, string query, PlaceNames names = null)
         {
             // The live map cannot answer historical closure queries. Use one current cut for both reads.
-            var view = world.ReadAdministration(world.ElapsedSeconds, query, names);
+            var history = world.ReadAdministrativeHistory(world.ElapsedSeconds, names);
+            var view = WorldAdministration.SelectAdministration(history, query);
             var map = world.ReadWorldMap().Rows;
             var header = view.Row("transport");
             header.Text["access"] = "observer_only";
@@ -31,7 +32,8 @@ namespace MingMo.Core.Spatial
             foreach (string id in sites)
             {
                 var site = view.Row(id);
-                foreach (string key in new[] { "label", "gazetteer", "basis", "role" })
+                site.Text["label"] = history.Rows[id].S("label");
+                foreach (string key in new[] { "gazetteer", "basis", "role" })
                     site.Text[key] = map[id].S(key);
             }
 
@@ -60,6 +62,7 @@ namespace MingMo.Core.Spatial
                 edge.Text["origin_site"] = "site/" + start;
                 edge.Text["destination_site"] = "site/" + end;
                 edge.Numbers["disrupted"] = line.N("disrupted");
+                edge.Numbers["quote_eligible"] = line.N("quote_eligible");
                 edge.Refs.AddRange(line.Refs);
                 segments.UnionWith(line.Refs);
                 // A segment is shared by both directions. Follow the actual ordered links

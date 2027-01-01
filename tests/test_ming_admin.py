@@ -1,10 +1,14 @@
 import unittest
 
+from tools.ming_admin import runtime
 from tools.ming_admin.check import HERE, inputs, read, validate, validate_periods
 from tools.ming_admin.transport import pairs, project
 
 
 class MingAdminChecks(unittest.TestCase):
+    def test_core_index(self):
+        self.assertEqual(runtime.generate(), runtime.TARGET.read_text(encoding="utf-8"))
+
     def test_snapshot(self):
         units = validate(*inputs())
         self.assertEqual(2008, len(units))

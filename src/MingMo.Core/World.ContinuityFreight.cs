@@ -15,6 +15,7 @@ namespace MingMo.Core
         // short ledger tracks only unfinished trips and this month's deliveries.
         private Record DispatchFreight(FlowPool pool,int day)
         {
+            ValidateFreightPath(state,pool);
             bool local=pool.Route.Count==0;
             var row=new Record {
                 Text={["state"]="in_transit",["edge"]=local?"":pool.Route[0],
@@ -49,6 +50,7 @@ namespace MingMo.Core
                         continue;
                     }
                     var pool=closed.FlowPools[old.Refs[0]];
+                    ValidateFreightPath(closed,pool);
                     var row=EnvironmentRules.CloneRecord(old);
                     plan.Rows.Add(pair.Key,row);
                     string edge=row.S("edge");
@@ -238,6 +240,7 @@ namespace MingMo.Core
                    pool.Origin!=row.S("origin") || pool.Destination!=row.S("destination") ||
                    pool.Kind!=row.S("kind") || row.N("leg")<0 || row.N("leg")>pool.Route.Count)
                     throw new InvalidDataException("Invalid freight ticket");
+                ValidateFreightPath(state,pool);
                 if(atlas!=null && pool.Kind=="migration" && (row.N("charter_units")<pool.Load ||
                    !frame.Rows.TryGetValue(FreightLine+row.S("passage_lead"),out var leader) ||
                    leader.N("elapsed_seconds")!=row.N("elapsed_seconds") ||

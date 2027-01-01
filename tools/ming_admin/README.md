@@ -2,6 +2,23 @@
 
 [原表及授权范围](20261230/SOURCES.md)　·　[年段证据](periods.csv)　·　[World 查询实现](../../src/MingMo.Geography/WorldAdministration.cs)
 
+## 正式世界的地点与账户
+
+正式连续世界（`daily-world-v5`）从 [Core 地点索引](../../src/MingMo.Core/Spatial/AdministrativeIndex.cs)读取 2,008 个稳定 ID、汇编上级、分年推定上级和 94 个图册文字对应。`AdministrativeIndex.Find(id)` 接受原始单位 ID。`SourceParent` 保留汇编关系，`ParentIn(year)` 在没有该年推定时返回空串。索引由 `python -B tools/ming_admin/runtime.py --write` 从批准的事实表、年段和图册检索词生成，不含今地坐标。纯 Core 宿主无需加载查询程序集或外部表。
+
+`Game.OpenWorld` 与 `Game.OpenNew(options, Game.WorldBaseline)` 在开局副本中解析 `BlockedRoutes` 和 `v5/debt/*` 的 `from`、`to`、`route`。可以继续使用原地区键，或在下表年段用 `admin/` 加单位 ID。只有直接对应已有地区账户的四府可用。上级、子单位、经过站和聚合地区枢纽均不继承账户。
+
+| 府 | 输入 | 地区键 | 可解析的公历年 |
+|---|---|---|---|
+| 顺天 | `admin/mingshi.dili.40.0001` | `shuntian` | 1627–1643 |
+| 苏州 | `admin/mingshi.dili.40.0240` | `suzhou` | 1627–1643 |
+| 松江 | `admin/mingshi.dili.40.0249` | `songjiang` | 1627–1643 |
+| 西安 | `admin/mingshi.dili.42.0694` | `xian` | 1627–1642 |
+
+`opening.ServiceAddress(address)` 分开返回原地区、图册接入点、开局府和站点文字对应。`World.ReadMapRoute` 按当前秒的公历年解析两端，随后沿原有服务查封闭、停用图段和线路限额。报价不预留运力。开局已指认的债务和封路保存原地区键，年段届满后仍按原票履行。新请求缺少年段时拒绝使用该府 ID，原地区键继续有效。
+
+`World` 开局核对地区、持户和服务链。发运、逐日推进和恢复时按持户的账户所在地核对有向行程。交易和维修采购发货时还核对回款路径，不预授返程运力。同地交接可无行程，仍须等交割。地图和地点史中的 `administrative_mention`、`nominal_parent`、`prefecture` 分别表示文字对应、当时推定上级和有据的府账户。地图 `route/freight/*` 以 `origin_`、`destination_` 分列持户、地区、接入点及发运时有据的府。人口、财产、所有权与在途负担沿用原账。
+
 ## 查询
 
 从仓库根目录构建 Release CLI。命令中的 0 是自开局起的第 0 秒。载档回看时，指定的秒须已到达。
@@ -9,6 +26,7 @@
 ```sh
 dotnet build -c Release src/MingMo.Cli
 cli=src/MingMo.Cli/bin/Release/net8.0/MingMo.Cli.dll
+dotnet "$cli" --whole --start-year 1627 --region-route admin/mingshi.dili.40.0240 admin/mingshi.dili.40.0249
 dotnet "$cli" --whole --start-year 1627 --admin 0 苏州府
 dotnet "$cli" --whole --start-year 1627 --admin-transport 苏州府
 dotnet "$cli" --whole --start-year 1627 --admin-transport 南京/揚州府/通州
@@ -33,7 +51,7 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 - `mingshi.dili.40.0240`、`admin/mingshi.dili.40.0240`、`南京/蘇州府` 均定位同一单位。路径使用原表字形。重名不去重，例如 `通州` 对应京师和南京两条路径。裸名合并原表名、地点现名和曾用名。四个重点府可用正式区名苏州府、松江府、西安府、顺天府。没有全表繁简转换。
 - `site/tongzhou` 借原站点的顺天分组消歧。`region/suzhou` 返回整个工程组中有文本关联的单位。区域与行政隶属独立，例如耀州可关联西北边区站点，原书路径仍在西安府下。裸区域名“两广”不指广州府。
 - `level:府`、`level:直隶州`、`level:属州`、`level:县`、`level:特殊建制`、`level:省级` 按汇编类型筛选。15 个根连接两京十三司。另有 162 府、28 直隶州、232 属州、1,173 县和 398 项特殊建制，包括 6 个上级为特殊建制的属州。
-- `parent:` 与 `children:` 查询汇编的直接关系，对应单位的 `Text.source_parent` 与 `Refs`。`effective-parent:` 和 `effective-children:` 只循 `Text.effective_parent`。四种关系操作都要求输入唯一，遇同名请用原路径或 ID。有效上级改变时 `Text.path` 仍是来源索引。没有可用关系时返回空集合。
+- `parent:` 与 `children:` 查询汇编的直接关系，对应单位的 `Text.source_parent` 与 `Refs`。`effective-parent:` 和 `effective-children:` 只循 `Text.effective_parent`。四种关系操作都要求输入唯一。工程区 `region/` 只能反查文字关联，不能作为父子关系的主体。遇同名请用原路径或 ID。有效上级改变时 `Text.path` 仍是来源索引。没有可用关系时返回空集合。
 - `status:` 可取 `derived_root`（派生根）、`inferred`（在该年可采用的名义隶属推定）、`historical_only`（仅历史参考）、`pending`（待核）。未收录、期限外和证据冲突均不填当期上级。无命中不证明历史上不存在。
 
 ## 州府与图册交通
@@ -45,7 +63,7 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 | `admin/单位ID` | 仅沿已审定的 `atlas_site` 文字对应查图。派生根和特殊建制不按名称挂点。没有对应时保留行政行，交通为空 |
 | `site/点ID` | `Refs` 列出该点的相邻图段。不同方式可共用起迄点，须保留段 ID |
 | `segment/段ID` | `a`、`b` 为图册点 ID。保留双向方式、模型长度与当秒封航标志。`Refs` 仅列本次命中的有向行程 |
-| `edge/有向行程ID` | `Refs` 为从起点到终点的全部图段，顺序与原图册一致。完整行程可包含所查地点之外的段 |
+| `edge/有向行程ID` | `Refs` 为从起点到终点的全部图段，顺序与原图册一致。完整行程可包含所查地点之外的段。`quote_eligible` 按当秒停运和该方向发运地的线路限额判断能否参加路线报价，不承诺订位 |
 | `visit/edge/有向行程ID/序位` | 序位从 0 开始，区分起点、过境和终点。`incoming`、`outgoing` 分别指前后图段，端点一侧留空 |
 
 例如查苏州府可见 6 个相邻段，其中 2 个为支线。苏州至无锡的运河与公路各自保留。查吴江可见 4 个相邻支线段，经过这里的既有有向服务为 0。查通州保留京师与南京两条行政记录，仅顺天府一条有既有图册对应。缺少图册对应不能证明历史断路。图册中的经过记录不证明古站位置、驿程、通行权或可订运力。
@@ -149,6 +167,7 @@ C# 调用 `Game.UpgradeGeography(saved, out options, out receipt)`。先按原�
 
 ```sh
 python -B tools/ming_admin/check.py
+python -B tools/ming_admin/runtime.py
 python -B -m unittest discover -s tests -p test_ming_admin.py
 dotnet run -c Release --project tests/MingMo.GeographyChecks
 python -B tools/core_check.py core

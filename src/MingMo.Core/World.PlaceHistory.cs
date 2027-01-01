@@ -101,7 +101,7 @@ namespace MingMo.Core
                 var region=history.Row("region/"+pair.Key);
                 region.Text["label"]=pair.Value.Label;
                 region.Text["basin"]=pair.Value.Basin;
-                region.Text["access_site"]=atlas.Hubs[pair.Key];
+                region.Text["access_site"]=servicePlaces[pair.Key].AccessSite;
                 Begin(pair.Key,"legal_polity",pair.Value.LegalPolity);
                 Begin(pair.Key,"controller",pair.Value.Controller);
                 Begin(pair.Key,"collector",pair.Value.Controller);
@@ -121,6 +121,7 @@ namespace MingMo.Core
                     if(role!=null)Begin(fact.Subject,role,fact.S("polity"),batch,fact);
                 }
             }
+            BindMapPlaces(history,asOf);
             names?.Apply(history,asOf);
             return history;
         }

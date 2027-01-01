@@ -101,6 +101,7 @@ namespace MingMo.Core
             Continuity.PriorGrain.Configure(o,options);
             OpeningEvidence.Apply(o);
             History.ValidateOptions(o,options);
+            if(Game.ReadBaseline(options)==Game.WorldBaseline)Spatial.AdministrativeIndex.ValidateOpening(o);
             return o;
         }
 

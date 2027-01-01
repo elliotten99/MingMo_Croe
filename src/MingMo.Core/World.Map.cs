@@ -67,7 +67,7 @@ namespace MingMo.Core
                 var a=state.Accounts[id];
                 row.Text["label"]=p.Value.Label;
                 row.Text["basin"]=p.Value.Basin;
-                row.Text["access_site"]=reference.Hubs[id];
+                row.Text["access_site"]=servicePlaces[id].AccessSite;
                 row.Text["legal_polity"]=legal.LegalPolity;
                 row.Text["controller"]=legal.Controller;
                 row.Text["collector"]=legal.Collector;
@@ -113,7 +113,9 @@ namespace MingMo.Core
                 edge.Numbers["model_movement_seconds"]=plan.Seconds;
                 edge.Numbers["model_handover_seconds"]=plan.Slack;
                 edge.Numbers["closed_at_entry"]=IsClosed(p.Key,ElapsedSeconds)?1:0;
-                edge.Numbers["disrupted"]=MapDisrupted(p.Key)?1:0;
+                bool disrupted=MapDisrupted(p.Key);
+                edge.Numbers["disrupted"]=disrupted?1:0;
+                edge.Numbers["quote_eligible"]=CanQuoteService(p.Key,disrupted)?1:0;
                 edge.Numbers["capacity_bonus"]=state.CapacityBonus.TryGetValue(p.Key,out long gain)?gain:0;
                 long start=0;
                 foreach(var step in plan.Steps)
@@ -125,11 +127,18 @@ namespace MingMo.Core
                 }
             }
             ReadSectionBookings(result,closed);
+            BindMapPlaces(result,ElapsedSeconds);
+            BindMapFreight(result);
             return result;
         }
 
         private bool MapDisrupted(string id) => IsClosed(id,ElapsedSeconds) ||
             (atlas!=null && atlas.Routes[id].Steps.Any(s=>SegmentStopped(s.Link,ElapsedSeconds)));
+
+        // Use each direction's own issuing office, not the opposite side of
+        // the shared corridor. A quote does not reserve staff or grant passage.
+        private bool CanQuoteService(string edge,bool disrupted) =>
+            !disrupted && LineLimit(edge,LatestClose)>0;
 
         // The shortest currently open service route. It is a diagnostic
         // quote, with neither foreknowledge of closures nor a claim on seats.
@@ -138,10 +147,13 @@ namespace MingMo.Core
             RequireWorldClock();
             var model=Atlas.Reference;
             model.Match(opening);
+            int year=PlaceYear(ElapsedSeconds);
+            from=AdministrativeIndex.Account(from,year);
+            to=AdministrativeIndex.Account(to,year);
             if(!opening.Regions.ContainsKey(from) || !opening.Regions.ContainsKey(to))
                 throw new ArgumentException("Unknown regional account");
             var network=new Economy.Roads(opening.Routes.Values
-                .Where(r=>!MapDisrupted(r.Id) && LineLimit(r.Id,LatestClose)>0)
+                .Where(r=>CanQuoteService(r.Id,MapDisrupted(r.Id)))
                 .Select(r=>(r.Id,r.Origin,r.Destination,r.TravelDays)));
             var path=network.Find(from,to);
             var read=Itinerary("unreserved_service",from,to,path);

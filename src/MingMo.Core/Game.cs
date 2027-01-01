@@ -53,6 +53,9 @@ namespace MingMo.Core
                 // Itineraries belong to the V5 clock, independently of which
                 // optional ledgers a host enables. Restore never takes this path.
                 SetDefault(options,Spatial.Atlas.Option,"enabled",1);
+                // Resolve only explicit administrative addresses at the opening cut.
+                // Saving canonical IDs keeps the scenario, booking path and receipts identical.
+                World.BindOpeningAddresses(options);
             }
             if(versionedProfile==QualificationBaseline || IsEmploymentBaseline(options))
             {

@@ -14,7 +14,6 @@ namespace MingMo.Core.Spatial
     {
         internal static readonly AdministrativeSources Instance = new AdministrativeSources();
         internal readonly SortedDictionary<string, Unit> Units = new SortedDictionary<string, Unit>(StringComparer.Ordinal);
-        internal readonly Dictionary<string, Unit> Mentions = new Dictionary<string, Unit>(StringComparer.Ordinal);
         internal readonly string UnitsHash, PointsHash, PeriodsHash;
 
         internal sealed class Unit
@@ -130,11 +129,16 @@ namespace MingMo.Core.Spatial
                 }
             }
 
-            // A reference in the same volume is a textual cross-reference only.
-            // No spatial joins, range guesses, or inheritance via a parent.
-            foreach (var group in Units.Values.Where(u => u.Level > 1 && u.Class != "特殊建制")
-                         .GroupBy(u => u.Volume + "/" + u.Name, StringComparer.Ordinal))
-                if (group.Count() == 1) Mentions.Add(group.Key, group.Single());
+            if (AdministrativeIndex.Count != Units.Count) throw new InvalidDataException("Core geography size mismatch");
+            foreach (var unit in Units.Values)
+            {
+                var place = AdministrativeIndex.Find(unit.Id);
+                if (place == null || place.SourceParent != unit.Parent || place.Name != unit.Name || place.Level != unit.Class)
+                    throw new InvalidDataException("Core geography identity mismatch: " + unit.Id);
+                for (int year = 1627; year <= 1644; year++)
+                    if (place.ParentIn(year) != (unit.Periods.SingleOrDefault(p => p.Covers(year))?.Parent ?? ""))
+                        throw new InvalidDataException("Core geography period mismatch: " + unit.Id);
+            }
         }
     }
 }

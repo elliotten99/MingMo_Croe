@@ -300,6 +300,7 @@ namespace MingMo.Core
             ValidateOutstations(frame);
             ValidateForeign(frame);
             ValidateTender(frame);
+            ValidatePlaceCustody(state);
             ValidateFreight(frame);
             ValidatePassageFood(frame);
             ValidateContracts(frame);

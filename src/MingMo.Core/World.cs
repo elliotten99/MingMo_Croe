@@ -164,7 +164,9 @@ namespace MingMo.Core
             {
                 RestoreApplicationRecords(state.Domains["economy"],null);
                 OpenTravelCalendar();
+                OpenServicePlaces();
                 OpenWorldDay();
+                ValidatePlaceCustody(state);
             }
             else if(options.Parameters.Keys.Any(key=>key.StartsWith("v5/",StringComparison.Ordinal)))
                 throw new ArgumentException("World scenarios require daily-world-v5.");
