@@ -98,16 +98,23 @@ namespace MingMo.People.Agency.Living
     {
         readonly Methods methods = new Methods();
         readonly Ground[] grounds;
-        Operation paused;
-        long paid;
+        readonly Dictionary<long, (Operation Step, long Seconds)> pauses =
+            new Dictionary<long, (Operation, long)>();
+        long Credit(long id) => pauses.TryGetValue(id, out var work) ? work.Seconds : 0;
 
         // Only effort the person actually spent can shorten an anticipated
         // continuation. No information about an unseen damaged object here.
+        public long OwnEffort(Operation step, long elapsed)
+        {
+            if (elapsed < 0) throw new ArgumentOutOfRangeException(nameof(elapsed));
+            long prior = Credit(step.Id);
+            return prior + Math.Min(elapsed, step.Seconds - 1 - prior);
+        }
+
         public void Pause(Operation step, long seconds)
         {
             if (seconds <= 0) throw new ArgumentOutOfRangeException(nameof(seconds));
-            paid = Math.Min(seconds, step.Seconds - 1);
-            paused = step.Snapshot();
+            pauses[step.Id] = (step.Snapshot(), Math.Min(seconds, step.Seconds - 1));
         }
         readonly Affordance[] patterns;
         AffordanceView measurements = new AffordanceView();
@@ -257,13 +264,11 @@ namespace MingMo.People.Agency.Living
                         (inspected || c.Delta < 0 && old < -c.Delta && quantity >= -c.Delta ||
                          c.Delta > 0 && old > long.MaxValue - c.Delta && quantity <= long.MaxValue - c.Delta))).ToArray())
                     blocked.Remove(failed.Id);
-            if (paused != null && seen.TryGetValue((obj, property), out var remembered) &&
-                remembered != quantity && (paused.Changes.Any(c => c.Object == obj && c.Property == property) ||
-                paused.Requirements.Any(c => c.Object == obj && c.Property == property)))
-            {
-                paused = null;
-                paid = 0;
-            }
+            if (pauses.Count != 0 && seen.TryGetValue(key, out long remembered) && remembered != quantity)
+                foreach (var entry in pauses.Values.Where(x =>
+                    x.Step.Changes.Any(c => c.Object == obj && c.Property == property) ||
+                    x.Step.Requirements.Any(c => c.Object == obj && c.Property == property)).ToArray())
+                    pauses.Remove(entry.Step.Id);
             measurements.Observe(obj, property, quantity);
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
@@ -354,7 +359,7 @@ namespace MingMo.People.Agency.Living
             if (opportunities != null) result.Opportunities = opportunities.AsReadOnly();
             result.ReconsiderAt = reconsider;
             if (result.Step != null)
-                result.ExpectedFinish = checked(now + (result.Step.Seconds - (result.Step.Id == paused?.Id ? paid : 0)));
+                result.ExpectedFinish = checked(now + (result.Step.Seconds - Credit(result.Step.Id)));
             return result;
         }
 
@@ -411,7 +416,7 @@ namespace MingMo.People.Agency.Living
                 {
                     if (blocked.ContainsKey(op.Id) || !(op.Lifetime(aim.Object, aim.Property) is long life)) continue;
                     long count = 1 + (end - from - 1) / life;
-                    long remaining = op.Seconds - (op.Id == paused?.Id ? paid : 0);
+                    long remaining = op.Seconds - Credit(op.Id);
                     if (earlier)
                     {
                         if (remaining >= end - now || count > (end - now - remaining - 1) / life) continue;
@@ -448,12 +453,13 @@ namespace MingMo.People.Agency.Living
                 {
                     long available = limit - now;
                     Renewals(aim, limit, false);
-                    long horizon = available + Math.Min(paid, long.MaxValue - available);
+                    long extra = pauses.Count == 0 ? 0 : pauses.Values.Max(x => x.Seconds);
+                    long horizon = available + Math.Min(extra, long.MaxValue - available);
                     foreach (var route in methods.Plans(aim, horizon, aim.Undertaken))
                     {
                         if (aim.Payment != null && (route.Steps.Count != 1 ||
                             !IsTransfer(route.First, aim.Object, aim.Payment))) continue;
-                        long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
+                        long remaining = route.Seconds - Credit(route.First.Id);
                         if (remaining > available || route.Steps.Any(s => blocked.ContainsKey(s.Id))) continue;
                         if (timeSensitive)
                         {
@@ -503,14 +509,15 @@ namespace MingMo.People.Agency.Living
             var automatic = new HashSet<long>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
-                bool started = group.Key == paused?.Id || group.Any(w =>
+                bool started = pauses.ContainsKey(group.Key) || group.Any(w =>
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
                     .Contains(HabitKey(w.Route.First)))) automatic.Add(group.Key);
-                long seconds = pair ? group.First().Route.First.Seconds - (group.Key == paused?.Id ? paid : 0)
+                long seconds = pair ? group.First().Route.First.Seconds - Credit(group.Key)
                     : group.Max(w => w.Remaining);
                 offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started || automatic.Contains(group.Key)));
             }
+            if (reviewingStep.HasValue) reviewingAvailable = offers.Any(o => o.Key == reviewingStep.Value);
             bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
             var verdict = pair
                 ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
@@ -549,8 +556,7 @@ namespace MingMo.People.Agency.Living
             if (day < 0 || place <= 0) throw new ArgumentOutOfRangeException();
             if (!habits.Witness(source)) return;
             var step = proposal.Step;
-            paused = null;
-            paid = 0;
+            pauses.Remove(step.Id);
             if (!happened)
             {
                 if (!proposal.NewSupply) blocked[step.Id] = step;

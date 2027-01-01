@@ -30,8 +30,8 @@ namespace MingMo.Core.People.Living
         readonly Dictionary<(long A, long B), bool> contacts;
         readonly (long Person, long Operation, long From, long Until)[] permits;
         readonly SortedDictionary<long, List<Action>> arrivals = new SortedDictionary<long, List<Action>>();
-        readonly Dictionary<long, (Operation Rule, long Seconds, long Began)> partial =
-            new Dictionary<long, (Operation, long, long)>();
+        readonly Dictionary<(long Actor, long Step), (Operation Rule, long Seconds, long Began)> partial =
+            new Dictionary<(long, long), (Operation, long, long)>();
         internal readonly Dictionary<(long Object, string Property), long> Quantities;
         internal readonly Dictionary<long, WorkReceipt> Results = new Dictionary<long, WorkReceipt>();
         internal readonly List<(long At, long Actor, Proposal Intent)> Decisions =
@@ -127,7 +127,14 @@ namespace MingMo.Core.People.Living
         {
             if (Quantities[(obj, property)] == amount) return;
             Quantities[(obj, property)] = amount;
-            if (replace) temporary.Remove((obj, property));
+            if (replace)
+            {
+                temporary.Remove((obj, property));
+                foreach (var p in people.Values)
+                    if (p.Work != null && (p.Work.Rule.Changes.Any(c => c.Object == obj && c.Property == property) ||
+                        p.Work.Rule.Requirements.Any(r => r.Object == obj && r.Property == property)))
+                        p.Work.Replaced = true;
+            }
             ConditionChanged(obj, property);
             // A change to the workpiece can destroy progress even if the
             // actor will only discover this on coming back.
@@ -223,7 +230,7 @@ namespace MingMo.Core.People.Living
                     ConsiderTalk(now, p, intent);
                     continue;
                 }
-                long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == process.Rule.Id
+                long credit = partial.TryGetValue((p.Id, intent.Step.Id), out var saved) && saved.Rule.Id == process.Rule.Id
                     ? saved.Seconds : 0;
                 long remaining = process.Rule.Seconds - credit;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
@@ -318,6 +325,16 @@ namespace MingMo.Core.People.Living
                 if (!Able(p, w.Process)) Post(w, now, Result.Exhausted);
                 else if (p.Away || Busy(p, now) || Speaking(p.Id)) Post(w, now, Result.Interrupted);
                 else if (!w.Denied.HasValue && (!Holds(w.Rule) || !CanTransfer(w))) Post(w, now, Result.Blocked);
+                else if (p.Dirty && !p.Player)
+                {
+                    // Use only evidence that reached this person during the
+                    // interval, never a new host cut or hidden world change.
+                    long paid = Math.Max(1, p.Mind.OwnEffort(w.Proposal.Step, now - w.From));
+                    p.Dirty = false;
+                    if (p.Mind.ShouldStop(w.Proposal, now, p.Place, paid))
+                        Post(w, now, Result.SetAside);
+                    else p.Review = p.Mind.NextReview(now);
+                }
             }
             prepared = 0;
         }
@@ -377,19 +394,20 @@ namespace MingMo.Core.People.Living
             if (p.Player) p.Seen.Add(FormattableString.Invariant($"work/{work.Proposal.Step.Id}/{result}/{now - work.From}"));
             p.Work = null;
             p.Dirty = true;
-            if (result == Result.Interrupted)
+            if (result == Result.Interrupted || result == Result.SetAside)
             {
-                if (!work.Denied.HasValue && Holds(work.Rule))
+                if (!work.Denied.HasValue && !work.Replaced && Holds(work.Rule))
                 {
                     long effort = work.Rule.Seconds - (work.End - now);
-                    partial[p.Id] = (work.Rule, effort, work.Began);
-                    p.Mind.Pause(work.Proposal.Step, effort);
+                    partial[(p.Id, work.Proposal.Step.Id)] = (work.Rule, effort, work.Began);
                 }
+                long effortSeen = p.Mind.OwnEffort(work.Proposal.Step, now - work.From);
+                if (effortSeen > 0) p.Mind.Pause(work.Proposal.Step, effortSeen);
                 p.Dirty = !p.Away && !Busy(p, now);
             }
             else if (now > work.From)
             {
-                partial.Remove(p.Id);
+                partial.Remove((p.Id, work.Proposal.Step.Id));
                 if (applied) completed.Add(work);
                 else p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, false, now);
             }

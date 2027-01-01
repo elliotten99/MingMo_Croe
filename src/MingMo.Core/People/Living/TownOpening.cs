@@ -106,7 +106,7 @@ namespace MingMo.Core.People.Living
             Changes.Add((at, obj, property, amount));
     }
 
-    public enum Result { Done, UnauthorizedUse, Ineffective, Blocked, Contested, Exhausted, Interrupted }
+    public enum Result { Done, UnauthorizedUse, Ineffective, Blocked, Contested, Exhausted, Interrupted, SetAside }
 
     public sealed class WorkReceipt
     {
@@ -140,6 +140,7 @@ namespace MingMo.Core.People.Living
         internal IEnumerable<long> Participants => Proposal.Binding?.Objects.Values.Distinct() ??
             Rule.Changes.Select(c => c.Object).Concat(Rule.Requirements.Select(r => r.Object)).Distinct();
         internal Result? Denied;
+        internal bool Replaced;
         internal List<Inhabitant> Observers;
         internal Dictionary<(long, string), long> Opening;
     }

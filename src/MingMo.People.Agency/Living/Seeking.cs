@@ -47,6 +47,7 @@ namespace MingMo.People.Agency.Living
             if (end <= now) return Array.Empty<long>();
 
             var destinations = new List<long>();
+            long extra = pauses.Count == 0 ? 0 : pauses.Values.Max(p => p.Seconds);
             foreach (var way in ways)
             {
                 if (way.Key.From != place || way.Value >= end - now ||
@@ -58,7 +59,11 @@ namespace MingMo.People.Agency.Living
                 local.See(need.Object, need.Property, sensation);
                 foreach (var op in methods.Repeatable)
                     if (!imitationHandles.Contains(op.Id) && !blocked.ContainsKey(op.Id)) local.Learn(op);
-                if (local.Plans(need, end - now - way.Value).Count > 0) destinations.Add(way.Key.To);
+                // Only the first step can resume work already paid for.
+                long available = end - now - way.Value;
+                long horizon = available + Math.Min(extra, long.MaxValue - available);
+                if (local.Plans(need, horizon).Any(r => r.Seconds - Credit(r.First.Id) <= available))
+                    destinations.Add(way.Key.To);
             }
             destinations.Sort();
             return destinations.AsReadOnly();
