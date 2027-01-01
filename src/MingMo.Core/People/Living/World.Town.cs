@@ -45,6 +45,8 @@ namespace MingMo.Core
         public IReadOnlyList<Operation> ReadTownMethods() => town.PlayerMethods();
         public bool AnswerTownRequest(long input, long player, long request, bool accept) =>
             town.Answer(ElapsedSeconds, input, player, request, accept);
+        public bool WalkTo(long input, long player, long destination) =>
+            town.BeginWalk(ElapsedSeconds, input, player, destination);
         public bool TryTownWork(long input, long player, long operation) =>
             town.Act(ElapsedSeconds, input, player, operation);
         public bool Withdraw(long input, long player) => town.Withdraw(ElapsedSeconds, input, player);

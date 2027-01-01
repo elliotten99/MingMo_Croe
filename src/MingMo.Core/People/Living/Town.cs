@@ -99,18 +99,8 @@ namespace MingMo.Core.People.Living
             foreach (var view in input.Sight)
             {
                 var p = people[view.Person];
-                var place = sites[view.Object];
-                InspectAt(view.At, () =>
-                {
-                    if (p.Away || p.Place != place || p.Blind || p.Body?.Alive == false) return;
-                    p.Watched.Add(view.Object);
-                    foreach (var pair in contacts)
-                        if ((pair.Key.A == view.Object || pair.Key.B == view.Object) &&
-                            p.Watched.Contains(pair.Key.A) && p.Watched.Contains(pair.Key.B))
-                            p.Mind.NoticeContact(pair.Key.A, pair.Key.B, pair.Value);
-                    foreach (var q in Quantities.Where(x => x.Key.Object == view.Object))
-                        Notice(p, q.Key, q.Value, inspected: true, at: view.At);
-                });
+                if (!sites.ContainsKey(view.Object)) throw new ArgumentException("Unknown object");
+                InspectAt(view.At, () => LookAt(p, view.Object, view.At));
             }
             foreach (var letter in input.Letters)
             {
@@ -124,6 +114,7 @@ namespace MingMo.Core.People.Living
             }
             RegisterWindows(input);
             RegisterTrips(input);
+            RegisterPassages(input);
             Arrive(0);
             SampleConditions(0);
             Relocate();
@@ -248,6 +239,7 @@ namespace MingMo.Core.People.Living
                 work.End = checked(now + remaining);
                 requests.Add(work);
             }
+            DepartOnFoot(now);
             if (requests.Count == 0) return;
             var held = new HashSet<long>(people.Values.Where(p => p.Work != null && !p.Work.Denied.HasValue)
                 .SelectMany(p => p.Work.Participants));
@@ -275,6 +267,7 @@ namespace MingMo.Core.People.Living
             long next = Math.Min(target, checked((now / World.SecondsPerDay + 1) * World.SecondsPerDay));
             if (arrivals.Count != 0) next = Math.Min(next, arrivals.First().Key);
             next = Math.Min(next, NextWord(now) ?? next);
+            next = Math.Min(next, NextWalk());
             foreach (var p in people.Values)
             {
                 if (p.Review > now) next = Math.Min(next, p.Review.Value);
@@ -313,6 +306,7 @@ namespace MingMo.Core.People.Living
             RevealExpiries(now);
             SampleConditions(now);
             SpeakAt(now);
+            WalkAt(now);
             Relocate();
             SenseNeeds(now);
             AttendanceChanged(now);

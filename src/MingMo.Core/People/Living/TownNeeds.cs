@@ -63,7 +63,7 @@ namespace MingMo.Core.People.Living
             SenseNeeds(0);
         }
 
-        static bool Exerting(Inhabitant p) => p.Work != null && !p.Work.Process.Light;
+        bool Exerting(Inhabitant p) => walking.ContainsKey(p.Id) || p.Work != null && !p.Work.Process.Light;
 
         static bool Able(Inhabitant p, Process process) =>
             p.Body == null || (process.Light ? p.Body.CanTake : p.Body.CanWork);

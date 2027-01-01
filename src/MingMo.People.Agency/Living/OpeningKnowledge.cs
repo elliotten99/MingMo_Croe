@@ -101,6 +101,9 @@ namespace MingMo.People.Agency.Living
             {
                 w.Write(x.Object); x.Share.WriteOpening(w); w.Write(x.Effect); Optional(w, x.Case);
             }
+            Count(w, b.Ways.Count);
+            foreach (var pair in b.Ways.OrderBy(k => k.Key.From).ThenBy(k => k.Key.To))
+            { w.Write(pair.Key.From); w.Write(pair.Key.To); w.Write(pair.Value); }
             Count(w, b.Prices.Count);
             foreach (var x in b.Prices.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
@@ -136,6 +139,7 @@ namespace MingMo.People.Agency.Living
             for (int i = Count(r); i > 0; i--) b.AssociateTime(r.ReadString(), r.ReadInt64(), r.ReadString(), OptionalText(r));
             for (int i = Count(r); i > 0; i--)
                 b.DependOn(r.ReadInt64(), Provision.ReadOpening(r, b.Person), r.ReadString(), OptionalText(r));
+            for (int i = Count(r); i > 0; i--) b.KnowWay(r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
             for (int i = Count(r); i > 0; i--) b.OfferFor(r.ReadString(), ReadPayment(r));
             for (int i = Count(r); i > 0; i--)
             {

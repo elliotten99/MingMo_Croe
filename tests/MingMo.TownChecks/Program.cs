@@ -46,6 +46,7 @@ MutualAidChecks.Run(Check);
 ApprenticeshipChecks.Run(Check);
 LivingBudgetChecks.Run(Check);
 PaidWorkChecks.Run(Check);
+SeekingChecks.Run(Check);
 TownSaveChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);

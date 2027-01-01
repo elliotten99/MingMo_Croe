@@ -7,7 +7,7 @@ namespace MingMo.Core
     {
         // An ASCII envelope over one ordinary segmented checkpoint. The
         // checksum binds both parts; it does not authenticate the author.
-        const string TownPrefix = "MINGMOTOWN5.";
+        const string TownPrefix = "MINGMOTOWN6.";
         const int MaxTownChars = 45 * 1024 * 1024;
 
         internal static string EncodeTown(string world, string payload)

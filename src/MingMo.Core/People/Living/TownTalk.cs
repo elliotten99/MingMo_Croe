@@ -59,7 +59,10 @@ namespace MingMo.Core.People.Living
                            from other in people.Values
                            where Meets(actor, other) && language.CanApproach(other.Id, aim.Object, aim.Effect)
                            select (other.Id, aim.Object, name, aim.Effect)).Distinct().Take(2).ToArray();
-            if (options.Length != 1 || !actor.Mind.TryOffer(options[0].Effect, out var pay) ||
+            Compensation pay = null;
+            bool canAsk = options.Any(o => actor.Mind.TryOffer(o.Effect, out _));
+            if (ConsiderWalking(actor, now, concern, canAsk)) return;
+            if (options.Length != 1 || !actor.Mind.TryOffer(options[0].Effect, out pay) ||
                 !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
             var choice = options.Single();
             var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
@@ -112,7 +115,7 @@ namespace MingMo.Core.People.Living
         internal bool Ask(long now, long input, long player, long to, long obj, string name, string action, long? due, Compensation pay)
         {
             if (input <= 0 || !people.TryGetValue(player, out var actor) || !actor.Player) return false;
-            if (actions.ContainsKey(input)) return false;
+            if (walksByInput.ContainsKey(input) || actions.ContainsKey(input)) return false;
             if (requests.TryGetValue(input, out var prior))
                 return prior.Kind == Saying.Ask && prior.Speaker == player && prior.To == to && prior.Target == obj &&
                     prior.Name == name && prior.Action == action && prior.Due == due && prior.Pay == pay;
@@ -133,6 +136,7 @@ namespace MingMo.Core.People.Living
 
         internal bool Withdraw(long now, long input, long player)
         {
+            if (walksByInput.ContainsKey(input)) return WithdrawWalk(now, input, player);
             if (actions.ContainsKey(input)) return StopAction(now, input, player);
             if (!requests.TryGetValue(input, out var line) || line.Speaker != player || line.At > now) return false;
             if (withdrawn.Contains(input)) return true;

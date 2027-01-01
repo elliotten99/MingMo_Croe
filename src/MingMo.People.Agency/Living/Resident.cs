@@ -162,6 +162,7 @@ namespace MingMo.People.Agency.Living
         public Resident(Background prior)
         {
             Language = prior.Language.Copy();
+            LearnWays(prior);
             prices = new Dictionary<string, Compensation>(prior.Prices);
             role = prior.Role;
             occasions = new Dictionary<string, (long, string, string)>(prior.Occasions);

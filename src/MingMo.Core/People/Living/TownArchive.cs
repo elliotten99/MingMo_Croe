@@ -64,6 +64,7 @@ namespace MingMo.Core.People.Living
                 w.Write(c.Range.Min); w.Write(c.Range.Max); w.Write(c.From); w.Write(c.Until);
             });
             Put(ConditionInspections, i => { w.Write(i.At); w.Write(i.Person); w.Write(i.Condition); });
+            Put(Passages, x => { w.Write(x.Key.From); w.Write(x.Key.To); w.Write(x.Value); });
             Put(Transfers, x =>
             {
                 var v = x.Value;
@@ -124,6 +125,7 @@ namespace MingMo.Core.People.Living
             Rows(() => t.Track(new ConditionWindow(Number(), Number(), Word(),
                 new QuantityRange(Number(), Number()), Number(), Number())));
             Rows(() => t.InspectCondition(Number(), Number(), Number()));
+            Rows(() => t.Passage(Number(), Number(), Number()));
             Rows(() => t.Transfer(Number(), Number(), Number(), Number(), Number(), Word(), Number()));
             Rows(() => t.DescribeMotion(Number(), Word()));
             Rows(() => t.SenseReserve(Number(), Number(), Word()));
