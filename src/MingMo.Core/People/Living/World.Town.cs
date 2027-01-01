@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MingMo.Core.People.Living;
+using MingMo.People.Agency.Living;
 
 namespace MingMo.Core
 {
@@ -39,6 +40,12 @@ namespace MingMo.Core
         public IReadOnlyList<string> ReadTownPage() => town.PlayerPage();
         public bool Ask(long input, long player, long to, long obj, string name, string action, long? due = null) =>
             town.Ask(ElapsedSeconds, input, player, to, obj, name, action, due);
+        public IReadOnlyList<HearingRecord> ReadTownHearing() => town.PlayerHearing();
+        public IReadOnlyList<Operation> ReadTownMethods() => town.PlayerMethods();
+        public bool AnswerTownRequest(long input, long player, long request, bool accept) =>
+            town.Answer(ElapsedSeconds, input, player, request, accept);
+        public bool TryTownWork(long input, long player, long operation) =>
+            town.Act(ElapsedSeconds, input, player, operation);
         public bool Withdraw(long input, long player) => town.Withdraw(ElapsedSeconds, input, player);
     }
 }

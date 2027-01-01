@@ -50,6 +50,9 @@ namespace MingMo.Core.People.Living
         public long Fraction => units % Denominator;
         public bool CanWork => Reserve >= WorkFloor;
         public bool CanSpeak => Reserve >= SpeakFloor;
+        // Taking a prepared portion requires the same minimum reserve
+        // as speaking. It still costs time at the positive resting rate.
+        public bool CanTake => Reserve >= SpeakFloor;
         public bool Alive => units > 0;
 
         internal void Write(BinaryWriter w)

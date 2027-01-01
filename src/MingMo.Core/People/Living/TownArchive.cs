@@ -35,7 +35,7 @@ namespace MingMo.Core.People.Living
                 OpeningKnowledge.Write(w, p.Rule);
                 w.Write(p.Site); w.Write((byte)p.Authority); w.Write(p.Recipient.HasValue);
                 if (p.Recipient.HasValue) w.Write(p.Recipient.Value);
-                w.Write(p.Intake);
+                w.Write(p.Intake); w.Write(p.Light);
             });
             Put(Patterns.Values, p =>
             {
@@ -102,7 +102,7 @@ namespace MingMo.Core.People.Living
             });
             Rows(() => t.Put(Number(), Number(), Word(), Number()));
             Rows(() => t.Define(OpeningKnowledge.ReadOperation(r), Number(), Right(),
-                Flag() ? Number() : (long?)null, Number()));
+                Flag() ? Number() : (long?)null, Number(), Flag()));
             Rows(() => t.Define(OpeningKnowledge.ReadAffordance(r), Number(), Right()));
             Rows(() => t.Contact(Number(), Number(), Flag()));
             Rows(() => t.Allow(Number(), Number(), Number(), Number()));

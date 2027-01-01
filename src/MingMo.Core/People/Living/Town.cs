@@ -196,7 +196,9 @@ namespace MingMo.Core.People.Living
         {
             var actual = Quantities[(r.Object, r.Property)];
             return actual >= r.Min && actual <= r.Max;
-        }) && op.Changes.All(c => c.Delta >= 0 || Quantities[(c.Object, c.Property)] >= -c.Delta);
+        }) && op.Changes.All(c => c.Delta >= 0
+            ? Quantities[(c.Object, c.Property)] <= long.MaxValue - c.Delta
+            : Quantities[(c.Object, c.Property)] >= -c.Delta);
 
         // Proposals from the same cut see no tentative allocations. A missing
         // component cannot reserve another one. There is no tie winner by id.
@@ -205,33 +207,41 @@ namespace MingMo.Core.People.Living
             var requests = new List<Work>();
             foreach (var p in people.Values)
             {
-                if (p.Away || p.Player || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
-                if (!p.Blind && !Busy(p, now))
+                if (p.Away || p.Work != null || Speaking(p.Id) || !p.Dirty || p.Body?.Alive == false) continue;
+                if (p.Player && pendingAction == null) continue;
+                if (!p.Player && !p.Blind && !Busy(p, now))
                     foreach (var key in p.Mind.ChecksDue(now))
                         if (p.Watched.Contains(key.Object) && sites[key.Object] == p.Place)
                             Notice(p, key, Quantities[key], inspected: true, at: now);
-                var intent = p.Mind.Consider(now, p.Place);
+                var intent = p.Player ? TakeAction() : p.Mind.Consider(now, p.Place);
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
-                p.Review = p.Mind.NextReview(now);
-                if (intent.Step == null || (p.Body?.CanWork == false && needs.ContainsKey(p.Id)))
+                p.Review = p.Player ? null : p.Mind.NextReview(now);
+                if (intent.Step == null)
                 {
                     ConsiderTalk(now, p, intent);
                     continue;
                 }
                 var process = Materialize(intent, out bool fits);
+                if (!p.Player && !Able(p, process) && needs.ContainsKey(p.Id))
+                {
+                    ConsiderTalk(now, p, intent);
+                    continue;
+                }
                 long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == intent.Step.Id
                     ? saved.Seconds : 0;
+                long remaining = process.Rule.Seconds - credit;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
-                    Process = process, From = now, End = checked(now + (process.Rule.Seconds - credit)) };
+                    Process = process, From = now };
                 if (!fits) work.Denied = Result.Blocked;
-                if (Busy(p, now) || p.Body?.CanWork == false || !CanTouch(p, work) ||
+                if (remaining > long.MaxValue - now || Busy(p, now) || !Able(p, process) || !CanTouch(p, work) ||
                     process.Recipient.HasValue && process.Recipient != p.Id)
                 {
                     Post(work, now, Result.Blocked);
                     p.Dirty = false;
                     continue;
                 }
+                work.End = checked(now + remaining);
                 requests.Add(work);
             }
             if (requests.Count == 0) return;
@@ -263,7 +273,7 @@ namespace MingMo.Core.People.Living
                 if (p.Review > now) next = Math.Min(next, p.Review.Value);
                 if (p.Work != null) next = Math.Min(next, p.Work.End);
                 if (NeedBoundary(p) is long due && due < next - now) next = checked(now + due);
-                long? left = p.Body?.Boundary(p.Work != null);
+                long? left = p.Body?.Boundary(Exerting(p));
                 if (left.HasValue && left.Value < next - now) next = checked(now + left.Value);
             }
             if (next <= now) throw new InvalidOperationException("No new causal input");
@@ -281,7 +291,7 @@ namespace MingMo.Core.People.Living
             foreach (var p in people.Values)
             {
                 var wasAlive = p.Body?.Alive;
-                p.Body = p.Body?.Elapse(now - start, p.Work != null);
+                p.Body = p.Body?.Elapse(now - start, Exerting(p));
                 if (wasAlive == true && !p.Body.Alive) p.Seen.Add("life_ended");
                 if (p.Review == now) p.Dirty = true;
                 if (p.Work != null) p.Spent = checked(p.Spent + (now - start));
@@ -303,7 +313,7 @@ namespace MingMo.Core.People.Living
             {
                 var w = p.Work;
                 if (w == null) continue;
-                if (p.Body?.CanWork == false) Post(w, now, Result.Exhausted);
+                if (!Able(p, w.Process)) Post(w, now, Result.Exhausted);
                 else if (p.Away || Busy(p, now) || Speaking(p.Id)) Post(w, now, Result.Interrupted);
                 else if (!w.Denied.HasValue && !Holds(w.Rule)) Post(w, now, Result.Blocked);
             }
@@ -312,6 +322,11 @@ namespace MingMo.Core.People.Living
 
         void Complete(Work work, long now)
         {
+            if (work.Process.Light && people[work.Actor].Body?.Alive == false)
+            {
+                Post(work, now, Result.Exhausted);
+                return;
+            }
             if (work.Denied.HasValue) { Post(work, now, work.Denied.Value); return; }
             bool valid = work.Process.Authority == Authority.Unrestricted ||
                 permits.Any(x => x.Person == work.Actor && x.Operation == work.Kind &&
@@ -356,6 +371,7 @@ namespace MingMo.Core.People.Living
                     recipient.Dirty = true;
                 }
             }
+            if (p.Player) p.Seen.Add(FormattableString.Invariant($"work/{work.Kind}/{result}/{now - work.From}"));
             p.Work = null;
             p.Dirty = true;
             if (result == Result.Interrupted)

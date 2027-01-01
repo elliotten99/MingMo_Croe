@@ -539,6 +539,14 @@ namespace MingMo.People.Agency.Living
                 if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
                 bool reached = aim.Reached(actual);
                 if (!reached && !proposal.Expected.Contains(aim)) continue;
+                // Seeing a need met by someone else ends this episode. It
+                // neither proves nor disproves the technique we were trying.
+                if (reached && (!proposal.Observed.TryGetValue((aim.Object, aim.Property), out var own) ||
+                    aim.Reached(own.Before) || !aim.Reached(own.After)))
+                {
+                    begun.Remove(key);
+                    continue;
+                }
                 // The physical operation may have succeeded while its expected
                 // benefit did not. This differs from a blocked attempt.
                 if (!reached) blocked[step.Id] = step;

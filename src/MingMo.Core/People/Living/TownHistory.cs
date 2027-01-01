@@ -51,9 +51,10 @@ namespace MingMo.Core.People.Living
         internal const int MaxRows = 1000000;
         const int MaxBytes = 32 * 1024 * 1024;
         static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+        enum Input : byte { Withdraw, Ask, Act, Accept, Refuse }
         readonly byte[] opening;
-        readonly List<(long At, long Id, long Player, Utterance Ask)> inputs =
-            new List<(long, long, long, Utterance)>();
+        readonly List<(long At, long Id, long Player, Utterance Line, long Operation)> inputs =
+            new List<(long, long, long, Utterance, long)>();
 
         TownHistory(byte[] opening) { this.opening = opening; }
 
@@ -84,8 +85,10 @@ namespace MingMo.Core.People.Living
             return new Town(snapshot) { History = new TownHistory(bytes) };
         }
 
-        internal void Request(long input, Utterance line) => inputs.Add((line.At, input, line.Speaker, line));
-        internal void Withdraw(long at, long input, long player) => inputs.Add((at, input, player, null));
+        internal void Request(long input, Utterance line) => inputs.Add((line.At, input, line.Speaker, line, 0));
+        internal void Withdraw(long at, long input, long player) => inputs.Add((at, input, player, null, 0));
+        internal void Action(long at, long input, long player, long operation) =>
+            inputs.Add((at, input, player, null, operation));
 
         static byte[] Outcome(Town town)
         {
@@ -108,12 +111,24 @@ namespace MingMo.Core.People.Living
             foreach (var input in inputs)
             {
                 w.Write(input.At); w.Write(input.Id); w.Write(input.Player);
-                var ask = input.Ask;
-                w.Write(ask != null);
-                if (ask == null) continue;
-                w.Write(ask.To); w.Write(ask.Target); w.Write(ask.Name); w.Write(ask.Action);
-                w.Write(ask.Due.HasValue);
-                if (ask.Due.HasValue) w.Write(ask.Due.Value);
+                var line = input.Line;
+                if (line == null)
+                {
+                    w.Write((byte)(input.Operation == 0 ? Input.Withdraw : Input.Act));
+                    if (input.Operation != 0) w.Write(input.Operation);
+                }
+                else if (line.Kind == Saying.Ask)
+                {
+                    w.Write((byte)Input.Ask);
+                    w.Write(line.To); w.Write(line.Target); w.Write(line.Name); w.Write(line.Action);
+                    w.Write(line.Due.HasValue);
+                    if (line.Due.HasValue) w.Write(line.Due.Value);
+                }
+                else
+                {
+                    w.Write((byte)(line.Kind == Saying.Accept ? Input.Accept : Input.Refuse));
+                    w.Write(line.Reference.Value);
+                }
             }
             w.Write(Outcome(town));
             if (buffer.Length > MaxBytes) throw new InvalidDataException("Town journal exceeds budget");
@@ -147,10 +162,17 @@ namespace MingMo.Core.People.Living
                 {
                     Move(r.ReadInt64());
                     long id = r.ReadInt64(), player = r.ReadInt64();
-                    bool accepted = r.ReadBoolean()
-                        ? town.Ask(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(), r.ReadString(),
-                            r.ReadBoolean() ? r.ReadInt64() : (long?)null)
-                        : town.Withdraw(now, id, player);
+                    var kind = (Input)r.ReadByte();
+                    bool accepted = kind switch
+                    {
+                        Input.Withdraw => town.Withdraw(now, id, player),
+                        Input.Act => town.Act(now, id, player, r.ReadInt64()),
+                        Input.Ask => town.Ask(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(),
+                            r.ReadString(), r.ReadBoolean() ? r.ReadInt64() : (long?)null),
+                        Input.Accept => town.Answer(now, id, player, r.ReadInt64(), true),
+                        Input.Refuse => town.Answer(now, id, player, r.ReadInt64(), false),
+                        _ => throw new InvalidDataException("Unknown Town input")
+                    };
                     if (!accepted || town.History.inputs.Count != i + 1)
                         throw new InvalidDataException("Rejected or duplicate Town input");
                 }

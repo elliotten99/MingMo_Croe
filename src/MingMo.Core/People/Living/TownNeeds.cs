@@ -63,8 +63,13 @@ namespace MingMo.Core.People.Living
             SenseNeeds(0);
         }
 
+        static bool Exerting(Inhabitant p) => p.Work != null && !p.Work.Process.Light;
+
+        static bool Able(Inhabitant p, Process process) =>
+            p.Body == null || (process.Light ? p.Body.CanTake : p.Body.CanWork);
+
         long? NeedBoundary(Inhabitant p) => needs.TryGetValue(p.Id, out var need)
-            ? p.Body.Below(need.Threshold, p.Work != null) : null;
+            ? p.Body.Below(need.Threshold, Exerting(p)) : null;
 
         void SenseNeeds(long now)
         {

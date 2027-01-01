@@ -88,12 +88,20 @@ namespace MingMo.Core.People.Living
                         var language = witness.Mind.Language;
                         foreach (string meaning in witness.Mind.ObservedEffects(c.Object, c.Property, after))
                         {
+                            if (witness.Player)
+                                witness.Seen.Add(FormattableString.Invariant($"saw/{actor.Id}/{c.Object}/{meaning}"));
                             language.WitnessAbility(actor.Id, c.Object, meaning);
                             language.WitnessWork(work.Id, now, actor.Id, c.Object, meaning);
                         }
                         Notice(witness, key, after, at: now);
                     }
                 }
+            }
+            // A peer may have met the same need at this instant. Give each
+            // person the whole visible cut before assessing their own effort.
+            foreach (var work in completed)
+            {
+                var actor = people[work.Actor];
                 CheckUndertakings(now, work, actor);
                 actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
             }

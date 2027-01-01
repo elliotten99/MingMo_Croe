@@ -17,6 +17,7 @@ namespace MingMo.Core.People.Living
         internal Authority Authority;
         internal long? Recipient;
         internal long Intake;
+        internal bool Light;
     }
 
     internal sealed class Inhabitant
@@ -73,13 +74,14 @@ namespace MingMo.Core.People.Living
         }
 
         public void Define(Operation actual, long place, Authority authority = Authority.Unrestricted,
-            long? drinker = null, long intake = 0)
+            long? drinker = null, long intake = 0, bool light = false)
         {
             if (place <= 0 || !Enum.IsDefined(typeof(Authority), authority) || actual.Changes.Count == 0 ||
-                intake < 0 || (intake > 0) != drinker.HasValue || drinker <= 0)
+                intake < 0 || (intake > 0) != drinker.HasValue || drinker <= 0 ||
+                light && (!drinker.HasValue || actual.Changes.Count != 1 || actual.Changes[0].Delta != -intake))
                 throw new ArgumentException("Incomplete physical effect");
             Rules.Add(actual.Id, new Process { Rule = actual.Snapshot(), Site = place,
-                Authority = authority, Recipient = drinker, Intake = intake });
+                Authority = authority, Recipient = drinker, Intake = intake, Light = light });
         }
 
         public void Define(Affordance actual, long place, Authority authority = Authority.Unrestricted)

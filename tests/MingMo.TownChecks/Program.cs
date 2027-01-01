@@ -41,6 +41,8 @@ RouteChoiceChecks.Run(Check);
 ExchangeChecks.Run(Check);
 BodyChecks.Run(Check);
 NeedChecks.Run(Check);
+passed += LightUseChecks.Run();
+MutualAidChecks.Run(Check);
 TownSaveChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);

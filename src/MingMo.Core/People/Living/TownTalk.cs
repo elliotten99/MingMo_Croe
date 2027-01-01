@@ -49,15 +49,20 @@ namespace MingMo.Core.People.Living
             bool cannotAct = actor.Body?.CanWork == false && needs.ContainsKey(actor.Id);
             if ((!cannotAct && intent.Reason != "missing_method_or_window") || intent.Concerns.Count != 1 ||
                 actor.Player || actor.Body?.CanSpeak == false || Speaking(actor.Id)) return;
-            var aim = intent.Concerns.Single();
+            var concern = intent.Concerns.Single();
             var language = actor.Mind.Language;
-            var name = language.Description(aim.Object);
-            if (name == null) return;
-            var others = people.Values.Where(p => Meets(actor, p) && language.CanApproach(p.Id, aim.Object, aim.Effect))
-                .Take(2).ToArray();
-            if (others.Length != 1 || !raised.Add((actor.Id, aim.Object, aim.Effect))) return;
-            var line = new Utterance(checked(++lastLine), actor.Id, others[0].Id, now,
-                Saying.Ask, aim.Object, name, aim.Effect);
+            // Ask only for a gap the speaker can describe to someone they
+            // have reason to approach. No ordering among people or remedies.
+            var options = (from aim in actor.Mind.Prerequisites(concern).Append(concern)
+                           let name = language.Description(aim.Object)
+                           where name != null
+                           from other in people.Values
+                           where Meets(actor, other) && language.CanApproach(other.Id, aim.Object, aim.Effect)
+                           select (other.Id, aim.Object, name, aim.Effect)).Distinct().Take(2).ToArray();
+            if (options.Length != 1 || !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
+            var choice = options.Single();
+            var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
+                Saying.Ask, choice.Object, choice.name, choice.Effect);
             talking.Add(actor.Id, new SpeechTurn(line));
         }
 
@@ -106,13 +111,14 @@ namespace MingMo.Core.People.Living
         internal bool Ask(long now, long input, long player, long to, long obj, string name, string action, long? due)
         {
             if (input <= 0 || !people.TryGetValue(player, out var actor) || !actor.Player) return false;
+            if (actions.ContainsKey(input)) return false;
             if (requests.TryGetValue(input, out var prior))
-                return prior.Speaker == player && prior.To == to && prior.Target == obj &&
+                return prior.Kind == Saying.Ask && prior.Speaker == player && prior.To == to && prior.Target == obj &&
                     prior.Name == name && prior.Action == action && prior.Due == due;
 
             // The player can call out an addressee. A successful input
             // means only that speech began, even if no one answers.
-            if (actor.Away || to <= 0 || to == player || Speaking(player) || actor.Body?.CanSpeak == false ||
+            if (actor.Work != null || pendingAction != null || actor.Away || to <= 0 || to == player || Speaking(player) || actor.Body?.CanSpeak == false ||
                 obj <= 0 || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(action) || due < now)
                 return false;
 
@@ -126,6 +132,7 @@ namespace MingMo.Core.People.Living
 
         internal bool Withdraw(long now, long input, long player)
         {
+            if (actions.ContainsKey(input)) return StopAction(now, input, player);
             if (!requests.TryGetValue(input, out var line) || line.Speaker != player || line.At > now) return false;
             if (withdrawn.Contains(input)) return true;
             if (!talking.TryGetValue(player, out var turn) || turn.Line != line) return false;
