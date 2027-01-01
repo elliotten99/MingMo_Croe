@@ -62,7 +62,7 @@ namespace MingMo.People.Agency.Living
 
     // A learned operation binds each condition and change to its own local object.
     // Ability to propose it is independent of permission to carry it out.
-    public sealed class Operation
+    public sealed partial class Operation
     {
         private readonly List<(long Object, string Property, long Min, long Max)> requirements =
             new List<(long, string, long, long)>();

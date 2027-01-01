@@ -100,7 +100,7 @@ namespace MingMo.People.Agency.Living
         }
     }
 
-    public sealed class HearingRecord
+    public sealed partial class HearingRecord
     {
         public long Id { get; }
         public long Speaker { get; }

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace MingMo.Core.People.Living
 {
@@ -50,6 +51,37 @@ namespace MingMo.Core.People.Living
         public bool CanWork => Reserve >= WorkFloor;
         public bool CanSpeak => Reserve >= SpeakFloor;
         public bool Alive => units > 0;
+
+        internal void Write(BinaryWriter w)
+        {
+            w.Write(units);
+            w.Write(maximum);
+            w.Write(Denominator);
+            w.Write(WorkFloor);
+            w.Write(SpeakFloor);
+            w.Write(restingRate);
+            w.Write(workingRate);
+        }
+
+        internal static Body Read(BinaryReader r)
+        {
+            long remaining = r.ReadInt64(), full = r.ReadInt64(), scale = r.ReadInt64();
+            long work = r.ReadInt64(), speech = r.ReadInt64();
+            long idle = r.ReadInt64(), active = r.ReadInt64();
+            if (remaining < 0 || remaining > full || full <= 0 || scale <= 0 || full % scale != 0 ||
+                speech <= 0 || work <= speech || work > full / scale || idle <= 0 || active <= idle)
+                throw new InvalidDataException("Invalid bodily reserve, limits or rates");
+            // Only the two effective rates govern future expenditure.
+            var body = new Body(0, full / scale, work, speech, scale, idle, active - idle, 0);
+            return new Body(body, remaining);
+        }
+
+        internal long? Below(long threshold, bool working)
+        {
+            if (Reserve < threshold) return null;
+            long margin = units - checked(threshold * Denominator);
+            return checked(margin / (working ? workingRate : restingRate) + 1);
+        }
 
         // Floor equality still permits the activity. A crossing is observed on
         // the first whole second strictly below that floor, or at zero for life.

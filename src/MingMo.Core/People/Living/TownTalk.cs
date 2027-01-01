@@ -46,7 +46,8 @@ namespace MingMo.Core.People.Living
             if (actor.Away) return;
             raised.RemoveWhere(x => x.Person == actor.Id &&
                 !intent.Concerns.Any(c => c.Object == x.Target && c.Effect == x.Effect));
-            if (intent.Reason != "missing_method_or_window" || intent.Concerns.Count != 1 ||
+            bool cannotAct = actor.Body?.CanWork == false && needs.ContainsKey(actor.Id);
+            if ((!cannotAct && intent.Reason != "missing_method_or_window") || intent.Concerns.Count != 1 ||
                 actor.Player || actor.Body?.CanSpeak == false || Speaking(actor.Id)) return;
             var aim = intent.Concerns.Single();
             var language = actor.Mind.Language;
@@ -116,6 +117,7 @@ namespace MingMo.Core.People.Living
                 return false;
 
             var line = new Utterance(checked(++lastLine), player, to, now, Saying.Ask, obj, name, action, due);
+            History.Request(input, line);
             requests.Add(input, line);
             talking.Add(player, new SpeechTurn(line));
             actor.Dirty = true;
@@ -128,6 +130,7 @@ namespace MingMo.Core.People.Living
             if (withdrawn.Contains(input)) return true;
             if (!talking.TryGetValue(player, out var turn) || turn.Line != line) return false;
             talking.Remove(player);
+            History.Withdraw(now, input, player);
             withdrawn.Add(input);
             people[player].Dirty = true;
             return true;

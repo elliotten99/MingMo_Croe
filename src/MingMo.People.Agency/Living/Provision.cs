@@ -39,7 +39,7 @@ namespace MingMo.People.Agency.Living
 
     // A resident's knowledge of one personal share at one place. Needs, actual
     // movements, outstanding claims and hypothetical inflows have separate lives.
-    public sealed class Provision
+    public sealed partial class Provision
     {
         public long Person { get; }
         public long Place { get; }

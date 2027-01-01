@@ -76,7 +76,7 @@ namespace MingMo.People.Agency.Living
         }
     }
 
-    public sealed class Affordance
+    public sealed partial class Affordance
     {
         public long Id { get; }
         public string Name { get; }

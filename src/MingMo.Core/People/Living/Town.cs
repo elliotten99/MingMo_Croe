@@ -127,6 +127,7 @@ namespace MingMo.Core.People.Living
             Arrive(0);
             SampleConditions(0);
             Relocate();
+            RegisterNeeds(input);
         }
 
         void SetQuantity(long obj, string property, long amount, bool replace = true)
@@ -213,7 +214,11 @@ namespace MingMo.Core.People.Living
                 Decisions.Add((now, p.Id, intent));
                 p.Dirty = false;
                 p.Review = p.Mind.NextReview(now);
-                if (intent.Step == null) { ConsiderTalk(now, p, intent); continue; }
+                if (intent.Step == null || (p.Body?.CanWork == false && needs.ContainsKey(p.Id)))
+                {
+                    ConsiderTalk(now, p, intent);
+                    continue;
+                }
                 var process = Materialize(intent, out bool fits);
                 long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == intent.Step.Id
                     ? saved.Seconds : 0;
@@ -257,6 +262,7 @@ namespace MingMo.Core.People.Living
             {
                 if (p.Review > now) next = Math.Min(next, p.Review.Value);
                 if (p.Work != null) next = Math.Min(next, p.Work.End);
+                if (NeedBoundary(p) is long due && due < next - now) next = checked(now + due);
                 long? left = p.Body?.Boundary(p.Work != null);
                 if (left.HasValue && left.Value < next - now) next = checked(now + left.Value);
             }
@@ -291,6 +297,7 @@ namespace MingMo.Core.People.Living
             SampleConditions(now);
             SpeakAt(now);
             Relocate();
+            SenseNeeds(now);
             AttendanceChanged(now);
             foreach (var p in people.Values)
             {
@@ -345,6 +352,7 @@ namespace MingMo.Core.People.Living
                 {
                     var recipient = people[who];
                     recipient.Body = recipient.Body.Drink(work.Process.Intake);
+                    SenseIntake(recipient, work.Proposal, now);
                     recipient.Dirty = true;
                 }
             }

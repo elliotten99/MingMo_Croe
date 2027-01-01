@@ -40,6 +40,8 @@ ChoiceChecks.Run(Check);
 RouteChoiceChecks.Run(Check);
 ExchangeChecks.Run(Check);
 BodyChecks.Run(Check);
+NeedChecks.Run(Check);
+TownSaveChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);
 CustomChecks.Run(Check);
@@ -115,10 +117,10 @@ static TownOpening Workshop(bool known = true, bool care = true, bool allowed = 
     Console.WriteLine($"t={w.ElapsedSeconds} loose={a.Quantity(11,"strips")} in-place={a.Quantity(10,"strips")} work={a.Worked(1)} verified={a.Quantity(10,"loss")==0}");
     w.AdvanceToSecond(600);
     Check(a.Worked(1)==600 && a.Quantity(10,"loss")==0 && a.Receipts.Count==4, "actual test");
-    Check(w.TownInMemory, "memory-only operation");
-    bool refused = false;
-    try { w.Save(); } catch (InvalidOperationException) { refused = true; }
-    Check(refused, "incomplete save cannot succeed");
+    var restored = World.RestoreTown(w.Save(), out var copy);
+    Check(restored.TownInMemory && restored.StateHash() == w.StateHash(), "resident clock restored");
+    Check(copy.Worked(1) == 600 && copy.Receipts.Count == 4 && copy.Quantity(10,"loss") == 0,
+        "completed work is neither lost nor charged twice");
 }
 {
     var (w,a) = Start(Workshop(held:true));

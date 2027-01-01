@@ -199,6 +199,7 @@ namespace MingMo.Core
             public SortedDictionary<string,Record> ArrivalStatusChoices;
             public int Day;
             public string Configuration, Result;
+            internal string TownData;
             public List<Intervention> Inputs=new List<Intervention>();
         }
 
@@ -235,6 +236,7 @@ namespace MingMo.Core
 
         internal static Header Decode(string saved)
         {
+            if(saved!=null && saved.StartsWith(TownPrefix,StringComparison.Ordinal))return DecodeTown(saved);
             if(saved!=null && saved.StartsWith(SegmentPrefix,StringComparison.Ordinal))return DecodeSegments(saved);
             if(saved!=null && saved.StartsWith(DayCheckpointPrefix,StringComparison.Ordinal))return DecodeDayCheckpoint(saved);
             if (saved==null || saved.Length>16000000) throw new InvalidDataException("Invalid save size");

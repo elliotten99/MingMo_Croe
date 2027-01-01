@@ -16,8 +16,24 @@ namespace MingMo.Core
             RequireWorldClock();
             if (town != null || ElapsedSeconds != 0 || OpenDayPhase != 0)
                 throw new InvalidOperationException("The opening must precede play");
-            town = new Town(input);
+            town = TownHistory.Open(input);
             return new TownAudit(town);
+        }
+
+        internal void RestoreTownData(string data)
+        {
+            RequireWorldClock();
+            town = TownHistory.Restore(data, ElapsedSeconds);
+        }
+
+        // As with OpenTown, only the host with the full private save holds
+        // the audit capability. Restoring through Game does not grant it.
+        public static World RestoreTown(string save, out TownAudit audit)
+        {
+            var world = Game.Restore(save);
+            if (world.town == null) throw new System.IO.InvalidDataException("Missing Town opening");
+            audit = new TownAudit(world.town);
+            return world;
         }
 
         public IReadOnlyList<string> ReadTownPage() => town.PlayerPage();

@@ -179,12 +179,16 @@ namespace MingMo.Core
         public WorldState State {get{return WorldSave.Copy(state);}}
         public int Day {get{return state.Day;}}
         public string SnapshotDigest {get{return StateHash();}}
-        public string StateHash()=>secondInDay!=0 ? WorldSave.Digest(configHash,state,dayProgress,secondInDay) :
+        public string StateHash()=>town == null ? BaseStateHash() :
+            WorldSave.Digest(BaseStateHash(),town.History.Encode(town,ElapsedSeconds));
+        private string BaseStateHash()=>secondInDay!=0 ? WorldSave.Digest(configHash,state,dayProgress,secondInDay) :
             UsesDailyPhaseCheckpoint ? WorldSave.Digest(configHash,state,dayProgress) : WorldSave.Digest(configHash,state);
-        public string Save()=>town != null ? throw new InvalidOperationException("Town session is in memory only.") :
+        public string Save()=>town == null ? SaveBase() :
+            WorldSave.EncodeTown(SaveBase(),town.History.Encode(town,ElapsedSeconds));
+        private string SaveBase()=>
             UsesDailyPhaseCheckpoint?
-            WorldSave.EncodeDayCheckpoint(options,configHash,CheckpointOpening(),dayProgress,null,StateHash()):
-            WorldSave.Encode(options,configHash,state,StateHash());
+            WorldSave.EncodeDayCheckpoint(options,configHash,CheckpointOpening(),dayProgress,null,BaseStateHash()):
+            WorldSave.Encode(options,configHash,state,BaseStateHash());
 
         public static World Load(string saved,Opening opening,WorldOptions options,IEnumerable<DomainRule> rules)
         {
@@ -200,6 +204,7 @@ namespace MingMo.Core
             {
                 world.RestoreClockDay(header.DayCheckpoint,header.ArrivalStatusChoices);
                 if(world.StateHash()!=header.Result)throw new InvalidDataException("Materialized daily state disagrees with the saved digest");
+                if(header.TownData!=null)world.RestoreTownData(header.TownData);
                 return world;
             }
             if(world.UsesDailyPhaseCheckpoint)throw new InvalidDataException("Daily phases require a materialized checkpoint");
