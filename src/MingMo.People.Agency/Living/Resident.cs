@@ -164,7 +164,8 @@ namespace MingMo.People.Agency.Living
             role = prior.Role;
             occasions = new Dictionary<string, (long, string, string)>(prior.Occasions);
             timeSensitive = occasions.Count != 0 || prior.Skills.Any(s => s.HasDurations);
-            shares = prior.Shares.Where(s => prior.Interests.Contains(s.Effect)).ToArray();
+            shares = prior.Shares.Where(s => prior.Interests.Contains(s.Effect))
+                .Select(s => (s.Object, s.Share.Copy(), s.Effect, s.Case)).ToArray();
             foreach (var skill in prior.Skills) methods.Learn(skill);
             foreach (var v in prior.Interests) methods.Value(v);
             foreach (var e in prior.Observations) methods.Experience(e.Effect, e.Property, e.Range);
@@ -179,6 +180,16 @@ namespace MingMo.People.Agency.Living
             reserved.UnionWith(grounds.SelectMany(g => new[] { g.First, g.Other }));
             if (grounds.GroupBy(g => g.Id).Any(g => g.Count() != 1))
                 throw new ArgumentException("Ambiguous personal grounds");
+        }
+
+        // Intake is an event the person experienced. A fall in visible
+        // stock, by itself, says nothing about who consumed it.
+        public bool RecordIntake(long attempt, long place, long at, long obj, string property, long amount)
+        {
+            foreach (var item in shares)
+                if (item.Object == obj && item.Share.Place == place && item.Share.Property == property)
+                    return item.Share.RecordIntake(attempt, at, amount);
+            return false;
         }
 
         public void Notice(ChoiceEvidence evidence)
@@ -339,7 +350,8 @@ namespace MingMo.People.Agency.Living
             {
                 if (s.Share.Place != place || !seen.TryGetValue((s.Object, s.Share.Property), out var stock))
                     continue;
-                var estimate = s.Share.Forecast(now, s.Case);
+                if (s.Share.ReviewAfter(now, s.Case) is long dueForReview) RevisitAt(now, dueForReview);
+                var estimate = s.Share.ForecastSeen(now, stock, s.Case);
                 if (estimate.FirstGap != null && estimate.RequiredNow > stock)
                     needs.Add(new Aim(s.Object, s.Share.Property, estimate.RequiredNow, s.Effect, minimum: true),
                         estimate.FirstGap.At);

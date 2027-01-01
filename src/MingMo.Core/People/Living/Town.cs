@@ -397,7 +397,9 @@ namespace MingMo.Core.People.Living
                 if (applied) completed.Add(work);
                 else p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, false, now);
             }
-            return RecordCompletion(Results[work.Id] = new WorkReceipt(work, now, result, updates));
+            var receipt = Results[work.Id] = new WorkReceipt(work, now, result, updates);
+            if (applied && work.Process.Recipient is long eater) RecordIntake(work, people[eater], now);
+            return RecordCompletion(receipt);
         }
     }
 }

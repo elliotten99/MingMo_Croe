@@ -155,7 +155,12 @@ namespace MingMo.People.Agency.Living
         {
             w.Write(Place); w.Write(Property); w.Write(Initial); w.Write(Retained);
             Count(w, needs.Count);
-            foreach (var n in needs) { w.Write(n.Key); w.Write(n.Value.At); w.Write(n.Value.Amount); }
+            foreach (var n in needs)
+            {
+                w.Write(n.Key); w.Write(n.Value.At); w.Write(n.Value.Amount);
+                w.Write(n.Value.From.HasValue);
+                if (n.Value.From.HasValue) w.Write(n.Value.From.Value);
+            }
             Count(w, claims.Count);
             foreach (var c in claims) { w.Write(c.Key); w.Write(c.Value); }
             Count(w, received.Count);
@@ -179,7 +184,12 @@ namespace MingMo.People.Agency.Living
         internal static Provision ReadOpening(BinaryReader r, long person)
         {
             var p = new Provision(person, r.ReadInt64(), r.ReadString(), r.ReadInt64(), r.ReadInt64());
-            for (int i = Count(r); i > 0; i--) p.Need(r.ReadInt64(), r.ReadInt64(), r.ReadInt64());
+            for (int i = Count(r); i > 0; i--)
+            {
+                long id = r.ReadInt64(), at = r.ReadInt64(), amount = r.ReadInt64();
+                if (Flag(r)) p.IntakeNeed(id, r.ReadInt64(), checked(at + 1), amount);
+                else p.Need(id, at, amount);
+            }
             for (int i = Count(r); i > 0; i--) p.Claim(r.ReadInt64(), r.ReadInt64());
             for (int i = Count(r); i > 0; i--)
                 Require(p.Receive(r.ReadInt64(), r.ReadInt64(), person, p.Place, r.ReadInt64(), r.ReadInt64()));

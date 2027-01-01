@@ -47,8 +47,12 @@ namespace MingMo.People.Agency.Living
         public long Retained { get; }
         public long Initial { get; }
 
-        private readonly Dictionary<long, (long At, long Amount)> needs =
-            new Dictionary<long, (long, long)>();
+        private readonly Dictionary<long, (long At, long Amount, long? From)> needs =
+            new Dictionary<long, (long, long, long?)>();
+        // A physical intake is already reflected in the next visible stock.
+        // These receipts settle needs only, independently of opening ledger ids.
+        private readonly Dictionary<long, (long Need, long At, long Amount)> intakes =
+            new Dictionary<long, (long, long, long)>();
         private readonly Dictionary<long, long> claims = new Dictionary<long, long>();
         private readonly Dictionary<long, (long Claim, long At, long Amount)> received =
             new Dictionary<long, (long, long, long)>();
@@ -72,6 +76,7 @@ namespace MingMo.People.Agency.Living
         {
             var copy = new Provision(Person, Place, Property, Initial, Retained);
             foreach (var n in needs) copy.needs.Add(n.Key, n.Value);
+            foreach (var i in intakes) copy.intakes.Add(i.Key, i.Value);
             foreach (var c in claims) copy.claims.Add(c.Key, c.Value);
             foreach (var r in received) copy.received.Add(r.Key, r.Value);
             foreach (var s in spent) copy.spent.Add(s.Key, s.Value);
@@ -87,7 +92,71 @@ namespace MingMo.People.Agency.Living
         public void Need(long id, long at, long amount)
         {
             Validate(id, at, amount);
-            needs.Add(id, (at, amount));
+            needs.Add(id, (at, amount, null));
+        }
+
+        // The last possible intake is at until - 1. A missed window
+        // expires without proving a meal and without becoming tomorrow's debt.
+        public void IntakeNeed(long id, long from, long until, long amount)
+        {
+            Validate(id, from, amount);
+            if (until <= from) throw new ArgumentOutOfRangeException(nameof(until));
+            needs.Add(id, (until - 1, amount, from));
+        }
+
+        long Outstanding(long id, long now)
+        {
+            var need = needs[id];
+            var uses = need.From.HasValue ? intakes : spent;
+            return checked(need.Amount - uses.Values.Where(x => x.Need == id && x.At <= now).Sum(x => x.Amount));
+        }
+
+        // The caller has identified this person's actual intake at this
+        // source. A single receipt cannot select between overlapping needs.
+        internal bool RecordIntake(long attempt, long now, long amount)
+        {
+            Validate(attempt, now, amount);
+            if (intakes.ContainsKey(attempt)) return false;
+            long chosen = 0, credit = 0;
+            foreach (var n in needs)
+            {
+                if (!n.Value.From.HasValue || now < n.Value.From.Value || now > n.Value.At) continue;
+                long left = Outstanding(n.Key, long.MaxValue);
+                if (left == 0) continue;
+                if (chosen != 0) { chosen = 0; credit = 0; break; }
+                chosen = n.Key;
+                credit = Math.Min(left, amount);
+            }
+            intakes.Add(attempt, (chosen, now, credit));
+            return chosen != 0;
+        }
+
+        internal long? ReviewAfter(long now, string hypothesis)
+        {
+            if (now < 0) throw new ArgumentOutOfRangeException(nameof(now));
+            long? next = null;
+            void Consider(long at)
+            {
+                if (at > now && (!next.HasValue || at < next.Value)) next = at;
+            }
+            foreach (var n in needs)
+            {
+                if (n.Value.At < now || Outstanding(n.Key, now) == 0) continue;
+                Consider(n.Value.At);
+                if (n.Value.From.HasValue)
+                {
+                    Consider(n.Value.From.Value);
+                    Consider(n.Value.At + 1);
+                }
+            }
+            foreach (var e in expected)
+                if (e.Key.Case == hypothesis && e.Value.Min > 0 &&
+                    (!received.TryGetValue(e.Key.Source, out var receipt) || receipt.At > now) &&
+                    (e.Value.Claim == 0 || DueAt(e.Value.Claim, now) > 0))
+                    Consider(e.Value.At);
+            foreach (var r in received.Values) Consider(r.At);
+            foreach (var s in spent.Values) Consider(s.At);
+            return next;
         }
 
         public void Claim(long id, long amount)
@@ -114,7 +183,7 @@ namespace MingMo.People.Agency.Living
         {
             Validate(id, at, amount);
             if (spent.ContainsKey(id)) return false;
-            if (need != 0 && (!needs.TryGetValue(need, out var n) ||
+            if (need != 0 && (!needs.TryGetValue(need, out var n) || n.From.HasValue ||
                 amount > checked(n.Amount - spent.Values.Where(s => s.Need == need).Sum(s => s.Amount))))
                 return false;
             // A newly learned earlier use must not make any actual balance negative.
@@ -145,12 +214,18 @@ namespace MingMo.People.Agency.Living
         public Projection Forecast(long now, string hypothesis = "")
         {
             if (now < 0) throw new ArgumentOutOfRangeException(nameof(now));
-            long stock = StockAt(now);
+            return ForecastSeen(now, StockAt(now), hypothesis);
+        }
+
+        internal Projection ForecastSeen(long now, long observed, string hypothesis)
+        {
+            if (now < 0 || observed < 0) throw new ArgumentOutOfRangeException();
+            long stock = observed;
             var events = new SortedDictionary<long, (long Low, long High)> { [now] = (0, 0) };
             foreach (var n in needs)
             {
-                long left = checked(n.Value.Amount -
-                    spent.Values.Where(s => s.Need == n.Key && s.At <= now).Sum(s => s.Amount));
+                if (n.Value.From.HasValue && now > n.Value.At) continue;
+                long left = Outstanding(n.Key, now);
                 if (left == 0) continue;
                 long at = Math.Max(now, n.Value.At);
                 events.TryGetValue(at, out var change);
