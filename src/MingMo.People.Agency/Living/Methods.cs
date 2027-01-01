@@ -54,6 +54,7 @@ namespace MingMo.People.Agency.Living
         public (long From, long Until)? Period { get; internal set; }
         internal bool FromProvision { get; }
         internal bool Undertaken { get; set; }
+        internal Compensation Payment { get; set; }
         internal (long Object, string Property, string Effect, QuantityRange Range, (long, long)? Period) Key =>
             (Object, Property, Effect, Range, Period);
         public bool Reached(long amount) => Range.Contains(amount);

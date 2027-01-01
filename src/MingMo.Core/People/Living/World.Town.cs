@@ -38,8 +38,9 @@ namespace MingMo.Core
         }
 
         public IReadOnlyList<string> ReadTownPage() => town.PlayerPage();
-        public bool Ask(long input, long player, long to, long obj, string name, string action, long? due = null) =>
-            town.Ask(ElapsedSeconds, input, player, to, obj, name, action, due);
+        public bool Ask(long input, long player, long to, long obj, string name, string action,
+            long? due = null, Compensation pay = null) =>
+            town.Ask(ElapsedSeconds, input, player, to, obj, name, action, due, pay);
         public IReadOnlyList<HearingRecord> ReadTownHearing() => town.PlayerHearing();
         public IReadOnlyList<Operation> ReadTownMethods() => town.PlayerMethods();
         public bool AnswerTownRequest(long input, long player, long request, bool accept) =>

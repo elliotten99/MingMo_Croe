@@ -94,11 +94,14 @@ namespace MingMo.People.Agency.Living
             if (heard.Kind == Saying.Accept)
             {
                 // A visible change alone cannot establish a separate condition.
-                if (heard.Clause == null && !(heard.Due <= end))
+                if (heard.Clause == null && heard.Pay == own.Pay && !(heard.Due <= end))
                     conversation.Expected[(own.To, own.Target, own.Action)] = heard;
                 return;
             }
-            conversation.Learn(own.To, own.Action, own.Kind, end, heard.Kind == Saying.Confirm);
+            // Declining the offered terms is not a judgement about every
+            // future request for the same service.
+            if (own.Pay == null)
+                conversation.Learn(own.To, own.Action, own.Kind, end, heard.Kind == Saying.Confirm);
         }
 
         public IReadOnlyList<string> ExpectedFrom(long other, long target) =>

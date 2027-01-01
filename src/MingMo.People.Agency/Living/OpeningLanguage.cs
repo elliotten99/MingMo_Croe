@@ -26,6 +26,16 @@ namespace MingMo.People.Agency.Living
         internal static Clause Condition(BinaryReader r) =>
             Flag(r) ? new Clause((ClauseStage)r.ReadByte(), r.ReadString()) : null;
 
+        public static void WritePayment(BinaryWriter w, Compensation pay)
+        {
+            w.Write(pay != null);
+            if (pay == null) return;
+            w.Write(pay.Name); w.Write(pay.Property); w.Write(pay.Amount);
+        }
+
+        public static Compensation ReadPayment(BinaryReader r) =>
+            Flag(r) ? new Compensation(r.ReadString(), r.ReadString(), r.ReadInt64()) : null;
+
         internal static Saying ReadSaying(BinaryReader r)
         {
             byte kind = r.ReadByte();
@@ -44,6 +54,7 @@ namespace MingMo.People.Agency.Living
             Count(w, Parts.Count);
             foreach (var part in Parts) w.Write(part);
             Optional(w, Name); Number(w, Target); Optional(w, Action);
+            WritePayment(w, Pay); Number(w, PayTarget);
             Number(w, Due); Condition(w, Clause); Number(w, Reference);
             w.Write(Complete);
             if (Complete) w.Write((byte)Kind.Value);
@@ -54,11 +65,12 @@ namespace MingMo.People.Agency.Living
             ListenerId = listener;
             Id = r.ReadInt64(); Speaker = r.ReadInt64(); To = r.ReadInt64(); At = r.ReadInt64();
             int n = Count(r);
-            Require(Id > 0 && Speaker > 0 && To > 0 && At >= 0 && n <= 5);
+            Require(Id > 0 && Speaker > 0 && To > 0 && At >= 0 && n <= 6);
             var parts = new string[n];
             for (int i = 0; i < n; i++) parts[i] = r.ReadString();
             Parts = Array.AsReadOnly(parts);
             Name = OptionalText(r); Target = Number(r); Action = OptionalText(r);
+            Pay = ReadPayment(r); PayTarget = Number(r);
             Due = Number(r); Clause = Condition(r); Reference = Number(r);
             Complete = Flag(r);
             if (Complete) Kind = ReadSaying(r);
@@ -67,6 +79,10 @@ namespace MingMo.People.Agency.Living
             Require((Name != null) == (n > 0 && parts[0].Length != 0));
             Require((Action != null) == (n > 1 && parts[1].Length != 0));
             Require(!Target.HasValue || (Name != null && Target > 0));
+            Require(!PayTarget.HasValue || (Pay != null && PayTarget > 0));
+            Require(Pay == null || (n > 2 && parts[2] == Pay.Words + "，"));
+            if (Complete)
+                Require(n == 3 + (Pay == null ? 0 : 1) + (Due.HasValue ? 1 : 0) + (Clause == null ? 0 : 1));
         }
     }
 
@@ -106,6 +122,7 @@ namespace MingMo.People.Agency.Living
                 if (line == null) continue; // already answered
                 w.Write(line.To); w.Write(line.At); w.Write((byte)line.Kind); w.Write(line.Target);
                 w.Write(line.Name); w.Write(line.Action);
+                WritePayment(w, line.Pay);
                 Number(w, line.Due); Condition(w, line.Clause); Number(w, line.Reference);
             }
             // Expected answers point into the same private hearing history.
@@ -142,8 +159,13 @@ namespace MingMo.People.Agency.Living
             {
                 long id = r.ReadInt64();
                 if (!Flag(r)) { c.Questions.Add(id, null); continue; }
-                var line = new Utterance(id, Person, r.ReadInt64(), r.ReadInt64(), ReadSaying(r), r.ReadInt64(),
-                    r.ReadString(), r.ReadString(), Number(r), Condition(r), reference: Number(r));
+                long to = r.ReadInt64(), at = r.ReadInt64();
+                var kind = ReadSaying(r);
+                long target = r.ReadInt64();
+                string name = r.ReadString(), action = r.ReadString();
+                var pay = ReadPayment(r);
+                var line = new Utterance(id, Person, to, at, kind, target,
+                    name, action, Number(r), Condition(r), reference: Number(r), pay: pay);
                 Require(line.To != Person && (line.Kind == Saying.Ask || line.Kind == Saying.Clarify));
                 c.Questions.Add(id, line);
             }

@@ -42,6 +42,7 @@ namespace MingMo.People.Agency.Living
         public long Target { get; }
         public string Name { get; }
         public string Action { get; }
+        public Compensation Pay { get; }
         public long? Due { get; }
         public Clause Clause { get; }
         public long? Reference { get; }
@@ -51,7 +52,7 @@ namespace MingMo.People.Agency.Living
 
         public Utterance(long id, long speaker, long to, long at, Saying kind, long target,
             string name, string action, long? due = null, Clause clause = null, int? spoken = null,
-            long? reference = null)
+            long? reference = null, Compensation pay = null)
         {
             if (id <= 0 || speaker <= 0 || to <= 0 || at < 0 || target <= 0 || due < 0 ||
                 reference <= 0 || reference == id || string.IsNullOrWhiteSpace(name) ||
@@ -65,10 +66,12 @@ namespace MingMo.People.Agency.Living
             Target = target;
             Name = name;
             Action = action;
+            Pay = pay;
             Due = due;
             Clause = clause;
             Reference = reference;
             var parts = new List<string> { name + "，", action + "，" };
+            if (pay != null) parts.Add(pay.Words + "，");
             if (due.HasValue)
             {
                 long second = due.Value;
@@ -96,7 +99,7 @@ namespace MingMo.People.Agency.Living
         public Utterance Prefix(int spoken)
         {
             if (spoken > Parts.Count) throw new ArgumentOutOfRangeException(nameof(spoken));
-            return new Utterance(Id, Speaker, To, At, Kind, Target, Name, Action, Due, Clause, spoken, Reference);
+            return new Utterance(Id, Speaker, To, At, Kind, Target, Name, Action, Due, Clause, spoken, Reference, Pay);
         }
     }
 
@@ -112,13 +115,15 @@ namespace MingMo.People.Agency.Living
         public bool Complete { get; }
         public string Name { get; }
         public long? Target { get; }
+        public long? PayTarget { get; }
         public Saying? Kind { get; }
         internal long? Reference { get; }
         public string Action { get; }
+        public Compensation Pay { get; }
         public long? Due { get; }
         public Clause Clause { get; }
 
-        internal HearingRecord(long listener, Utterance line, string[] parts, long? target)
+        internal HearingRecord(long listener, Utterance line, string[] parts, long? target, long? payTarget)
         {
             Id = line.Id;
             Speaker = line.Speaker;
@@ -134,8 +139,14 @@ namespace MingMo.People.Agency.Living
                 Target = target;
             }
             if (Heard(1)) Action = line.Action;
-            if (line.Due.HasValue && Heard(2)) Due = line.Due;
-            if (Heard(line.Due.HasValue ? 3 : 2)) Clause = line.Clause;
+            int next = 2;
+            if (line.Pay != null && Heard(next++))
+            {
+                Pay = line.Pay;
+                PayTarget = payTarget;
+            }
+            if (line.Due.HasValue && Heard(next++)) Due = line.Due;
+            if (line.Clause != null && Heard(next)) Clause = line.Clause;
             if (Complete)
             {
                 Kind = line.Kind;
@@ -161,9 +172,10 @@ namespace MingMo.People.Agency.Living
         // and qualifications become words by implication.
         public Utterance Say(long id, long at, long? due = null, Clause clause = null, int? spoken = null)
         {
-            if (at < basis.At) throw new ArgumentOutOfRangeException(nameof(at));
+            if (at < basis.At || basis.Pay != null && at - basis.At < basis.Parts.Count)
+                throw new ArgumentOutOfRangeException(nameof(at));
             return new Utterance(id, basis.ListenerId, basis.Speaker, at, Kind, basis.Target.Value,
-                basis.Name, basis.Action, due, clause, spoken, basis.Id);
+                basis.Name, basis.Action, due, clause, spoken, basis.Id, Kind == Saying.Accept ? basis.Pay : null);
         }
     }
 
@@ -203,6 +215,9 @@ namespace MingMo.People.Agency.Living
             if (target <= 0 || string.IsNullOrWhiteSpace(name)) throw new ArgumentException();
             names[name] = target;
         }
+
+        public long? Referent(string name) =>
+            name != null && names.TryGetValue(name, out long target) ? target : (long?)null;
 
         public void Learn(string action, bool cares, bool capable, long seconds)
         {
@@ -275,17 +290,34 @@ namespace MingMo.People.Agency.Living
             long? target = prior?.Target;
             if (kept == 0 && parts.Length > 0 && parts[0].Length != 0 &&
                 names.TryGetValue(line.Name, out var known)) target = known;
-            return memory[line.Id] = new HearingRecord(Person, line, parts, target);
+            // Resolve payment words when first heard, not at the end of
+            // the sentence using a possibly changed vocabulary.
+            long? payTarget = prior?.PayTarget;
+            if (kept <= 2 && parts.Length > 2 && parts[2].Length != 0 && line.Pay != null)
+                payTarget = Referent(line.Pay.Name);
+            return memory[line.Id] = new HearingRecord(Person, line, parts, target, payTarget);
         }
 
-        public ReplyPlan Decide(HearingRecord heard, long now, long freeAt)
+        public ReplyPlan Decide(HearingRecord heard, long now, long freeAt) =>
+            Decide(heard, now, freeAt, false);
+
+        public ReplyPlan Decide(HearingRecord heard, long now, long freeAt, bool wantsPay)
         {
             if (now < 0 || freeAt < 0 || now < heard.At) throw new ArgumentOutOfRangeException();
             if (heard.ListenerId != Person || heard.To != Person || !heard.Complete ||
                 heard.Kind != Saying.Ask || !heard.Target.HasValue) return null;
             ReplyPlan Refuse(string reason) => new ReplyPlan(heard, Saying.Refuse, reason);
             if (!skills.TryGetValue(heard.Action, out var skill)) return null;
-            if (!skill.cares) return Refuse("no_interest");
+            if (heard.Pay != null)
+            {
+                if (now - heard.At < heard.Parts.Count) return null;
+                if (!heard.PayTarget.HasValue) return Refuse("unknown_destination");
+                if (!wantsPay) return Refuse("no_interest");
+                // The assent itself repeats the payment as a fourth segment.
+                if (now > long.MaxValue - 4) return Refuse("insufficient_time");
+                freeAt = Math.Max(freeAt, now + 4);
+            }
+            else if (!skill.cares) return Refuse("no_interest");
             if (!skill.capable) return Refuse("no_means");
             if (!(AnswerAgain(heard.Speaker, heard.Action) ??
                 (!experience.TryGetValue((heard.Speaker, heard.Action), out bool trusted) || trusted)))

@@ -101,6 +101,12 @@ namespace MingMo.People.Agency.Living
             {
                 w.Write(x.Object); x.Share.WriteOpening(w); w.Write(x.Effect); Optional(w, x.Case);
             }
+            Count(w, b.Prices.Count);
+            foreach (var x in b.Prices.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                w.Write(x.Key);
+                WritePayment(w, x.Value);
+            }
             Count(w, b.Grounds.Count);
             foreach (var x in b.Grounds)
             {
@@ -130,6 +136,7 @@ namespace MingMo.People.Agency.Living
             for (int i = Count(r); i > 0; i--) b.AssociateTime(r.ReadString(), r.ReadInt64(), r.ReadString(), OptionalText(r));
             for (int i = Count(r); i > 0; i--)
                 b.DependOn(r.ReadInt64(), Provision.ReadOpening(r, b.Person), r.ReadString(), OptionalText(r));
+            for (int i = Count(r); i > 0; i--) b.OfferFor(r.ReadString(), ReadPayment(r));
             for (int i = Count(r); i > 0; i--)
             {
                 long id = r.ReadInt64(), actor = r.ReadInt64(), first = r.ReadInt64(), other = r.ReadInt64();

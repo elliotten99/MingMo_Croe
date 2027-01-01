@@ -25,10 +25,10 @@ namespace MingMo.Core.People.Living
                 actor.Body?.CanSpeak == false || Busy(actor, now)) return false;
             var heard = PlayerHearing().SingleOrDefault(h => h.Id == request);
             if (heard == null || heard.To != player || heard.Kind != Saying.Ask ||
-                !heard.Complete || !heard.Target.HasValue ||
+                !heard.Complete || !heard.Target.HasValue || accept && heard.Pay != null && !heard.PayTarget.HasValue ||
                 spoken.Any(s => s.Speaker == player && s.Complete && s.Reference == request)) return false;
             var line = new Utterance(checked(++lastLine), player, heard.Speaker, now, kind,
-                heard.Target.Value, heard.Name, heard.Action, reference: request);
+                heard.Target.Value, heard.Name, heard.Action, reference: request, pay: accept ? heard.Pay : null);
             History.Request(input, line);
             requests.Add(input, line);
             talking.Add(player, new SpeechTurn(line));

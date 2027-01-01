@@ -75,6 +75,7 @@ namespace MingMo.People.Agency.Living
         public IReadOnlyList<(Aim Aim, long First, long Earliest, long Latest)> Opportunities { get; internal set; }
             = Array.Empty<(Aim, long, long, long)>();
         internal Aim[] Expected { get; }
+        internal bool NewSupply;
         internal readonly Dictionary<(long, string), (long Before, long After)> Observed =
             new Dictionary<(long, string), (long, long)>();
         internal readonly HashSet<Aim> Continuing = new HashSet<Aim>();
@@ -161,6 +162,7 @@ namespace MingMo.People.Agency.Living
         public Resident(Background prior)
         {
             Language = prior.Language.Copy();
+            prices = new Dictionary<string, Compensation>(prior.Prices);
             role = prior.Role;
             occasions = new Dictionary<string, (long, string, string)>(prior.Occasions);
             timeSensitive = occasions.Count != 0 || prior.Skills.Any(s => s.HasDurations);
@@ -206,6 +208,17 @@ namespace MingMo.People.Agency.Living
                 return;
             }
             receipts[evidence.Id] = evidence;
+        }
+
+        // A new portion may arrive while a failed attempt is still costing
+        // time. Remember that evidence even if failure is reported later.
+        public void SawSupply(Proposal attempt, long obj, string property, long after)
+        {
+            if (!seen.TryGetValue((obj, property), out long before) || after <= before) return;
+            bool Restocked(Operation op) => op.Changes.Any(c => c.Object == obj && c.Property == property &&
+                c.Delta < 0 && after >= -c.Delta && !op.Lifetime(obj, property).HasValue);
+            if (attempt?.Step != null && Restocked(attempt.Step)) attempt.NewSupply = true;
+            foreach (var prior in blocked.Values.Where(Restocked).ToArray()) blocked.Remove(prior.Id);
         }
 
         public void Notice(long obj, string property, long quantity, bool inspected = false, Proposal own = null) =>
@@ -254,6 +267,7 @@ namespace MingMo.People.Agency.Living
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
             WitnessUndertakings(obj, property, quantity);
+            if (own == null) ReleaseUnworked(obj, property, quantity);
             RefreshImitations();
         }
 
@@ -357,7 +371,7 @@ namespace MingMo.People.Agency.Living
                         estimate.FirstGap.At);
             }
             var personal = methods.Concerns(occasions.Count == 0 ? null : validUntil);
-            var aims = MergeUndertakings(now, needs, personal, out var terms).Where(aim =>
+            var aims = MergeUndertakings(now, needs, personal, out var terms).Concat(PaymentConcerns()).Where(aim =>
             {
                 if (!Recognize(aim, now, out var period)) return false;
                 aim.Period = period;
@@ -436,6 +450,8 @@ namespace MingMo.People.Agency.Living
                     long horizon = available + Math.Min(paid, long.MaxValue - available);
                     foreach (var route in methods.Plans(aim, horizon, aim.Undertaken))
                     {
+                        if (aim.Payment != null && (route.Steps.Count != 1 ||
+                            !IsTransfer(route.First, aim.Object, aim.Payment))) continue;
                         long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
                         if (remaining > available || route.Steps.Any(s => blocked.ContainsKey(s.Id))) continue;
                         if (timeSensitive)
@@ -534,7 +550,13 @@ namespace MingMo.People.Agency.Living
             var step = proposal.Step;
             paused = null;
             paid = 0;
-            if (!happened) { blocked[step.Id] = step; return; }
+            if (!happened)
+            {
+                if (!proposal.NewSupply) blocked[step.Id] = step;
+                return;
+            }
+            if (at.HasValue) Performed(proposal, at.Value);
+            if (earned.Count != 0) RecognizeTransfer(proposal);
             if (at.HasValue) RememberDurations(proposal, at.Value);
             // The same opening can support two distinct purposes. Keep its
             // evidence together even if the later steps finish on different days.

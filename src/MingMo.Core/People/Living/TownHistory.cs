@@ -41,6 +41,8 @@ namespace MingMo.Core.People.Living
             }
             w.Write(kept.Count);
             foreach (long id in kept) w.Write(id);
+            w.Write(Paid.Count);
+            foreach (long id in Paid) w.Write(id);
         }
     }
 
@@ -123,6 +125,7 @@ namespace MingMo.Core.People.Living
                     w.Write(line.To); w.Write(line.Target); w.Write(line.Name); w.Write(line.Action);
                     w.Write(line.Due.HasValue);
                     if (line.Due.HasValue) w.Write(line.Due.Value);
+                    OpeningKnowledge.WritePayment(w, line.Pay);
                 }
                 else
                 {
@@ -168,7 +171,7 @@ namespace MingMo.Core.People.Living
                         Input.Withdraw => town.Withdraw(now, id, player),
                         Input.Act => town.Act(now, id, player, r.ReadInt64()),
                         Input.Ask => town.Ask(now, id, player, r.ReadInt64(), r.ReadInt64(), r.ReadString(),
-                            r.ReadString(), r.ReadBoolean() ? r.ReadInt64() : (long?)null),
+                            r.ReadString(), r.ReadBoolean() ? r.ReadInt64() : (long?)null, OpeningKnowledge.ReadPayment(r)),
                         Input.Accept => town.Answer(now, id, player, r.ReadInt64(), true),
                         Input.Refuse => town.Answer(now, id, player, r.ReadInt64(), false),
                         _ => throw new InvalidDataException("Unknown Town input")

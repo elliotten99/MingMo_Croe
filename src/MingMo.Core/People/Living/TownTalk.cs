@@ -59,10 +59,11 @@ namespace MingMo.Core.People.Living
                            from other in people.Values
                            where Meets(actor, other) && language.CanApproach(other.Id, aim.Object, aim.Effect)
                            select (other.Id, aim.Object, name, aim.Effect)).Distinct().Take(2).ToArray();
-            if (options.Length != 1 || !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
+            if (options.Length != 1 || !actor.Mind.TryOffer(options[0].Effect, out var pay) ||
+                !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
             var choice = options.Single();
             var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
-                Saying.Ask, choice.Object, choice.name, choice.Effect);
+                Saying.Ask, choice.Object, choice.name, choice.Effect, pay: pay);
             talking.Add(actor.Id, new SpeechTurn(line));
         }
 
@@ -108,13 +109,13 @@ namespace MingMo.Core.People.Living
         internal bool Speaking(long person) => talking.ContainsKey(person);
         internal long? NextWord(long now) => talking.Values.Min(t => (long?)t.Next);
 
-        internal bool Ask(long now, long input, long player, long to, long obj, string name, string action, long? due)
+        internal bool Ask(long now, long input, long player, long to, long obj, string name, string action, long? due, Compensation pay)
         {
             if (input <= 0 || !people.TryGetValue(player, out var actor) || !actor.Player) return false;
             if (actions.ContainsKey(input)) return false;
             if (requests.TryGetValue(input, out var prior))
                 return prior.Kind == Saying.Ask && prior.Speaker == player && prior.To == to && prior.Target == obj &&
-                    prior.Name == name && prior.Action == action && prior.Due == due;
+                    prior.Name == name && prior.Action == action && prior.Due == due && prior.Pay == pay;
 
             // The player can call out an addressee. A successful input
             // means only that speech began, even if no one answers.
@@ -122,7 +123,7 @@ namespace MingMo.Core.People.Living
                 obj <= 0 || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(action) || due < now)
                 return false;
 
-            var line = new Utterance(checked(++lastLine), player, to, now, Saying.Ask, obj, name, action, due);
+            var line = new Utterance(checked(++lastLine), player, to, now, Saying.Ask, obj, name, action, due, pay: pay);
             History.Request(input, line);
             requests.Add(input, line);
             talking.Add(player, new SpeechTurn(line));
@@ -216,18 +217,19 @@ namespace MingMo.Core.People.Living
                     var plan = heard.Kind == Saying.Clarify ? language.Explain(heard,
                         spoken.Where(u => u.Speaker == listener.Id && u.Complete && u.Kind == Saying.Ask),
                         listener.Mind.Consider(now, listener.Place).Concerns)
-                        : language.Decide(heard, now, checked(now + 3));
+                        : language.Decide(heard, now, checked(now + 3),
+                            listener.Mind.WantsPay(heard, now, listener.Place));
                     if (plan != null) replies.Add((listener.Id, line.Speaker, plan));
                 }
 
                 if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue)
                 {
                     var prior = promises.Values.SingleOrDefault(p => p.Speaker == line.Speaker && p.To == line.To &&
-                        p.Target == line.Target && p.Action == line.Action && p.Due == line.Due &&
+                        p.Target == line.Target && p.Action == line.Action && p.Due == line.Due && p.Pay == line.Pay &&
                         p.Clause?.Stage == line.Clause?.Stage && p.Clause?.Fact == line.Clause?.Fact);
                     if (prior == null) promises.Add(line.Id, line);
                     if (spoken.Any(r => r.Kind == Saying.Ask && r.Complete && r.Id == line.Reference &&
-                        r.Speaker == line.To && r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action))
+                        r.Speaker == line.To && r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action && r.Pay == line.Pay))
                         agreed.TryAdd(prior?.Id ?? line.Id, line.Id);
                 }
             }

@@ -92,8 +92,12 @@ namespace MingMo.Core.People.Living
                             if (witness.Player)
                                 witness.Seen.Add(FormattableString.Invariant($"saw/{actor.Id}/{c.Object}/{meaning}"));
                             language.WitnessAbility(actor.Id, c.Object, meaning);
-                            language.WitnessWork(work.Id, now, actor.Id, c.Object, meaning);
+                            witness.Mind.WitnessService(work.Id, now, actor.Id, c.Object, meaning);
                         }
+                        witness.Mind.SawSupply(witness.Work?.Proposal, c.Object, c.Property, after);
+                        if (transfers.TryGetValue(work.Kind, out var transfer) && transfer.Payee == witness.Id &&
+                            transfer.ToObject == c.Object && transfer.Property == c.Property)
+                            witness.Mind.SawIncome(actor.Id, c.Object, c.Property, after, now);
                         Notice(witness, key, after, at: now);
                     }
                 }
@@ -105,6 +109,7 @@ namespace MingMo.Core.People.Living
                 var actor = people[work.Actor];
                 actor.Mind.CheckImitation(work.Proposal);
                 CheckUndertakings(now, work, actor);
+                RecordPayment(work, now);
                 actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
             }
             completed.Clear();

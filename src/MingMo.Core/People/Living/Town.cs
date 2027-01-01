@@ -30,8 +30,8 @@ namespace MingMo.Core.People.Living
         readonly Dictionary<(long A, long B), bool> contacts;
         readonly (long Person, long Operation, long From, long Until)[] permits;
         readonly SortedDictionary<long, List<Action>> arrivals = new SortedDictionary<long, List<Action>>();
-        readonly Dictionary<long, (Operation Rule, long Seconds)> partial =
-            new Dictionary<long, (Operation, long)>();
+        readonly Dictionary<long, (Operation Rule, long Seconds, long Began)> partial =
+            new Dictionary<long, (Operation, long, long)>();
         internal readonly Dictionary<(long Object, string Property), long> Quantities;
         internal readonly Dictionary<long, WorkReceipt> Results = new Dictionary<long, WorkReceipt>();
         internal readonly List<(long At, long Actor, Proposal Intent)> Decisions =
@@ -129,6 +129,7 @@ namespace MingMo.Core.People.Living
             Relocate();
             RegisterNeeds(input);
             RegisterMotions(input);
+            RegisterPayments(input);
         }
 
         void SetQuantity(long obj, string property, long amount, bool replace = true)
@@ -235,8 +236,8 @@ namespace MingMo.Core.People.Living
                     ? saved.Seconds : 0;
                 long remaining = process.Rule.Seconds - credit;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
-                    Process = process, From = now };
-                if (!fits) work.Denied = Result.Blocked;
+                    Process = process, From = now, Began = credit > 0 ? saved.Began : now };
+                if (!fits || !CanTransfer(work)) work.Denied = Result.Blocked;
                 if (remaining > long.MaxValue - now || Busy(p, now) || !Able(p, process) || !CanTouch(p, work) ||
                     process.Recipient.HasValue && process.Recipient != p.Id)
                 {
@@ -322,7 +323,7 @@ namespace MingMo.Core.People.Living
                 if (w == null) continue;
                 if (!Able(p, w.Process)) Post(w, now, Result.Exhausted);
                 else if (p.Away || Busy(p, now) || Speaking(p.Id)) Post(w, now, Result.Interrupted);
-                else if (!w.Denied.HasValue && !Holds(w.Rule)) Post(w, now, Result.Blocked);
+                else if (!w.Denied.HasValue && (!Holds(w.Rule) || !CanTransfer(w))) Post(w, now, Result.Blocked);
             }
             prepared = 0;
         }
@@ -334,6 +335,7 @@ namespace MingMo.Core.People.Living
                 Post(work, now, Result.Exhausted);
                 return;
             }
+            if (!CanTransfer(work)) { Post(work, now, Result.Blocked); return; }
             if (work.Denied.HasValue) { Post(work, now, work.Denied.Value); return; }
             bool valid = work.Process.Authority == Authority.Unrestricted ||
                 permits.Any(x => x.Person == work.Actor && x.Operation == work.Kind &&
@@ -386,7 +388,7 @@ namespace MingMo.Core.People.Living
                 if (!work.Denied.HasValue && Holds(work.Rule))
                 {
                     long effort = work.Rule.Seconds - (work.End - now);
-                    partial[p.Id] = (work.Rule, effort);
+                    partial[p.Id] = (work.Rule, effort, work.Began);
                     p.Mind.Pause(work.Proposal.Step, effort);
                 }
                 p.Dirty = !p.Away && !Busy(p, now);

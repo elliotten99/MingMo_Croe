@@ -13,7 +13,7 @@ namespace MingMo.People.Agency.Living
             own.Complete && own.Kind == Saying.Accept && own.Reference is long request &&
             memory.TryGetValue(request, out var heard) && heard.Complete && heard.Kind == Saying.Ask &&
             heard.To == Person && heard.Speaker == own.To && own.At - heard.At >= heard.Parts.Count &&
-            heard.Target == own.Target && heard.Action == own.Action &&
+            heard.Target == own.Target && heard.Action == own.Action && heard.Pay == own.Pay &&
             (heard.Name == own.Name || names.TryGetValue(own.Name, out long alias) && alias == own.Target);
     }
 
@@ -70,6 +70,7 @@ namespace MingMo.People.Agency.Living
             if (seen.TryGetValue((goal.Object, goal.Property), out long amount) && goal.Reached(amount))
                 return false;
             undertakings.Add((goal, from, own.Due ?? long.MaxValue));
+            if (own.Pay != null) AcceptTerms(own);
             return true;
         }
 

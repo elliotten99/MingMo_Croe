@@ -132,7 +132,7 @@ namespace MingMo.Core.People.Living
 
     internal sealed class Work
     {
-        internal long Id, Actor, From, End;
+        internal long Id, Actor, From, End, Began;
         internal Proposal Proposal;
         internal Process Process;
         internal Operation Rule => Process.Rule;

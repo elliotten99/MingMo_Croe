@@ -38,7 +38,11 @@ namespace MingMo.Core.People.Living
                     agreed.Remove(own.Id);
                     var requester = people[own.To].Mind;
                     if (!requester.Understands(own.Action) ||
-                        Realized(requester.Interpretation(own.Target, own.Action))) kept.Add(reply);
+                        Realized(requester.Interpretation(own.Target, own.Action)))
+                    {
+                        kept.Add(reply);
+                        if (own.Pay != null) Earned(reply, now);
+                    }
                 }
         }
     }
