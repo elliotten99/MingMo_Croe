@@ -50,6 +50,25 @@ dotnet "$cli" --whole --start-year 1644 --admin 0 status:inferred
 
 例如查苏州府可见 6 个相邻段，其中 2 个为支线。苏州至无锡的运河与公路各自保留。查吴江可见 4 个相邻支线段，经过这里的既有有向服务为 0。查通州保留京师与南京两条行政记录，仅顺天府一条有既有图册对应。缺少图册对应不能证明历史断路。图册中的经过记录不证明古站位置、驿程、通行权或可订运力。
 
+## 私有历史交通查询
+
+可选的 `--transport-evidence` 读取独立资料索引。原包、解压目录、索引及查询结果均留在仓库外。常规开局、图册和存读不依赖这些文件。以下命令沿用上文的 `cli` 变量，`private` 指向本机私有目录。生成索引需要 Python 3.10 或更高版本，输出须为新文件。
+
+```sh
+index="$private/transport-v1.tsv"
+python -B tools/ming_admin/transport.py "$private/MingMo_Transport_Addon_20270101.zip" "$index"
+dotnet "$cli" --whole --start-year 1627 --transport-evidence "$index" label:新店
+dotnet "$cli" --whole --start-year 1627 --transport-evidence "$index" yitong.v05.r12.gap.8
+dotnet "$cli" --whole --start-year 1627 --transport-evidence "$index" admin/mingshi.dili.40.0240
+python -B tools/ming_admin/check_transport.py "$cli" "$index"
+```
+
+生成器固定原包字节数与摘要，只读所需表，核对路线内部连续序位、邻接两端和缺口覆盖。索引不含几何、原文整段、坐标或运行路网。C# 使用 `HistoricalTransport.Load(path)` 核对索引摘要，随后调用 `world.ReadTransportEvidence(index, query)`。表头 `transport_evidence.Refs` 列出直接命中，其余行提供上下文。载档按当前秒读行政年段，原书日期独立保留。此查询搭配 `--save` 只允许新文件。观察结果和索引不会进入存档。
+
+- 行程 ID 返回原序节点、参考关系、缺口及里数记录。239 条行程中有 2 条无节点。5,704 个节点对应 5,467 个同路相邻对，其中 89 对附有今地参考连线标记，5,378 对保留缺口原因。参考行键采用路线 ID 和左端序位组合的 `.ref.` 派生键。相邻只表示编次，不能据此推断道路、可通行方向或崇祯年间的存废。
+- 节点、缺口、里数和站点出现可直接按记录 ID 查询。`label:` 仅作原标签精确检索。不同卷、不同路线及同路重名均保留各自 ID。220 条里数中 17 条跨节点，按原起讫保留。`reading=ocr_numeral_review` 提示数字字形待核，其余仍属未核转录。
+- `admin/单位ID` 只查表中已有的明确单位引用。站点候选与行程中的站点出现分别保留来源。`reported_location_status` 沿用补充包的标注。坐标只能从原行政层已保留的今地参考点获取。2,906 条出现中确证站址为 0。此层不生成图册边、运行时长或运力。
+
 ## 证据与时间边界
 
 `periods.csv` 每行记录单位、该段上级、状态、首尾公历年、版本、定位及理由。首尾年均包含。主证使用[固定版地理志卷四十至四十六](../atlas/volumes.csv)的沿革和编次。依据中提及的兵事另见《明史》[卷二十三](https://zh.wikisource.org/w/index.php?oldid=14172317)、[卷二十四](https://zh.wikisource.org/w/index.php?oldid=14172340)和[卷三百九](https://zh.wikisource.org/w/index.php?oldid=14172507)。兵事只用来收窄可推定年段，不能据此写入演化中的政权或实际征收人。个别属地兵事只提示局部风险，不能自动改变上级名义隶属，也不能据此认定全境受控。编次推定没有逐年独证。推定截止年也不表示建制当年撤销。

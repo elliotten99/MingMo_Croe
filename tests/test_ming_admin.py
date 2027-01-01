@@ -1,6 +1,7 @@
 import unittest
 
 from tools.ming_admin.check import HERE, inputs, read, validate, validate_periods
+from tools.ming_admin.transport import pairs, project
 
 
 class MingAdminChecks(unittest.TestCase):
@@ -34,3 +35,21 @@ class MingAdminChecks(unittest.TestCase):
                         {"last_year": "1645"}, {"first_year": "1631"}):
             with self.assertRaises(ValueError):
                 validate_periods(units, [dict(periods[0], **changes)] + periods[1:])
+
+    def test_transport_requires_verified_archive(self):
+        with self.assertRaisesRegex(ValueError, "Unexpected transport archive"):
+            project(b"")
+
+    def test_transport_pairs_are_positional_and_exhaustive(self):
+        nodes = [dict(route_id=route, sequence=i, node_id=f"{route}/{i}", raw_label="新店")
+                 for route in ("a", "b") for i in (1, 2)]
+        gap = dict(route_id="a", sequence=1, left_node_id="a/1", right_node_id="a/2")
+        link = dict(route_id="b", sequence=1, left_node_id="b/1", right_node_id="b/2")
+        pairs(nodes, [gap], [link])
+        for gaps, links in (([], [link]), ([gap], [gap, link]), ([dict(gap, right_node_id="b/1")], [link])):
+            with self.assertRaises(ValueError):
+                pairs(nodes, gaps, links)
+        with self.assertRaisesRegex(ValueError, "Discontinuous"):
+            pairs([nodes[0], dict(nodes[1], sequence=3)], [], [])
+        with self.assertRaisesRegex(ValueError, "Repeated occurrence"):
+            pairs([nodes[0], dict(nodes[2], node_id="a/1")], [], [])

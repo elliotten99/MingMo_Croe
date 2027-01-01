@@ -15,6 +15,16 @@ internal static class TransportChecks
 
     internal static void Run()
     {
+        // No private files are needed to exercise the public rejection path.
+        foreach (int length in new[] { 0, 2709506 })
+        {
+            try
+            {
+                _ = new HistoricalTransport(new byte[length]);
+                throw new InvalidOperationException("Accepted an unverified transport index");
+            }
+            catch (InvalidDataException) { }
+        }
         var options = WholeWorld.Prepare(new WorldOptions { StartYear = 1627 });
         const string link = "road:suzhou:wuxi";
         options.Parameters.Add("v5/linkstop/geo", new Record {

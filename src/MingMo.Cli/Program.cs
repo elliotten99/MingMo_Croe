@@ -236,6 +236,7 @@ namespace MingMo.Cli
                     case "--place-history":
                     case "--admin":
                     case "--admin-transport":
+                    case "--transport-evidence":
                     case "--region-route":
                     case "--site-route":
                     case "--terrain-e5":
@@ -243,6 +244,7 @@ namespace MingMo.Cli
                         query=flag;clock=true;
                         if(flag=="--place-history" || flag=="--admin")asOf=long.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
                         if(flag=="--admin" || flag=="--admin-transport")origin=Next();
+                        if(flag=="--transport-evidence"){origin=Next();destination=Next();}
                         if(flag=="--district-close")closeMonth=int.Parse(Next(),NumberStyles.None,CultureInfo.InvariantCulture);
                         if(flag=="--terrain-e5")
                         {
@@ -279,6 +281,7 @@ namespace MingMo.Cli
                         Console.WriteLine("--districts | --district-close MONTH    Observer settlement groups and closed ledgers.");
                         Console.WriteLine("--upgrade-geography OLD --save NEW    Import compatible pre-district V5 archives into a new file.");
                         Console.WriteLine("--admin-transport QUERY    Current atlas segments and directed visits for administrative mentions. Synthetic, observer only.");
+                        Console.WriteLine("--transport-evidence INDEX QUERY    Private historical evidence by record ID, label:TEXT or admin/ID.");
                         Console.WriteLine("--admin ELAPSED_SECONDS QUERY | ID, path, name, site/ID, region/ID or level:, status:, parent:, children:, effective-parent:, effective-children: followed by a value.");
                         Console.WriteLine("--journal includes daily receipts for all newly closed days on the world clock.");
                         Console.WriteLine("A clock read without a target leaves time unchanged. --save and --load also work inside a day.");
@@ -411,13 +414,26 @@ namespace MingMo.Cli
                         "--map"=>world.ReadAdministrativeMap().Rows,
                         "--admin"=>world.ReadAdministration(asOf,origin).Rows,
                         "--admin-transport"=>world.ReadAdministrativeTransport(origin).Rows,
+                        "--transport-evidence"=>world.ReadTransportEvidence(HistoricalTransport.Load(origin),destination).Rows,
                         "--place-history"=>world.ReadAdministrativeHistory(asOf).Rows,
                         "--region-route"=>world.ReadMapRoute(origin,destination),
                         "--site-route"=>world.ReadSiteRoute(origin,destination),
                         "--terrain-e5"=>MingMo.Core.Spatial.TerrainGrid.Read(lonE5,latE5),
                         _=>throw new ArgumentException("Unknown map query")
                     };
-                    if(save!=null)SaveFile(save,world,worldBaseline);
+                    if(save!=null && query=="--transport-evidence")
+                    {
+                        // Publish only to a new path. Never replace the evidence file or an input save.
+                        string target=Path.GetFullPath(save);
+                        string temporary=Path.Combine(Path.GetDirectoryName(target),Guid.NewGuid().ToString("N")+".tmp");
+                        try
+                        {
+                            WorldSave.SaveAtomic(world,temporary);
+                            File.Move(temporary,target);
+                        }
+                        finally { if(File.Exists(temporary))File.Delete(temporary); }
+                    }
+                    else if(save!=null)SaveFile(save,world,worldBaseline);
                     Print(new {world_baseline=worldBaseline,source=SourceIdentity.Sha256,scope=query.Substring(2),
                         now=world.ElapsedSeconds,closed_day=world.Day,state_sha256=world.StateHash(),data});
                     return 0;
