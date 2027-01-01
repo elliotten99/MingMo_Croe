@@ -109,8 +109,7 @@ namespace MingMo.Core.People.Living
                 Schedule(letter.At, () =>
                 {
                     if (letter.Evidence.Actor != p.Id || !letter.Evidence.Recognized) return;
-                    p.Mind.Notice(letter.Evidence);
-                    p.Dirty = true;
+                    if (p.Mind.Receive(letter.Evidence)) p.Dirty = true;
                 });
             }
             RegisterWindows(input);

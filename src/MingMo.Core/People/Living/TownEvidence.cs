@@ -38,13 +38,56 @@ namespace MingMo.Core.People.Living
         readonly HashSet<(long Person, long Place, long Object)> attemptedReview =
             new HashSet<(long, long, long)>();
 
+        readonly Dictionary<long, Proposal> pendingClues = new Dictionary<long, Proposal>();
+
         bool Recheck(Inhabitant p, Proposal intent, long now)
         {
+            pendingClues.Remove(p.Id);
             if (!CanInspect(p, now) || !p.Mind.HasTimeToCheck(now, InspectionSeconds)) return false;
-            var disputed = p.Mind.Disputed(intent).Select(x => x.Object)
-                .Where(obj => !attemptedReview.Contains((p.Id, p.Place, obj))).Distinct().Take(2).ToArray();
-            if (disputed.Length == 0) return false;
-            if (disputed.Length == 1) p.Looking = (disputed.Single(), now, 0);
+            bool CanCheck((long Object, string Property) item) =>
+                !attemptedReview.Contains((p.Id, p.Place, item.Object)) ||
+                p.Mind.CanReviewAgain(item.Object, item.Property, now);
+
+            // A concrete contradiction can distinguish one of several
+            // uncertain inputs. Words alone do not replace a measurement.
+            var disputed = p.Mind.Disputed(intent).Where(CanCheck)
+                .Select(x => x.Object).Distinct().Take(2).ToArray();
+            if (disputed.Length != 0)
+            {
+                if (intent.Step != null && (disputed.Length != 1 ||
+                    !p.Mind.CanPauseToReply(intent, now, InspectionSeconds, p.Place))) return false;
+                if (p.Review - now < InspectionSeconds) return false;
+                if (disputed.Length == 1) p.Looking = (disputed.Single(), now, 0);
+                return true;
+            }
+            var clues = p.Mind.ClueTargets(intent, InspectionSeconds).Where(CanCheck).ToArray();
+            if (clues.Length == 0) return false;
+            var sitesToCheck = clues.Select(c => c.Object).Distinct().Take(2).ToArray();
+            if (sitesToCheck.Length == 1)
+            {
+                p.Looking = (sitesToCheck.Single(), now, 0);
+                return true;
+            }
+
+            // With several possible checks, the person may have grounds
+            // to ask about just one. Do not consult the listener's knowledge.
+            if (p.Body?.CanSpeak == false) return false;
+            var questions = (from other in people.Values
+                             where Meets(p, other)
+                             from item in p.Mind.ClueQuestions(other.Id, now, intent)
+                             where clues.Contains(item)
+                             select (other.Id, item.Object, item.Property)).Distinct().ToArray();
+            if (questions.Length != 1)
+            {
+                pendingClues[p.Id] = intent;
+                if (questions.Length != 0)
+                    presentWitnesses[p.Id] = questions.Select(q => q.Id).Distinct().ToArray();
+                return false;
+            }
+            var q = questions.Single();
+            var line = new Utterance(checked(++lastLine), p.Id, q.Id, now, Saying.Inquire,
+                q.Object, p.Mind.Language.Description(q.Object), q.Property);
+            talking.Add(p.Id, new SpeechTurn(line));
             return true;
         }
     }

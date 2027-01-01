@@ -406,6 +406,14 @@ namespace MingMo.Core.People.Living
                 }
 
             if (returning.Count != 0)
+                foreach (var item in pendingClues)
+                {
+                    var person = people[item.Key];
+                    if (returning.Any(id => Meets(person, people[id]) &&
+                        person.Mind.ClueQuestions(id, now, item.Value).Count != 0)) person.Dirty = true;
+                }
+
+            if (returning.Count != 0)
                 foreach (var item in pendingHelp)
                 {
                     var person = people[item.Key];

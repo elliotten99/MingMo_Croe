@@ -86,6 +86,7 @@ namespace MingMo.People.Agency.Living
         public bool Restoring { get; internal set; }
         public IReadOnlyList<(Aim Aim, long First, long Earliest, long Latest)> Opportunities { get; internal set; }
             = Array.Empty<(Aim, long, long, long)>();
+        internal IReadOnlyList<(long Object, string Property, long Slack)> Clues { get; set; }
         internal HashSet<(long Object, string Property)> Inputs { get; set; }
         internal IReadOnlyDictionary<Aim, long> TailSeconds { get; set; }
         internal Aim[] Expected { get; }
@@ -219,9 +220,11 @@ namespace MingMo.People.Agency.Living
             return false;
         }
 
-        public void Notice(ChoiceEvidence evidence)
+        public void Notice(ChoiceEvidence evidence) => Receive(evidence);
+
+        public bool Receive(ChoiceEvidence evidence)
         {
-            if (evidence.Actor != Person || !evidence.Recognized || withdrawn.Contains(evidence.Id)) return;
+            if (evidence.Actor != Person || !evidence.Recognized || withdrawn.Contains(evidence.Id)) return false;
             // A retraction is final for this receipt. A fresh agreement needs
             // its own source. Conflicting copies cannot win by arrival order.
             if (evidence.Revoked || receipts.TryGetValue(evidence.Id, out var old) &&
@@ -229,10 +232,9 @@ namespace MingMo.People.Agency.Living
                  old.Until != evidence.Until || old.Concede != evidence.Concede || old.Condition != evidence.Condition))
             {
                 withdrawn.Add(evidence.Id);
-                receipts.Remove(evidence.Id);
-                return;
+                return receipts.Remove(evidence.Id);
             }
-            receipts[evidence.Id] = evidence;
+            return receipts.TryAdd(evidence.Id, evidence);
         }
 
         // A new portion may arrive while a failed attempt is still costing
@@ -643,7 +645,19 @@ namespace MingMo.People.Agency.Living
             }
             if (!verdict.First.HasValue)
             {
+                ReviewChoice(now, until, ways, starts);
                 var hold = new Proposal(verdict.Reason, aims);
+                // A known opening or change of evidence may arrive before
+                // a check could finish. At that boundary decide afresh.
+                long budget = (NextReview(now) ?? until) - now - 1;
+                if (budget >= 3 && (alternatives || starts != null))
+                {
+                    if (verdict.Reason == "undetermined")
+                        AttachClues(hold, now, ways.Select(w => (w.Route, w.Until, w.Remaining)), verdict, budget);
+                    CheckConditions(hold, now, budget, offers, ways, alternatives);
+                    if (verdict.Reason == "no_joint_window" && starts != null && starts.Count == 0)
+                        CheckShortage(hold, now, budget, ways);
+                }
                 if ((joint || pair) && verdict.Reason == "no_joint_window")
                 {
                     hold.Shareable = Appeals(now, until, ways, terms, aims, scheduled);

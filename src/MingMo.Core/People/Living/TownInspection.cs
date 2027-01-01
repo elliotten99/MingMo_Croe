@@ -64,6 +64,7 @@ namespace MingMo.Core.People.Living
                 {
                     searched.Add((p.Id, p.Place, look.Object));
                     attemptedReview.Add((p.Id, p.Place, look.Object));
+                    p.Mind.RememberReview(look.Object, now);
                 }
                 if (!sites.TryGetValue(look.Object, out long place) || p.Place != place)
                 {

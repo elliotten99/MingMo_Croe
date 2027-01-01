@@ -39,6 +39,11 @@ namespace MingMo.People.Agency.Living
             if (at < 0 || amount < 0) throw new ArgumentOutOfRangeException();
             var key = Operation.Key(obj, property);
             if (sights.TryGetValue(key, out var prior) && prior.SeenAt > at) return;
+            if (prior != null && prior.SeenAt < at)
+            {
+                if (prior.Amount != amount) changingInputs[key] = at;
+                else changingInputs.Remove(key);
+            }
             sights[key] = new Observation(at, amount);
         }
 
