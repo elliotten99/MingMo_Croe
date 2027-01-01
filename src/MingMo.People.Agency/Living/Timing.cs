@@ -9,6 +9,9 @@ namespace MingMo.People.Agency.Living
         internal Aim Aim { get; }
         internal Route Route { get; }
         internal long[] Durations { get; }
+        internal long Uses { get; } = 1;
+        internal long Cycle { get; }
+        internal IReadOnlyList<(long Earliest, long Latest)> Openings { get; }
         readonly (long Earliest, long Latest) finish;
         readonly IReadOnlyList<(long From, long Until)> slots;
         readonly long?[] expires;
@@ -21,6 +24,21 @@ namespace MingMo.People.Agency.Living
             internal long? Until;
             internal int LastRead = -1;
             internal readonly List<(int Step, long Life, long Amount)> Parts = new List<(int, long, long)>();
+        }
+
+        // One physical opening, plus a compact description of the work it
+        // would take to keep the effect. Only this first use can be partly paid.
+        internal TimedRoute(Aim aim, Route route, long remaining, long cycle, long uses,
+            IReadOnlyList<(long Earliest, long Latest)> openings)
+        {
+            Aim = aim;
+            Route = route;
+            Durations = new[] { remaining };
+            Cycle = cycle;
+            Uses = uses;
+            Openings = openings;
+            slots = openings.Select(x => (x.Earliest, checked(x.Latest + remaining))).ToArray();
+            finish = (0, slots[slots.Count - 1].Until);
         }
 
         internal TimedRoute(Aim aim, Route route, long[] durations, long? lifetime, long from,
@@ -134,8 +152,8 @@ namespace MingMo.People.Agency.Living
         }
 
         internal IReadOnlyList<(long Earliest, long Latest)> Starts(long now) =>
-            links.Count == 0 ? Timing.Starts(now, Durations, finish, slots, expires, earliest)
-                : new Schedule(now, this).Starts();
+            Openings ?? (links.Count == 0 ? Timing.Starts(now, Durations, finish, slots, expires, earliest)
+                : new Schedule(now, this).Starts());
 
         long Latest(int step) => Math.Min(finish.Latest, expires?[step] ?? long.MaxValue);
         long Earliest(int step) => Math.Max(step == Durations.Length - 1 ? finish.Earliest : 0, earliest?[step] ?? 0);
@@ -220,13 +238,19 @@ namespace MingMo.People.Agency.Living
                         edges[At(link.Reader)].Add((At(link.Producer), -link.Lifetime));
                 }
                 Include(a, 0);
-                if (b != null) Include(b, split - shared);
+                if (b != null)
+                {
+                    Include(b, split - shared);
+                    // The proposed head must really be first, even if both
+                    // concerns could wait until later in the day.
+                    if (shared == 0) edges[0].Add((split, seconds[split]));
+                }
             }
 
             // Raise each finish to its first possible slot. A jump over a
             // gap starts a new path. A strictly rising path that repeats a
             // step without any such jump proves a contradictory cycle.
-            bool Solve(long first)
+            bool Solve(long first, long latest = long.MaxValue)
             {
                 var queue = new Queue<int>();
                 var depth = new int[ends.Length];
@@ -236,7 +260,7 @@ namespace MingMo.People.Agency.Living
                     long? end = i < split
                         ? a.End(ready, i, i < shared ? b : null, out through[i])
                         : b.End(ready, i - split + shared, null, out through[i]);
-                    if (!end.HasValue || (b != null && i == 0 && end.Value - seconds[0] != now)) return false;
+                    if (!end.HasValue || (i == 0 && end.Value - seconds[0] > latest)) return false;
                     depth[i] = end == lower ? length : 0;
                     if (depth[i] >= ends.Length) return false;
                     ends[i] = end.Value;
@@ -284,23 +308,110 @@ namespace MingMo.People.Agency.Living
             // Only two steps that actually overlap in the earliest solution
             // need an ordering. Try both directions, retaining all lifetime
             // and calendar constraints. Shared work has a single vertex.
-            internal bool Together()
+            internal bool Together() => First(now).HasValue;
+
+            internal long? First(long latest = long.MaxValue)
             {
-                if (!Solve(now)) return false;
+                if (!Solve(now, latest)) return null;
                 int left = shared, right = split;
                 while (left < split && right < ends.Length)
                 {
                     if (ends[left] <= ends[right] - seconds[right]) left++;
                     else if (ends[right] <= ends[left] - seconds[left]) right++;
-                    else return Before(left, right) || Before(right, left);
+                    else return Separate(left, right, seconds[right], seconds[left], latest);
                 }
+                if (a.Uses > 1) return FitsRepeats(a, 0, split, ends.Length, latest);
+                if (b.Uses > 1) return FitsRepeats(b, shared > 0 ? 0 : split, shared, split, latest);
+                return ends[0] - seconds[0];
+            }
+
+            // A later use occupies [end + i * cycle - duration, end + i * cycle).
+            // Locate the first possible collision by division. Both orders
+            // constrain the original head, without booking future jobs.
+            long? FitsRepeats(TimedRoute series, int head, int begin, int end, long latest)
+            {
+                long cycle = series.Cycle, duration = series.Route.First.Seconds;
+                long span = checked((series.Uses - 1) * cycle);
+                var route = series == a ? b : a;
+                int shift = series == a ? split - shared : 0;
+                for (int i = begin; i < end; i++)
+                {
+                    long start = ends[i] - seconds[i];
+                    long distance = start - ends[head];
+                    if (distance >= span) break;
+                    long offset = distance <= 0 ? cycle : (1 + distance / cycle) * cycle;
+                    if (ends[i] <= ends[head] + offset - duration) continue;
+
+                    // Repeating the same narrow opening cannot rescue
+                    // linked hot work that never fits between renewals.
+                    if (route.HasLinks && series.Uses > end - begin)
+                    {
+                        int left = begin, right = end - 1;
+                        while (ends[left] <= ends[head]) left++;
+                        while (ends[right] - seconds[right] >= ends[head] + span) right--;
+                        if (!FitsGaps(route, shift, left, right, cycle, cycle - duration))
+                            return Separate(left, head, seconds[head], After(span, right), latest, right);
+                    }
+                    bool outside = seconds[i] > cycle - duration;
+                    return Separate(i, head, duration - (outside ? cycle : offset),
+                        After(outside ? span : offset, i), latest);
+                }
+                return ends[0] - seconds[0];
+            }
+
+            long After(long offset, int step) =>
+                offset > long.MaxValue - seconds[step] ? long.MaxValue : offset + seconds[step];
+
+            // Relax the real calendar to infinitely many identical gaps.
+            // Empty cycles can be removed: every age bound only gets easier.
+            // Thus n jobs, if possible at all inside the series, fit in the
+            // first n gaps. A failure forces one end outside the series.
+            bool FitsGaps(TimedRoute route, int shift, int left, int right, long cycle, long gap)
+            {
+                int count = right - left + 1;
+                long limit = checked(count * cycle); // count < Uses
+                var finish = new long[count];
+                bool changed;
+                do
+                {
+                    long ready = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        long work = seconds[left + i];
+                        if (work > gap || work > limit - ready) return false;
+                        long lower = Math.Max(ready + work, finish[i]);
+                        long origin = (lower - 1) / cycle * cycle;
+                        if (lower - origin > gap) origin += cycle;
+                        if (origin == limit) return false;
+                        ready = finish[i] = Math.Max(lower, origin + work);
+                    }
+                    changed = false;
+                    foreach (var link in route.links)
+                    {
+                        int producer = link.Producer + shift - left;
+                        int reader = link.Reader + shift - left;
+                        if (producer < 0 || reader >= count) continue;
+                        long lower = finish[reader] - link.Lifetime;
+                        if (lower <= finish[producer]) continue;
+                        finish[producer] = lower;
+                        changed = true;
+                    }
+                } while (changed);
                 return true;
             }
 
-            bool Before(int first, int second)
+            long? Separate(int first, int second, long forward, long reverse, long latest, int? reverseEnd = null)
             {
-                edges[first].Add((second, seconds[second]));
-                bool fits = Together();
+                long? early = Before(first, second, forward, latest);
+                if (early == now) return early;
+                return Before(second, reverseEnd ?? first, reverse, early.HasValue ? early.Value - 1 : latest)
+                    ?? early;
+            }
+
+            long? Before(int first, int second, long delay, long latest)
+            {
+                edges[first].Add((second, delay));
+                long? fits = First(latest);
                 edges[first].RemoveAt(edges[first].Count - 1);
                 return fits;
             }
@@ -328,7 +439,7 @@ namespace MingMo.People.Agency.Living
         // Only the first operation can use previously paid work.
         internal static IReadOnlyList<(long Earliest, long Latest)> Renewals(long now, long remaining,
             long duration, long lifetime, long from, long until, IReadOnlyList<(long From, long Until)> free,
-            long close, bool replacing)
+            long close, bool replacing, bool earlier = false)
         {
             if (duration <= 0) throw new ArgumentOutOfRangeException(nameof(duration));
             var finish = Completion(lifetime, from, until, close);
@@ -336,7 +447,19 @@ namespace MingMo.People.Agency.Living
             long repeats = from == until ? 0 : (until - from - 1) / lifetime;
             long span = repeats * lifetime; // strictly shorter than the requested period
             long earliest = replacing ? from : Math.Max(0, finish.Earliest - span);
-            var first = Starts(now, new[] { remaining }, (earliest, finish.Latest), slots);
+            long latest = finish.Latest;
+            if (earlier)
+            {
+                // Starting one cycle earlier can free a later cut for other
+                // work. Keep only openings whose first effect still contributes
+                // at 'from' and whose extra use is actually necessary.
+                if (replacing || from == until || earliest == 0) return Array.Empty<(long, long)>();
+                latest = Math.Min(latest, earliest - 1);
+                earliest = Math.Max(0, from - lifetime + 1);
+                span += lifetime; // the previous earliest was strictly positive
+                repeats++;
+            }
+            var first = Starts(now, new[] { remaining }, (earliest, latest), slots);
             if (repeats == 0 || first.Count == 0) return first;
             if (duration > lifetime) return Array.Empty<(long, long)>();
 
@@ -465,7 +588,7 @@ namespace MingMo.People.Agency.Living
         }
 
         internal static bool Together(long now, long opening, IReadOnlyList<TimedRoute> routes,
-            HashSet<long> retained)
+            HashSet<long> retained, IReadOnlyDictionary<(long Object, string Property), long> seen = null)
         {
             var needs = routes.Where(r => retained == null || retained.Contains(r.Route.First.Id))
                 .GroupBy(r => r.Aim.Key).ToArray();
@@ -475,16 +598,43 @@ namespace MingMo.People.Agency.Living
             foreach (var first in needs[0])
             foreach (var second in needs[1])
             {
-                if (first.Route.First.Id == opening && Pair(now, first, second)) return true;
+                if (first.Route.First.Id == opening && Pair(now, first, second, seen)) return true;
                 if (first.Route.First.Id != opening && second.Route.First.Id == opening &&
-                    Pair(now, second, first)) return true;
+                    Pair(now, second, first, seen)) return true;
             }
             return false;
         }
 
-        static bool Pair(long now, TimedRoute a, TimedRoute b)
+        // Individually usable openings can collide later. Waiting until a
+        // private deadline could skip the only joint opportunity.
+        internal static long? NextJoint(long now, IReadOnlyList<TimedRoute> routes,
+            IReadOnlyDictionary<(long Object, string Property), long> seen)
         {
-            if (a.HasLinks || b.HasLinks)
+            var needs = routes.GroupBy(r => r.Aim.Key).ToArray();
+            if (needs.Length != 2) return null;
+            long? next = null;
+            void Check(TimedRoute a, TimedRoute b)
+            {
+                long? start = a.Cycle > 0 && b.Cycle > 0 ? SeriesFit.First(now, a, b)
+                    : new TimedRoute.Schedule(now, a, b).First();
+                if (start.HasValue && (!next.HasValue || start < next)) next = start;
+            }
+            foreach (var a in needs[0])
+            foreach (var b in needs[1])
+            {
+                if (!SharedInputs.Enough(a, b, seen)) continue;
+                Check(a, b);
+                if (a.Route.First.Id != b.Route.First.Id) Check(b, a);
+            }
+            return next;
+        }
+
+        static bool Pair(long now, TimedRoute a, TimedRoute b,
+            IReadOnlyDictionary<(long Object, string Property), long> seen)
+        {
+            if (seen != null && !SharedInputs.Enough(a, b, seen)) return false;
+            if (a.Cycle > 0 && b.Cycle > 0) return SeriesFit.Together(now, a, b);
+            if (a.Uses > 1 || b.Uses > 1 || a.HasLinks || b.HasLinks)
                 return new TimedRoute.Schedule(now, a, b).Together();
             bool shared = a.Route.First.Id == b.Route.First.Id;
             var end = a.End(now, 0, shared ? b : null);

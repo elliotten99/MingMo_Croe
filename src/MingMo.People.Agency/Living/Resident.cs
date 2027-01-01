@@ -364,6 +364,44 @@ namespace MingMo.People.Agency.Living
                 }
                 if (slots[0].Earliest == now) availableNow.Add(route);
             }
+            // Do not spend another supply just to open early. Expose an
+            // earlier phase only when the usual one cannot preserve the need
+            // or cannot coexist with the other concern at any later start.
+            List<(Aim Aim, long Limit)> alternativesToCheck = null;
+            void Renewals(Aim aim, long limit, bool earlier)
+            {
+                if (aims.Length > 2 || !aim.Period.HasValue) return;
+                var key = (aim.Object, aim.Property);
+                var (from, end) = aim.Period.Value;
+                bool replacing = aim.Reached(seen[key]);
+                if (replacing) from = validUntil[key];
+                if (from <= now || from >= end || (replacing ? earlier : validUntil.ContainsKey(key))) return;
+                foreach (var op in methods.Repeatable)
+                {
+                    if (blocked.ContainsKey(op.Id) || !(op.Lifetime(aim.Object, aim.Property) is long life)) continue;
+                    long count = 1 + (end - from - 1) / life;
+                    long remaining = op.Seconds - (op.Id == paused?.Id ? paid : 0);
+                    if (earlier)
+                    {
+                        if (remaining >= end - now || count > (end - now - remaining - 1) / life) continue;
+                        count++;
+                    }
+                    else if (!replacing && count == 1) continue;
+                    long loss = replacing ? expectedLosses[key][0].Delta : 0;
+                    if (!Supplies(aim, op, count, loss)) continue;
+                    long latestFinish = limit;
+                    if (closes.TryGetValue(key, out long close))
+                        latestFinish = Math.Min(limit, close - (count - 1) * life);
+                    if (latestFinish <= now) continue;
+                    var slots = Timing.Renewals(now, remaining, op.Seconds, life, from, end, free, latestFinish,
+                        replacing, earlier);
+                    if (slots.Count == 0) continue;
+                    var route = new Route(new[] { op }, op.Seconds);
+                    Openings(aim, route, slots);
+                    if (aims.Length == 2) scheduled.Add(new TimedRoute(aim, route, remaining, life, count, slots));
+                    ways.Add((aim, route, Math.Min(from, latestFinish), remaining));
+                }
+            }
             foreach (var aim in aims)
             {
                 long limit = until;
@@ -375,37 +413,8 @@ namespace MingMo.People.Agency.Living
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
                 long available = limit - now;
-                // A series needs an uninterrupted allocation of its own.
-                // Never offer the first use as if it covered two competing ends.
-                if (aims.Length == 1 && aim.Period.HasValue)
-                {
-                    var key = (aim.Object, aim.Property);
-                    var (from, end) = aim.Period.Value;
-                    bool replacing = aim.Reached(seen[key]);
-                    if (replacing) from = validUntil[key];
-                    if (from > now && from < end && (replacing || !validUntil.ContainsKey(key)))
-                    {
-                        foreach (var op in methods.Repeatable)
-                        {
-                            if (blocked.ContainsKey(op.Id) || !(op.Lifetime(aim.Object, aim.Property) is long life))
-                                continue;
-                            long count = 1 + (end - from - 1) / life;
-                            if (!replacing && count == 1) continue;
-                            long loss = replacing ? expectedLosses[key][0].Delta : 0;
-                            if (!Supplies(aim, op, count, loss)) continue;
-                            long remaining = op.Seconds - (op.Id == paused?.Id ? paid : 0);
-                            long latestFinish = limit;
-                            if (closes.TryGetValue(key, out long close))
-                                latestFinish = Math.Min(limit, close - (count - 1) * life);
-                            if (latestFinish <= now) continue;
-                            var slots = Timing.Renewals(now, remaining, op.Seconds, life, from, end, free, latestFinish, replacing);
-                            if (slots.Count == 0) continue;
-                            var route = new Route(new[] { op }, op.Seconds);
-                            Openings(aim, route, slots);
-                            ways.Add((aim, route, Math.Min(from, latestFinish), remaining));
-                        }
-                    }
-                }
+                int before = ways.Count;
+                Renewals(aim, limit, false);
                 long horizon = available + Math.Min(paid, long.MaxValue - available);
                 foreach (var route in methods.Plans(aim, horizon))
                 {
@@ -421,10 +430,16 @@ namespace MingMo.People.Agency.Living
                     }
                     ways.Add((aim, route, limit, remaining));
                 }
+                if (ways.Count == before) Renewals(aim, limit, true);
+                else if (aims.Length == 2 && aim.Period.HasValue && aim.Period.Value.From > now &&
+                    aim.Period.Value.From < aim.Period.Value.Until && !aim.Reached(seen[(aim.Object, aim.Property)]))
+                    (alternativesToCheck ??= new List<(Aim, long)>()).Add((aim, limit));
             }
             if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
 
             bool pair = timeSensitive && ways.Select(w => w.Aim.Key).Distinct().Count() == 2;
+            if (pair && alternativesToCheck != null && !Timing.NextJoint(now, scheduled, seen).HasValue)
+                foreach (var option in alternativesToCheck) Renewals(option.Aim, option.Limit, true);
             if (timeSensitive)
             {
                 if (availableNow.Count == 0) return new Proposal("waiting_for_effect", aims);
@@ -450,8 +465,14 @@ namespace MingMo.People.Agency.Living
             bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
             var verdict = pair
                 ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
-                    (head, retained) => Timing.Together(now, head.Key, scheduled, retained))
+                    (head, retained) => Timing.Together(now, head.Key, scheduled, retained, seen))
                 : RouteChoice.Decide(now, ways, offers, grounds, Person, receipts.Values, alternatives, seen);
+            if (pair && (verdict.Reason == "no_joint_window" || verdict.Reason == "accepted_risk") &&
+                scheduled.Any(r => r.Cycle > 0) && Timing.NextJoint(now, scheduled, seen) is long later && later > now)
+            {
+                RevisitAt(now, later);
+                return new Proposal("waiting_for_effect", aims);
+            }
             if (!verdict.First.HasValue) return new Proposal(verdict.Reason, aims);
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First &&
                 (!pair || availableNow.Contains(x.Route))).ToArray();
