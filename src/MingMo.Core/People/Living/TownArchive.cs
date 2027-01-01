@@ -64,6 +64,7 @@ namespace MingMo.Core.People.Living
                 w.Write(c.Range.Min); w.Write(c.Range.Max); w.Write(c.From); w.Write(c.Until);
             });
             Put(ConditionInspections, i => { w.Write(i.At); w.Write(i.Person); w.Write(i.Condition); });
+            Put(Motions, m => { w.Write(m.Key); w.Write(m.Value); });
             Put(Needs, n => { w.Write(n.Key); w.Write(n.Value.Threshold); w.Write(n.Value.Property); });
         }
 
@@ -117,6 +118,7 @@ namespace MingMo.Core.People.Living
             Rows(() => t.Track(new ConditionWindow(Number(), Number(), Word(),
                 new QuantityRange(Number(), Number()), Number(), Number())));
             Rows(() => t.InspectCondition(Number(), Number(), Number()));
+            Rows(() => t.DescribeMotion(Number(), Word()));
             Rows(() => t.SenseReserve(Number(), Number(), Word()));
             return t;
         }

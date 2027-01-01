@@ -68,6 +68,7 @@ namespace MingMo.Core.People.Living
             foreach (var work in completed)
             {
                 var actor = people[work.Actor];
+                ObserveResult(work, now);
                 foreach (var c in work.Rule.Changes)
                 {
                     var key = (c.Object, c.Property);
@@ -102,6 +103,7 @@ namespace MingMo.Core.People.Living
             foreach (var work in completed)
             {
                 var actor = people[work.Actor];
+                actor.Mind.CheckImitation(work.Proposal);
                 CheckUndertakings(now, work, actor);
                 actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
             }

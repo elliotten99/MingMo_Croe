@@ -243,6 +243,7 @@ namespace MingMo.People.Agency.Living
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
             WitnessUndertakings(obj, property, quantity);
+            RefreshImitations();
         }
 
         public void NoticeContact(long a, long b, bool touching) => measurements.Touch(a, b, touching);
@@ -295,6 +296,7 @@ namespace MingMo.People.Agency.Living
                 seen = new Dictionary<(long, string), long>();
                 measurements = new AffordanceView();
             }
+            RefreshImitations();
         }
 
         public void LearnOccupation(long start, long end)
@@ -475,7 +477,7 @@ namespace MingMo.People.Agency.Living
                 bool started = group.Key == paused?.Id || group.Any(w =>
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
                 if (group.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
-                    .Contains(w.Route.First.Name))) automatic.Add(group.Key);
+                    .Contains(HabitKey(w.Route.First)))) automatic.Add(group.Key);
                 long seconds = pair ? group.First().Route.First.Seconds - (group.Key == paused?.Id ? paid : 0)
                     : group.Max(w => w.Remaining);
                 offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started || automatic.Contains(group.Key)));
@@ -531,7 +533,7 @@ namespace MingMo.People.Agency.Living
                 if (!proposal.Continuing.Contains(aim) || !begun.TryGetValue(key, out var trial))
                 {
                     if (proposal.Concerns.Count > 1) shared ??= new HashSet<(string, string)>();
-                    begun[key] = trial = new Trial { Shared = shared, Goal = aim, Opening = step.Name,
+                    begun[key] = trial = new Trial { Shared = shared, Goal = aim, Opening = HabitKey(step),
                         Automatic = proposal.Automatic, Switched = proposal.DeliberateSwitch };
                 }
                 foreach (var observed in proposal.Observed)

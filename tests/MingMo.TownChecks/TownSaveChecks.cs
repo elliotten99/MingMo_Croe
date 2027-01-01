@@ -92,7 +92,7 @@ static class TownSaveChecks
         }
         Reject(partial.Substring(0, partial.Length - 1));
         Reject(partial + ".");
-        Reject(partial.Replace("MINGMOTOWN2.", "MINGMOTOWN1."));
+        Reject(partial.Replace("MINGMOTOWN3.", "MINGMOTOWN1."));
         int payload = partial.IndexOf('.', partial.IndexOf('.') + 1) + 1;
         Reject(partial.Substring(0, payload) + (partial[payload] == 'A' ? 'B' : 'A') + partial.Substring(payload + 1));
         Reject(partial.Substring(0, partial.IndexOf('.', payload) + 1) + ordinary);

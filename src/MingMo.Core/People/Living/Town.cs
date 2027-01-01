@@ -128,6 +128,7 @@ namespace MingMo.Core.People.Living
             SampleConditions(0);
             Relocate();
             RegisterNeeds(input);
+            RegisterMotions(input);
         }
 
         void SetQuantity(long obj, string property, long amount, bool replace = true)
@@ -169,11 +170,13 @@ namespace MingMo.Core.People.Living
 
         // The actor supplies participants, never effects. Resample the actual
         // dimensions and contacts only after the intent has been recorded.
-        Process Materialize(Proposal intent, out bool fits)
+        Process Materialize(long person, Proposal intent, out bool fits)
         {
             fits = true;
             var choice = intent.Binding;
-            if (choice == null) return rules[intent.Step.Id];
+            if (choice == null)
+                return imitations.TryGetValue((person, intent.Step.Id), out var attempt)
+                    ? attempt : rules[intent.Step.Id];
             var source = patterns[choice.DefinitionId];
             var actual = new AffordanceView();
             var used = new HashSet<long>(choice.Objects.Values);
@@ -222,13 +225,13 @@ namespace MingMo.Core.People.Living
                     ConsiderTalk(now, p, intent);
                     continue;
                 }
-                var process = Materialize(intent, out bool fits);
+                var process = Materialize(p.Id, intent, out bool fits);
                 if (!p.Player && !Able(p, process) && needs.ContainsKey(p.Id))
                 {
                     ConsiderTalk(now, p, intent);
                     continue;
                 }
-                long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == intent.Step.Id
+                long credit = partial.TryGetValue(p.Id, out var saved) && saved.Rule.Id == process.Rule.Id
                     ? saved.Seconds : 0;
                 long remaining = process.Rule.Seconds - credit;
                 var work = new Work { Id = checked(++nextAttempt), Actor = p.Id, Proposal = intent,
@@ -259,12 +262,15 @@ namespace MingMo.Core.People.Living
                 else if (verdict == ClaimResult.Contested) w.Denied = Result.Contested;
                 people[w.Actor].Work = w;
             }
+            if (motions.Count != 0)
+                foreach (var work in requests) BeginObservation(work, now);
         }
 
         // This is a boundary on World.ElapsedSeconds, not a second calendar.
         internal long Prepare(long now, long target)
         {
             Gather(now);
+            ContinueObservations(now);
             long next = Math.Min(target, checked((now / World.SecondsPerDay + 1) * World.SecondsPerDay));
             if (arrivals.Count != 0) next = Math.Min(next, arrivals.First().Key);
             next = Math.Min(next, NextWord(now) ?? next);
@@ -309,6 +315,7 @@ namespace MingMo.Core.People.Living
             Relocate();
             SenseNeeds(now);
             AttendanceChanged(now);
+            ContinueObservations(now);
             foreach (var p in people.Values)
             {
                 var w = p.Work;
@@ -371,7 +378,7 @@ namespace MingMo.Core.People.Living
                     recipient.Dirty = true;
                 }
             }
-            if (p.Player) p.Seen.Add(FormattableString.Invariant($"work/{work.Kind}/{result}/{now - work.From}"));
+            if (p.Player) p.Seen.Add(FormattableString.Invariant($"work/{work.Proposal.Step.Id}/{result}/{now - work.From}"));
             p.Work = null;
             p.Dirty = true;
             if (result == Result.Interrupted)
