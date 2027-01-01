@@ -53,6 +53,7 @@ namespace MingMo.People.Agency.Living
         public QuantityRange Range { get; }
         public (long From, long Until)? Period { get; internal set; }
         internal bool FromProvision { get; }
+        internal bool Undertaken { get; set; }
         internal (long Object, string Property, string Effect, QuantityRange Range, (long, long)? Period) Key =>
             (Object, Property, Effect, Range, Period);
         public bool Reached(long amount) => Range.Contains(amount);
@@ -168,7 +169,7 @@ namespace MingMo.People.Agency.Living
 
     // One person's observations and causal knowledge only. The caller supplies
     // first-hand experience separately from the current view of each object.
-    public sealed class Methods
+    public sealed partial class Methods
     {
         private readonly Quantities view = new Quantities();
         private readonly HashSet<string> values = new HashSet<string>();
@@ -257,11 +258,16 @@ namespace MingMo.People.Agency.Living
         // Regress every requirement and side effect per occurrence. Each
         // branch remembers its own earlier uses. The explicit stack also
         // handles long runs of a small repeated movement.
-        public IReadOnlyList<Route> Plans(Aim aim, long availableSeconds)
+        public IReadOnlyList<Route> Plans(Aim aim, long availableSeconds) =>
+            Plans(aim, availableSeconds, false);
+
+        // An accepted favour belongs to this deliberation. It cannot be
+        // transferred to someone else by reusing the proposed aim.
+        internal IReadOnlyList<Route> Plans(Aim aim, long availableSeconds, bool undertaken)
         {
             if (availableSeconds < 0) throw new ArgumentOutOfRangeException(nameof(availableSeconds));
             var routes = new List<Route>();
-            if (aim == null || !values.Contains(aim.Effect) ||
+            if (aim == null || (!values.Contains(aim.Effect) && !undertaken) ||
                 (!aim.FromProvision && !experiences.Contains((aim.Effect, aim.Property, aim.Range))) ||
                 !view.TryGetValue((aim.Object, aim.Property), out long current) ||
                 aim.Reached(current) || availableSeconds == 0) return routes;

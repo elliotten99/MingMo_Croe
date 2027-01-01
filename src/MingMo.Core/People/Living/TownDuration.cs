@@ -76,6 +76,7 @@ namespace MingMo.Core.People.Living
                         if (witness == actor || witness.Watched.Contains(c.Object) && witness.Body?.Alive != false)
                             Notice(witness, key, Quantities[key], own: witness == actor ? work.Proposal : null, at: now);
                 }
+                CheckUndertakings(now, work, actor);
                 actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
             }
             completed.Clear();

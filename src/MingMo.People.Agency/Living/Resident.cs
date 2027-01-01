@@ -242,6 +242,7 @@ namespace MingMo.People.Agency.Living
             measurements.Observe(obj, property, quantity);
             methods.See(obj, property, quantity);
             seen[(obj, property)] = quantity;
+            WitnessUndertakings(obj, property, quantity);
         }
 
         public void NoticeContact(long a, long b, bool touching) => measurements.Touch(a, b, touching);
@@ -341,7 +342,8 @@ namespace MingMo.People.Agency.Living
                     needs.Add(new Aim(s.Object, s.Share.Property, estimate.RequiredNow, s.Effect, minimum: true),
                         estimate.FirstGap.At);
             }
-            var aims = methods.Concerns(occasions.Count == 0 ? null : validUntil).Concat(needs.Keys).Where(aim =>
+            var personal = methods.Concerns(occasions.Count == 0 ? null : validUntil);
+            var aims = MergeUndertakings(now, needs, personal, out var terms).Where(aim =>
             {
                 if (!Recognize(aim, now, out var period)) return false;
                 aim.Period = period;
@@ -412,28 +414,44 @@ namespace MingMo.People.Agency.Living
                 if (closes.TryGetValue((aim.Object, aim.Property), out long deadline)) limit = Math.Min(limit, deadline);
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
-                long available = limit - now;
                 int before = ways.Count;
-                Renewals(aim, limit, false);
-                long horizon = available + Math.Min(paid, long.MaxValue - available);
-                foreach (var route in methods.Plans(aim, horizon))
+                void TryWindow(long limit)
                 {
-                    long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
-                    if (remaining > available || route.Steps.Any(s => blocked.ContainsKey(s.Id))) continue;
-                    if (timeSensitive)
+                    long available = limit - now;
+                    Renewals(aim, limit, false);
+                    long horizon = available + Math.Min(paid, long.MaxValue - available);
+                    foreach (var route in methods.Plans(aim, horizon, aim.Undertaken))
                     {
-                        var forecast = Estimate(aim, route, remaining, limit, now);
-                        var slots = forecast.Starts(now);
-                        if (slots.Count == 0) continue;
-                        Openings(aim, route, slots);
-                        scheduled.Add(forecast);
+                        long remaining = route.Seconds - (route.First.Id == paused?.Id ? paid : 0);
+                        if (remaining > available || route.Steps.Any(s => blocked.ContainsKey(s.Id))) continue;
+                        if (timeSensitive)
+                        {
+                            var forecast = Estimate(aim, route, remaining, limit, now);
+                            var slots = forecast.Starts(now);
+                            if (slots.Count == 0) continue;
+                            Openings(aim, route, slots);
+                            scheduled.Add(forecast);
+                        }
+                        ways.Add((aim, route, limit, remaining));
                     }
-                    ways.Add((aim, route, limit, remaining));
+                    if (ways.Count == before) Renewals(aim, limit, true);
+                    else if (aims.Length == 2 && aim.Period.HasValue && aim.Period.Value.From > now &&
+                        aim.Period.Value.From < aim.Period.Value.Until && !aim.Reached(seen[(aim.Object, aim.Property)]))
+                        (alternativesToCheck ??= new List<(Aim, long)>()).Add((aim, limit));
                 }
-                if (ways.Count == before) Renewals(aim, limit, true);
-                else if (aims.Length == 2 && aim.Period.HasValue && aim.Period.Value.From > now &&
-                    aim.Period.Value.From < aim.Period.Value.Until && !aim.Reached(seen[(aim.Object, aim.Property)]))
-                    (alternativesToCheck ??= new List<(Aim, long)>()).Add((aim, limit));
+
+                if (terms != null && terms.TryGetValue(aim, out var dates))
+                {
+                    // Keep the earliest promise that can still be honoured.
+                    // Missing one does not cancel a later one or a personal need.
+                    foreach (long date in dates.Distinct().OrderBy(d => d))
+                    {
+                        TryWindow(Math.Min(limit, date));
+                        if (ways.Count > before || date >= limit) break;
+                    }
+                    if (ways.Count > before || aim.Undertaken || dates.Any(d => d >= limit)) continue;
+                }
+                TryWindow(limit);
             }
             if (ways.Count == 0) return new Proposal("missing_method_or_window", aims);
 

@@ -43,6 +43,9 @@ BodyChecks.Run(Check);
 ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);
 CustomChecks.Run(Check);
+UndertakingChecks.Run(Check);
+ConversationMemoryChecks.Run(Check);
+LivingTogetherChecks.Run(Check);
 Console.WriteLine($"PASS {passed} local checks");
 
 const long day = World.SecondsPerDay;

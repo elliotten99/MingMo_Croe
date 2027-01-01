@@ -113,6 +113,7 @@ namespace MingMo.People.Agency.Living
         public string Name { get; }
         public long? Target { get; }
         public Saying? Kind { get; }
+        internal long? Reference { get; }
         public string Action { get; }
         public long? Due { get; }
         public Clause Clause { get; }
@@ -135,7 +136,11 @@ namespace MingMo.People.Agency.Living
             if (Heard(1)) Action = line.Action;
             if (line.Due.HasValue && Heard(2)) Due = line.Due;
             if (Heard(line.Due.HasValue ? 3 : 2)) Clause = line.Clause;
-            if (Complete) Kind = line.Kind;
+            if (Complete)
+            {
+                Kind = line.Kind;
+                if (line.To == listener) Reference = line.Reference;
+            }
         }
     }
 
@@ -162,7 +167,7 @@ namespace MingMo.People.Agency.Living
         }
     }
 
-    public sealed class Listener
+    public sealed partial class Listener
     {
         readonly Dictionary<string, long> names = new Dictionary<string, long>();
         readonly Dictionary<string, (bool cares, bool capable, long seconds)> skills =
@@ -189,6 +194,7 @@ namespace MingMo.People.Agency.Living
             foreach (var pair in experience) copy.experience.Add(pair.Key, pair.Value);
             // Hearing records are immutable. A longer prefix replaces the entry.
             foreach (var pair in memory) copy.memory.Add(pair.Key, pair.Value);
+            CopyConversationTo(copy);
             return copy;
         }
 
@@ -226,7 +232,7 @@ namespace MingMo.People.Agency.Living
         }
 
         public bool WouldAsk(long other, string effect) =>
-            experience.TryGetValue((other, effect), out var reliable) && reliable;
+            AskAgain(other, effect) ?? (experience.TryGetValue((other, effect), out var reliable) && reliable);
 
         public bool WantsClarification(long other, string action) =>
             skills.TryGetValue(action, out var skill) && skill.cares &&
@@ -281,7 +287,8 @@ namespace MingMo.People.Agency.Living
             if (!skills.TryGetValue(heard.Action, out var skill)) return null;
             if (!skill.cares) return Refuse("no_interest");
             if (!skill.capable) return Refuse("no_means");
-            if (experience.TryGetValue((heard.Speaker, heard.Action), out bool trusted) && !trusted)
+            if (!(AnswerAgain(heard.Speaker, heard.Action) ??
+                (!experience.TryGetValue((heard.Speaker, heard.Action), out bool trusted) || trusted)))
                 return Refuse("prior_experience");
             if (heard.Clause?.Stage == ClauseStage.Consent && !seen.Contains(heard.Clause.Fact))
                 return Refuse("unconfirmed");

@@ -347,8 +347,6 @@ namespace MingMo.Core.People.Living
                     recipient.Body = recipient.Body.Drink(work.Process.Intake);
                     recipient.Dirty = true;
                 }
-                foreach (long obj in updates.Select(x => x.Object).Distinct())
-                    Performed(now, p.Id, obj, work.Rule.Name);
             }
             p.Work = null;
             p.Dirty = true;

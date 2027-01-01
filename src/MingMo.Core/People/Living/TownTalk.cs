@@ -21,7 +21,10 @@ namespace MingMo.Core.People.Living
         readonly HashSet<long> withdrawn = new HashSet<long>();
         readonly List<Utterance> spoken = new List<Utterance>();
         readonly List<long> kept = new List<long>();
+        // The speaker's outstanding words are independent of whether the
+        // parties meant the same thing. Only the audit uses the matched reply.
         readonly Dictionary<long, Utterance> promises = new Dictionary<long, Utterance>();
+        readonly Dictionary<long, long> agreed = new Dictionary<long, long>();
         readonly Dictionary<(long Listener, long Line), HearingRecord> fragments =
             new Dictionary<(long, long), HearingRecord>();
         // A partly heard answer to a clarification is not a fresh motive.
@@ -159,6 +162,13 @@ namespace MingMo.Core.People.Living
             {
                 int segment = line.Parts.Count - 1;
                 var source = people[line.Speaker];
+                if (line.Complete)
+                {
+                    source.Mind.Language.RememberOwn(line);
+                    // A speaker acts on their own understanding, even if the
+                    // other party meant a different object by the same name.
+                    if (line.Kind == Saying.Accept) source.Mind.Undertake(line);
+                }
                 foreach (var listener in people.Values)
                 {
                     if (listener.Away || listener.Id == line.Speaker || listener.Place != source.Place || listener.Deaf ||
@@ -174,6 +184,7 @@ namespace MingMo.Core.People.Living
                         var key = (listener.Id, line.Id);
                         if (heard.Complete)
                         {
+                            language.RememberHeard(heard);
                             fragments.Remove(key);
                             if (heard.Kind == Saying.Ask && heard.Target.HasValue)
                             {
@@ -199,19 +210,15 @@ namespace MingMo.Core.People.Living
                     if (plan != null) replies.Add((listener.Id, line.Speaker, plan));
                 }
 
-                if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue &&
-                    spoken.Any(r => r.Kind == Saying.Ask && r.Complete && r.Id == line.Reference && r.Speaker == line.To &&
-                        r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action))
+                if (line.Complete && line.Kind == Saying.Accept && line.Reference.HasValue)
                 {
-                    // Saying yes again to the same outstanding undertaking
-                    // costs time but creates no second physical obligation.
-                    // Each acceptance already matched the object recognized
-                    // by the respondent to the request. Its spoken name can vary.
-                    bool restated = promises.Values.Any(p => p.Speaker == line.Speaker && p.To == line.To &&
-                        p.Target == line.Target && p.Action == line.Action &&
-                        p.Due == line.Due && p.Clause?.Stage == line.Clause?.Stage &&
-                        p.Clause?.Fact == line.Clause?.Fact);
-                    if (!restated) promises.Add(line.Id, line);
+                    var prior = promises.Values.SingleOrDefault(p => p.Speaker == line.Speaker && p.To == line.To &&
+                        p.Target == line.Target && p.Action == line.Action && p.Due == line.Due &&
+                        p.Clause?.Stage == line.Clause?.Stage && p.Clause?.Fact == line.Clause?.Fact);
+                    if (prior == null) promises.Add(line.Id, line);
+                    if (spoken.Any(r => r.Kind == Saying.Ask && r.Complete && r.Id == line.Reference &&
+                        r.Speaker == line.To && r.To == line.Speaker && r.Target == line.Target && r.Action == line.Action))
+                        agreed.TryAdd(prior?.Id ?? line.Id, line.Id);
                 }
             }
         }
@@ -242,18 +249,6 @@ namespace MingMo.Core.People.Living
             }
             replies.Clear();
             if (returning.Count != 0 || now % World.SecondsPerDay == 0) Revisit(now);
-        }
-
-        // Called after the effect was independently verified. A receipt that
-        // cannot distinguish between two beneficiaries discharges neither.
-        internal void Performed(long now, long person, long obj, string action)
-        {
-            var eligible = promises.Values.Where(p => p.Speaker == person && p.Target == obj &&
-                p.Action == action && p.Clause == null && !(p.Due < now) &&
-                p.At + p.Parts.Count <= now).Take(2).ToArray();
-            if (eligible.Length != 1) return;
-            kept.Add(eligible[0].Id);
-            promises.Remove(eligible[0].Id);
         }
     }
 }

@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MingMo.People.Agency.Living
+{
+    public sealed partial class Listener
+    {
+        // Keep the two roles separate. Seeing the other person keep a promise
+        // tells me nothing about their requests when I am the one helping.
+        sealed class Conversation
+        {
+            internal readonly Dictionary<long, Utterance> Questions = new Dictionary<long, Utterance>();
+            internal readonly Dictionary<(long Other, long Target, string Action), HearingRecord> Expected =
+                new Dictionary<(long, long, string), HearingRecord>();
+            internal readonly HashSet<(long Attempt, long Target, string Action)> Seen =
+                new HashSet<(long, long, string)>();
+            internal readonly Dictionary<(long Other, string Action, Saying Question), (long At, bool Accepted)> Lessons =
+                new Dictionary<(long, string, Saying), (long, bool)>();
+
+            internal void Learn(long other, string action, Saying question, long at, bool accepted)
+            {
+                var key = (other, action, question);
+                if (!Lessons.TryGetValue(key, out var prior) || prior.At < at)
+                    Lessons[key] = (at, accepted);
+            }
+        }
+
+        Conversation conversation;
+
+        void CopyConversationTo(Listener copy)
+        {
+            if (conversation == null) return;
+            var next = copy.conversation = new Conversation();
+            foreach (var item in conversation.Questions) next.Questions.Add(item.Key, item.Value);
+            foreach (var item in conversation.Expected) next.Expected.Add(item.Key, item.Value);
+            next.Seen.UnionWith(conversation.Seen);
+            foreach (var item in conversation.Lessons) next.Lessons.Add(item.Key, item.Value);
+        }
+
+        bool? AskAgain(long other, string action) =>
+            conversation != null && conversation.Lessons.TryGetValue((other, action, Saying.Ask), out var lesson)
+                ? lesson.Accepted : (bool?)null;
+
+        bool? AnswerAgain(long other, string action) =>
+            conversation != null && conversation.Lessons.TryGetValue((other, action, Saying.Clarify), out var lesson)
+                ? lesson.Accepted : (bool?)null;
+
+        public void RememberOwn(Utterance words)
+        {
+            if (!words.Complete || words.Speaker != Person || words.To == Person ||
+                (words.Kind != Saying.Ask && words.Kind != Saying.Clarify)) return;
+            conversation ??= new Conversation();
+            conversation.Questions.TryAdd(words.Id, words);
+        }
+
+        public void RememberHeard(HearingRecord heard)
+        {
+            if (conversation == null || !heard.Complete || heard.ListenerId != Person || heard.To != Person ||
+                !memory.TryGetValue(heard.Id, out var local) || local != heard ||
+                !(heard.Reference is long id) || !conversation.Questions.TryGetValue(id, out var own) ||
+                own == null || own.To != heard.Speaker || own.Target != heard.Target || own.Action != heard.Action ||
+                heard.At - own.At < own.Parts.Count || heard.At > long.MaxValue - heard.Parts.Count) return;
+
+            // A refusal answers either question. A confirmation answers only
+            // a clarification, and an assent alone is no evidence of delivery.
+            var yes = own.Kind == Saying.Ask ? Saying.Accept : Saying.Confirm;
+            if (heard.Kind != yes && heard.Kind != Saying.Refuse) return;
+            long end = heard.At + heard.Parts.Count;
+            conversation.Questions[id] = null; // replaying either line cannot reopen the question
+            if (heard.Kind == Saying.Accept)
+            {
+                // A visible change alone cannot establish a separate condition.
+                if (heard.Clause == null && !(heard.Due <= end))
+                    conversation.Expected[(own.To, own.Target, own.Action)] = heard;
+                return;
+            }
+            conversation.Learn(own.To, own.Action, own.Kind, end, heard.Kind == Saying.Confirm);
+        }
+
+        public IReadOnlyList<string> ExpectedFrom(long other, long target) =>
+            conversation == null || conversation.Expected.Count == 0 ? Array.Empty<string>() :
+                conversation.Expected.Keys.Where(k => k.Other == other && k.Target == target)
+                    .Select(k => k.Action).OrderBy(action => action, StringComparer.Ordinal).ToArray();
+
+        // The host supplies only a personally recognized effect of visible work.
+        // Work settling at the same cut as the final words precedes those words.
+        public void WitnessWork(long attempt, long at, long actor, long target, string action)
+        {
+            var key = (actor, target, action);
+            if (conversation == null || attempt <= 0 || at < 0 ||
+                !conversation.Expected.TryGetValue(key, out var heard) ||
+                at - heard.At <= heard.Parts.Count ||
+                !conversation.Seen.Add((attempt, target, action))) return;
+            conversation.Expected.Remove(key);
+            if (heard.Due < at) return;
+            conversation.Learn(actor, action, Saying.Ask, at, true);
+        }
+    }
+}
