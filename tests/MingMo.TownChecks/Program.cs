@@ -57,6 +57,8 @@ ProbeChecks.Run(Check);
 CommitmentChecks.Run(Check);
 HouseholdChecks.Run(Check);
 JointResponseChecks.Run(Check);
+SustainChecks.Run(Check);
+CareReplyChecks.Run(Check);
 JointInputChecks.Run(Check);
 DiscriminationChecks.Run(Check);
 TownSaveChecks.Run(Check);

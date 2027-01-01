@@ -90,21 +90,27 @@ namespace MingMo.People.Agency.Living
                     UpdateDurations(pair.Key, changes);
                     continue;
                 }
-                while (changes.Count > 0 && delta != 0)
-                {
-                    int i = changes.Count - 1;
-                    var prior = changes[i];
-                    if (Math.Sign(prior.Delta) == Math.Sign(delta)) break;
-                    long offset = Math.Sign(delta) * Math.Min(Math.Abs(delta), Math.Abs(prior.Delta));
-                    prior.Delta += offset;
-                    delta -= offset;
-                    if (prior.Delta == 0) changes.RemoveAt(i);
-                    else changes[i] = prior;
-                }
-                if (delta != 0 && lifetime.HasValue && lifetime <= long.MaxValue - at)
-                    changes.Add((at + lifetime.Value, delta));
-                UpdateDurations(pair.Key, changes);
+                AddContribution(pair.Key, at, delta, lifetime, changes);
             }
+        }
+
+        void AddContribution((long, string) key, long at, long delta, long? lifetime,
+            List<(long At, long Delta)> changes)
+        {
+            while (changes.Count > 0 && delta != 0)
+            {
+                int i = changes.Count - 1;
+                var prior = changes[i];
+                if (Math.Sign(prior.Delta) == Math.Sign(delta)) break;
+                long offset = Math.Sign(delta) * Math.Min(Math.Abs(delta), Math.Abs(prior.Delta));
+                prior.Delta += offset;
+                delta -= offset;
+                if (prior.Delta == 0) changes.RemoveAt(i);
+                else changes[i] = prior;
+            }
+            if (delta != 0 && lifetime.HasValue && lifetime <= long.MaxValue - at)
+                changes.Add((at + lifetime.Value, delta));
+            UpdateDurations(key, changes);
         }
 
         void RevisitAt(long now, long at)
@@ -131,11 +137,23 @@ namespace MingMo.People.Agency.Living
         bool NeedsRenewal(Aim aim, long now)
         {
             if (!aim.Period.HasValue) return false;
-            var key = (aim.Object, aim.Property);
             var (from, until) = aim.Period.Value;
-            return expectedLosses.TryGetValue(key, out var loss) && loss.Count == 1 &&
-                now < loss[0].At && from <= loss[0].At && loss[0].At < until &&
-                !aim.Reached(seen[key] - loss[0].Delta);
+            long at = RenewalAt(aim);
+            if (at <= now || at >= until) return false;
+            return from <= at || methods.Repeatable.Any(op => !blocked.ContainsKey(op.Id) &&
+                BridgesOpening(aim, op, at));
+        }
+
+        // Replacing a benefit before the period only makes sense when
+        // waiting for its loss would be too late and this use spans the start.
+        bool BridgesOpening(Aim aim, Operation op, long due)
+        {
+            long from = aim.Period.Value.From;
+            if (from <= due) return true;
+            long gap = from - due;
+            // Loss changes the workpiece. Progress on the present state
+            // cannot be credited to work begun after the change.
+            return gap < op.Seconds && op.Lifetime(aim.Object, aim.Property) is long life && gap < life;
         }
 
         // A direct effect can succeed itself at the expiry cut. Check the

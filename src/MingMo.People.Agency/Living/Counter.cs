@@ -39,7 +39,11 @@ namespace MingMo.People.Agency.Living
         long? RequestLimit(Aim aim, long now)
         {
             var key = (aim.Object, aim.Property);
-            if (!closes.TryGetValue(key, out long close)) return null;
+            if (!closes.TryGetValue(key, out long close))
+            {
+                if (!aim.Period.HasValue || aim.Period.Value.From == aim.Period.Value.Until) return null;
+                close = long.MaxValue;
+            }
             if (aim.Period.HasValue)
                 close = Math.Min(close, aim.Period.Value.From > now
                     ? aim.Period.Value.From : aim.Period.Value.Until - 1);

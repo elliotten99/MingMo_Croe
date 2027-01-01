@@ -228,6 +228,11 @@ namespace MingMo.Core.People.Living
                     ConsiderTalk(now, p, intent);
                     continue;
                 }
+                if (intent.Shareable.Count != 0)
+                {
+                    ConsiderTalk(now, p, intent);
+                    if (Speaking(p.Id)) continue;
+                }
                 var process = Materialize(p.Id, intent, out bool fits);
                 if (!p.Player && !Able(p, process) && needs.ContainsKey(p.Id))
                 {
@@ -244,6 +249,9 @@ namespace MingMo.Core.People.Living
                     process.Recipient.HasValue && process.Recipient != p.Id)
                 {
                     Post(work, now, Result.Blocked);
+                    // A failed attempt during an unexpected occupation is
+                    // evidence of being busy. Its end will wake the person.
+                    if (!p.Player && Busy(p, now)) p.Review = null;
                     p.Dirty = false;
                     continue;
                 }
@@ -266,8 +274,7 @@ namespace MingMo.Core.People.Living
                 else if (verdict == ClaimResult.Contested) w.Denied = Result.Contested;
                 people[w.Actor].Work = w;
             }
-            if (motions.Count != 0)
-                foreach (var work in requests) BeginObservation(work, now);
+            foreach (var work in requests) BeginObservation(work, now);
         }
 
         // This is a boundary on World.ElapsedSeconds, not a second calendar.

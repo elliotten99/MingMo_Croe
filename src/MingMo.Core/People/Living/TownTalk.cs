@@ -52,7 +52,7 @@ namespace MingMo.Core.People.Living
         {
             if (actor.Away) return;
             raised.RemoveWhere(x => x.Person == actor.Id &&
-                !intent.Concerns.Any(c => c.Object == x.Target && c.Effect == x.Effect));
+                !intent.Concerns.Concat(intent.Shareable).Any(c => c.Object == x.Target && c.Effect == x.Effect));
             if (intent.Shareable.Count != 0 && !actor.Player && !Speaking(actor.Id) &&
                 actor.Body?.CanSpeak != false && !Busy(actor, now))
             {
@@ -127,6 +127,8 @@ namespace MingMo.Core.People.Living
             var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
                 Saying.Ask, choice.Object, choice.name, choice.Effect,
                 due: actor.Mind.RequestBy(concern, now), pay: pay);
+            if (concern.Period.HasValue && concern.Object == choice.Object && concern.Effect == choice.Effect)
+                actor.Mind.AskedForHelp(line, concern);
             talking.Add(actor.Id, new SpeechTurn(line));
         }
 
@@ -364,6 +366,15 @@ namespace MingMo.Core.People.Living
                 people[id].Dirty = true;
             }
 
+            foreach (var person in people.Values)
+            {
+                if (person.Away || person.Blind || person.Body?.Alive == false || Busy(person, now)) continue;
+                foreach (var need in person.Mind.MissingHelp(now, id => Meets(person, people[id])))
+                {
+                    raised.Remove((person.Id, need.Object, need.Effect));
+                    person.Dirty = true;
+                }
+            }
             foreach (var previous in presentWitnesses)
             {
                 var person = people[previous.Key];
@@ -376,7 +387,8 @@ namespace MingMo.Core.People.Living
                 {
                     var person = people[item.Key];
                     if (returning.Any(id => Meets(person, people[id]) &&
-                        person.Mind.QuestionsFor(id, now, item.Value).Count != 0)) person.Dirty = true;
+                        (person.Mind.QuestionsFor(id, now, item.Value).Count != 0 ||
+                         item.Value.Period.HasValue && person.Mind.Language.CanApproach(id, item.Value.Object, item.Value.Effect)))) person.Dirty = true;
                 }
 
             if (returning.Count != 0)
@@ -410,7 +422,7 @@ namespace MingMo.Core.People.Living
                 // remaining task can still depend on every second left.
                 var active = responder.Work?.Proposal ?? responder.Mind.Consider(now, responder.Place);
                 if (responder.Looking.HasValue || responder.Body?.CanWork != false &&
-                    !responder.Mind.CanPauseToReply(active, now, reply.Parts.Count, responder.Place))
+                    !responder.Mind.CanPauseToReply(active, now, reply.Parts.Count, responder.Place, proposal.Heard))
                 {
                     // Keep each question until the listener can reconsider
                     // the whole group. One caller might have gone by then.

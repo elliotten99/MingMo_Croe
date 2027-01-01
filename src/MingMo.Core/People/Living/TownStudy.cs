@@ -36,17 +36,31 @@ namespace MingMo.Core.People.Living
             }
         }
 
-        bool Watching(Inhabitant observer, Work work, long now) =>
+        bool Attentive(Inhabitant observer, Work work, long now) =>
             Meets(observer, people[work.Actor]) && observer.Body?.Alive != false &&
-            observer.Work == null && !Busy(observer, now) && !Speaking(observer.Id) &&
-            work.Participants.All(observer.Watched.Contains);
+            observer.Work == null && !Busy(observer, now) && !Speaking(observer.Id);
+
+        bool Watching(Inhabitant observer, Work work, long now) =>
+            Attentive(observer, work, now) && work.Participants.All(observer.Watched.Contains);
 
         // Only after every claim has settled can we tell who is occupied.
         // A person arriving later may see the outcome but missed the opening.
         void BeginObservation(Work work, long now)
         {
-            if (work.Denied.HasValue || work.End - now != work.Rule.Seconds ||
-                !motions.ContainsKey(work.Kind)) return;
+            if (work.Denied.HasValue || work.End - now != work.Rule.Seconds) return;
+            // Seeing a change on one watched object does not require seeing
+            // the other person's supplies, or permit copying the operation.
+            foreach (var observer in people.Values)
+            {
+                if (observer.Id == work.Actor || observer.Blind || !observer.Mind.TracksEffects ||
+                    !Attentive(observer, work, now)) continue;
+                foreach (var c in work.Rule.Changes)
+                    if (observer.Watched.Contains(c.Object) &&
+                        observer.Mind.MatchesSight(c.Object, c.Property, Quantities[(c.Object, c.Property)]))
+                        (work.WatchingEffects ??= new Dictionary<(Inhabitant, long, string), long>())
+                            .Add((observer, c.Object, c.Property), Quantities[(c.Object, c.Property)]);
+            }
+            if (!motions.ContainsKey(work.Kind)) return;
             var actor = people[work.Actor];
             var probe = work.Proposal.Probe;
             var parts = work.Participants.ToHashSet();
@@ -70,10 +84,17 @@ namespace MingMo.Core.People.Living
 
         void ContinueObservations(long now)
         {
-            if (motions.Count == 0) return;
             foreach (var actor in people.Values)
             {
                 var work = actor.Work;
+                // Only a change to the observed property can spoil this
+                // reading. Unseen changes to the worker's inputs cannot.
+                if (work?.WatchingEffects != null)
+                    foreach (var w in work.WatchingEffects.Keys.ToArray())
+                        if (w.Observer.Blind || !w.Observer.Watched.Contains(w.Object) ||
+                            !Attentive(w.Observer, work, now) ||
+                            Quantities[(w.Object, w.Property)] != work.WatchingEffects[w])
+                            work.WatchingEffects.Remove(w);
                 if (work?.Openings == null) continue;
                 foreach (var observer in work.Openings.Keys.ToArray())
                     if (observer != actor && !Watching(observer, work, now)) work.Openings.Remove(observer);

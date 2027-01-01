@@ -15,7 +15,10 @@ namespace MingMo.People.Agency.Living
         {
             if (words.Kind != Saying.Ask || words.Speaker != Person || words.Target != goal.Object ||
                 words.Action != goal.Effect) throw new ArgumentException();
-            long end = free.Single(s => s.From <= words.At && words.At < s.Until).Until;
+            // Someone too weak to work may still ask for help outside
+            // working hours. There is then no free interval to rely on.
+            long end = free.SingleOrDefault(s => s.From <= words.At && words.At < s.Until).Until;
+            if (end <= words.At) return;
             appeals.Add(words.Id, (goal, Math.Min(end, words.Due ?? end)));
         }
 
@@ -35,6 +38,22 @@ namespace MingMo.People.Agency.Living
             return false;
         }
 
+        // Absence can change what the requester relies on. It cannot
+        // cancel the other person's undertaking or settle an old account.
+        public IEnumerable<Aim> MissingHelp(long now, Func<long, bool> present)
+        {
+            if (appeals.Count == 0) yield break;
+            foreach (var answer in Language.HeardLines())
+            {
+                if (answer.Kind != Saying.Accept || !answer.Complete || !(answer.Reference is long request) ||
+                    !appeals.TryGetValue(request, out var plea) || plea.Until <= now ||
+                    Language.ExpectedWork(answer.Speaker, plea.Goal.Object, plea.Goal.Effect) != answer ||
+                    present(answer.Speaker)) continue;
+                appeals.Remove(request);
+                yield return plea.Goal;
+            }
+        }
+
         void CloseAppeals(long obj, string property, long quantity)
         {
             if (appeals.Count == 0) return;
@@ -47,20 +66,22 @@ namespace MingMo.People.Agency.Living
         // after saying it. No borrowing the helper's tools, time or result.
         IReadOnlyList<Aim> Appeals(long now, long until,
             List<(Aim Aim, Route Route, long Until, long Remaining)> ways,
-            Dictionary<Aim, List<long>> terms)
+            Dictionary<Aim, List<long>> terms, IEnumerable<Aim> concerns, List<TimedRoute> scheduled)
         {
             var possible = new List<Aim>();
-            foreach (var aim in ways.Select(w => w.Aim).Distinct())
+            foreach (var aim in concerns.Distinct())
             {
-                if (aim.Undertaken || aim.Payment != null || aim.FromProvision ||
+                if (aim.Reached(seen[(aim.Object, aim.Property)]) ||
+                    aim.Undertaken || aim.Payment != null || aim.FromProvision ||
                     terms?.ContainsKey(aim) == true || Language.Description(aim.Object) == null ||
                     !TryOffer(aim.Effect, out var pay)) continue;
                 var due = RequestBy(aim, now);
                 int words = 3 + (due.HasValue ? 1 : 0) + (pay == null ? 0 : 1);
                 if (words >= (due ?? until) - now) continue;
-                var rest = ways.Where(w => w.Aim.Key != aim.Key).ToArray();
-                if (JointWork.Starts(now + words, rest, free, seen, validUntil)?.Count > 0)
-                    possible.Add(aim);
+                var rest = ways.Where(w => w.Aim.Key != aim.Key && !w.Aim.Period.HasValue).ToList();
+                var care = scheduled?.Where(t => t.Aim.Period.HasValue && t.Aim.Key != aim.Key).ToList()
+                    ?? new List<TimedRoute>();
+                if (rest.Count == 0 && care.Count == 0 || LeavesCare(now + words, care, rest)) possible.Add(aim);
             }
             return possible.AsReadOnly();
         }

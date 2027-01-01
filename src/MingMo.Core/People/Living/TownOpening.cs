@@ -142,6 +142,7 @@ namespace MingMo.Core.People.Living
             Rule.Changes.Select(c => c.Object).Concat(Rule.Requirements.Select(r => r.Object)).Distinct();
         internal Result? Denied;
         internal bool Replaced;
+        internal Dictionary<(Inhabitant Observer, long Object, string Property), long> WatchingEffects;
         internal Dictionary<Inhabitant, Dictionary<(long, string), long>> Openings;
     }
 }

@@ -242,7 +242,8 @@ namespace MingMo.People.Agency.Living
         public void Notice(long obj, string property, long quantity, bool inspected, Proposal own, long? at)
         {
             var key = (obj, property);
-            if (own == null && validUntil.ContainsKey(key) && seen.TryGetValue(key, out long before) &&
+            bool received = ObserveLevel(key, quantity, at);
+            if (own == null && !received && validUntil.ContainsKey(key) && seen.TryGetValue(key, out long before) &&
                 (before != quantity || inspected && at >= validUntil[key]))
                 ObserveDuration(key, before - quantity, at);
             if (own != null && seen.TryGetValue(key, out long initial))
@@ -416,36 +417,13 @@ namespace MingMo.People.Agency.Living
             List<(Aim Aim, long Limit)> alternativesToCheck = null;
             void Renewals(Aim aim, long limit, bool earlier)
             {
-                if (aims.Length > 2 || !aim.Period.HasValue) return;
-                var key = (aim.Object, aim.Property);
-                var (from, end) = aim.Period.Value;
-                bool replacing = aim.Reached(seen[key]);
-                if (replacing) from = validUntil[key];
-                if (from <= now || from >= end || (replacing ? earlier : validUntil.ContainsKey(key))) return;
-                foreach (var op in methods.Repeatable)
+                if (!aim.Period.HasValue) return;
+                if (Sustain(aim, now, limit, earlier, ways, scheduled, Openings)) return;
+                foreach (var plan in RenewalOptions(aim, now, limit, earlier, op => Credit(op.Id)))
                 {
-                    if (blocked.ContainsKey(op.Id) || !(op.Lifetime(aim.Object, aim.Property) is long life)) continue;
-                    long count = 1 + (end - from - 1) / life;
-                    long remaining = op.Seconds - Credit(op.Id);
-                    if (earlier)
-                    {
-                        if (remaining >= end - now || count > (end - now - remaining - 1) / life) continue;
-                        count++;
-                    }
-                    else if (!replacing && count == 1) continue;
-                    long loss = replacing ? expectedLosses[key][0].Delta : 0;
-                    if (!Supplies(aim, op, count, loss)) continue;
-                    long latestFinish = limit;
-                    if (closes.TryGetValue(key, out long close))
-                        latestFinish = Math.Min(limit, close - (count - 1) * life);
-                    if (latestFinish <= now) continue;
-                    var slots = Timing.Renewals(now, remaining, op.Seconds, life, from, end, free, latestFinish,
-                        replacing, earlier);
-                    if (slots.Count == 0) continue;
-                    var route = new Route(new[] { op }, op.Seconds);
-                    Openings(aim, route, slots);
-                    if (aims.Length == 2) scheduled.Add(new TimedRoute(aim, route, remaining, life, count, slots));
-                    ways.Add((aim, route, Math.Min(from, latestFinish), remaining));
+                    Openings(aim, plan.Route, plan.Openings);
+                    scheduled.Add(plan);
+                    ways.Add((aim, plan.Route, plan.Openings.Last().Latest + plan.Durations[0], plan.Durations[0]));
                 }
             }
             foreach (var aim in aims)
@@ -457,7 +435,7 @@ namespace MingMo.People.Agency.Living
                 if (aim.Period.HasValue)
                     limit = aim.Period.Value.From > now ? aim.Period.Value.From : aim.Period.Value.Until - 1;
                 if (aim.Reached(seen[(aim.Object, aim.Property)]))
-                    limit = validUntil[(aim.Object, aim.Property)];
+                    limit = RenewalAt(aim);
                 if (closes.TryGetValue((aim.Object, aim.Property), out long deadline)) limit = Math.Min(limit, deadline);
                 if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
                 if (limit <= now) continue;
@@ -505,7 +483,16 @@ namespace MingMo.People.Agency.Living
                 }
                 TryWindow(limit);
             }
-            if (ways.Count == 0) return Explore(now, until, aims, needs, ways);
+            // An unsolved watch can need help while another task still has
+            // time. Ask only if saying the words leaves that task possible.
+            Proposal WithHelp(Proposal proposal)
+            {
+                if (aims.Length > 1 && aims.Any(x => x.Period.HasValue))
+                    proposal.Shareable = Appeals(now, until, ways, terms,
+                        aims.Where(x => !ways.Any(w => w.Aim.Key == x.Key)), scheduled);
+                return proposal;
+            }
+            if (ways.Count == 0) return WithHelp(Explore(now, until, aims, needs, ways));
 
             // An experiment can precede known work only when doing the
             // known work first would lose the chance, and FitsProbe has
@@ -528,8 +515,9 @@ namespace MingMo.People.Agency.Living
             var starts = ends > 1 ? JointWork.Starts(now, ways, free, seen, validUntil) : null;
             bool pair = starts == null && timeSensitive && ends == 2;
             bool joint = ends > 1 && !pair;
-            if (joint && starts == null) return new Proposal("uncertain_joint_window", aims);
-            if (joint && starts.Count != 0 && starts.Values.Min() > now)
+            bool rolling = joint && starts == null && timeSensitive;
+            if (joint && starts == null && !rolling) return new Proposal("uncertain_joint_window", aims);
+            if (joint && !rolling && starts.Count != 0 && starts.Values.Min() > now)
             {
                 RevisitAt(now, starts.Values.Min());
                 return new Proposal("waiting_for_window", aims);
@@ -543,7 +531,7 @@ namespace MingMo.People.Agency.Living
                 foreach (var option in alternativesToCheck) Renewals(option.Aim, option.Limit, true);
             if (timeSensitive)
             {
-                if (availableNow.Count == 0) return new Proposal("waiting_for_effect", aims);
+                if (availableNow.Count == 0) return WithHelp(new Proposal("waiting_for_effect", aims));
                 // With two concerns a future opening still needs its time.
                 // Do not offer it as a present substitute for the same end.
                 if (!pair && !joint) ways.RemoveAll(w => !availableNow.Contains(w.Route));
@@ -555,8 +543,8 @@ namespace MingMo.People.Agency.Living
             var automatic = new HashSet<long>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
-                var present = group.Where(w => joint ? w.Remaining <= until - now :
-                    !pair || availableNow.Contains(w.Route)).ToArray();
+                var present = group.Where(w => joint && !rolling ? w.Remaining <= until - now :
+                    !(pair || rolling) || availableNow.Contains(w.Route)).ToArray();
                 bool started = present.Length != 0 && pauses.ContainsKey(group.Key) || present.Any(w =>
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
                 if (present.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
@@ -567,7 +555,9 @@ namespace MingMo.People.Agency.Living
             }
             if (reviewingStep.HasValue) reviewingAvailable = offers.Any(o => o.Key == reviewingStep.Value);
             bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
-            var verdict = joint ? WeighTogether(now, offers, ways, starts) : pair
+            var verdict = rolling ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
+                    (head, retained) => LeavesOpenings(now, head.Key, scheduled, retained))
+                : joint ? WeighTogether(now, offers, ways, starts) : pair
                 ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
                     (head, retained) => Timing.Together(now, head.Key, scheduled, retained, seen))
                 : Choice.Decide(now, offers, grounds, Person, receipts.Values, true, seen);
@@ -580,18 +570,22 @@ namespace MingMo.People.Agency.Living
             if (!verdict.First.HasValue)
             {
                 var hold = new Proposal(verdict.Reason, aims);
-                if (joint && verdict.Reason == "no_joint_window")
-                    hold.Shareable = Appeals(now, until, ways, terms);
-                return hold;
+                if ((joint || pair) && verdict.Reason == "no_joint_window")
+                {
+                    hold.Shareable = Appeals(now, until, ways, terms, aims, scheduled);
+                    return hold;
+                }
+                return WithHelp(hold);
             }
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First &&
-                (!pair || availableNow.Contains(x.Route)) && (!joint || x.Remaining <= until - now)).ToArray();
+                (!(pair || rolling) || availableNow.Contains(x.Route)) && (!joint || rolling || x.Remaining <= until - now)).ToArray();
             bindings.TryGetValue(verdict.First.Value, out var binding);
             bool byHabit = automatic.Contains(verdict.First.Value);
             bool switched = alternatives && !byHabit && automatic.Count > 0 &&
                 grounds.Any(g => g.First == verdict.First && automatic.Contains(g.Other) &&
                     verdict.Grounds.TryGetValue(g.Id, out var standing) && standing == Standing.Supported);
-            var proposal = new Proposal(verdict.Reason, chosen.Select(x => x.Aim).Distinct().ToArray(),
+            var proposal = new Proposal(rolling && verdict.Reason == "preserved" ? "next_opening" : verdict.Reason,
+                chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
             proposal.AtRisk = verdict.AtRisk;
@@ -604,7 +598,7 @@ namespace MingMo.People.Agency.Living
             foreach (var w in chosen)
                 if (begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route))
                     proposal.Continuing.Add(w.Aim);
-            return proposal;
+            return WithHelp(proposal);
         }
 
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened) =>
