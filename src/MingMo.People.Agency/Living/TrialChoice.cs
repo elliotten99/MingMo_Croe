@@ -15,13 +15,13 @@ namespace MingMo.People.Agency.Living
             // The new outcome partition must refine the old one. If two
             // explanations now predict the same reading, they must have
             // agreed before. Unknown readings cannot separate any pair.
-            var readings = candidate.Hypotheses.Where(h => h.Viable)
-                .ToDictionary(h => (h.Feature, h.Value, h.Alternative), h => h.Prediction);
+            var readings = candidate.Hypotheses.Where(h => h.Viable).ToArray();
             var groups = new Dictionary<long, long>();
             foreach (var h in other.Hypotheses.Where(h => h.Viable && h.Prediction.HasValue))
             {
-                if (!readings.TryGetValue((h.Feature, h.Value, h.Alternative), out long? reading) ||
-                    !reading.HasValue) return false;
+                var reading = readings.FirstOrDefault(r => r.Alternative == h.Alternative &&
+                    r.Matches(h.Conditions))?.Prediction;
+                if (!reading.HasValue) return false;
                 if (groups.TryGetValue(reading.Value, out long old) && old != h.Prediction.Value) return false;
                 groups[reading.Value] = h.Prediction.Value;
             }

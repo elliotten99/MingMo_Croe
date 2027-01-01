@@ -14,13 +14,15 @@ namespace MingMo.People.Agency.Living
             internal long? FirstSuccess;
             internal bool Repeated;
             internal long? Fresh;
-            internal long? FirstDeparture;
+            private Dictionary<string, long> departures;
             internal bool Established;
             internal bool Dormant;
+            internal bool Failed;
 
             internal void Confirm(long day)
             {
-                FirstDeparture = null;
+                departures = null;
+                Failed = false;
                 if (!FirstSuccess.HasValue) FirstSuccess = day;
                 else if (day > FirstSuccess.Value) Repeated = true;
                 if (!Fresh.HasValue) Fresh = day;
@@ -31,18 +33,22 @@ namespace MingMo.People.Agency.Living
                 }
             }
 
-            internal void Suspend()
+            internal void Suspend(bool failed)
             {
                 Fresh = null;
-                FirstDeparture = null;
+                departures = null;
                 Established = false;
                 Dormant = true;
+                Failed = failed;
             }
 
-            internal void Depart(long day)
+            internal void Retract(string alternative) => departures?.Remove(alternative);
+
+            internal void Depart(long day, string alternative)
             {
-                if (!FirstDeparture.HasValue) FirstDeparture = day;
-                else if (day > FirstDeparture.Value) Suspend();
+                departures ??= new Dictionary<string, long>();
+                if (!departures.TryGetValue(alternative, out var first)) departures.Add(alternative, day);
+                else if (day > first) Suspend(false);
             }
         }
 
@@ -67,6 +73,8 @@ namespace MingMo.People.Agency.Living
             return true;
         }
 
+        internal bool HasWitness(long source) => witnessed.Contains(source);
+
         // A receipt is witnessed once, even when the person tested its
         // effects against several concerns at the same time.
         internal bool Witness(long source)
@@ -77,6 +85,16 @@ namespace MingMo.People.Agency.Living
 
         internal void Observe(long day, string trigger, string purpose, string role,
             long place, string method, bool effective, bool deliberate)
+            => Observe(day, trigger, purpose, role, place, method, effective,
+                deliberate && effective ? Recall(trigger, purpose, role, place) : Array.Empty<string>());
+
+        // A voluntary switch is not a counterexample. One verified recovery
+        // dispels the last failure, but does not yet re-establish a custom.
+        internal bool Avoids(string trigger, string purpose, string role, long place, string method)
+            => history.TryGetValue((trigger, purpose, role, place, method), out var item) && item.Failed;
+
+        internal void Observe(long day, string trigger, string purpose, string role,
+            long place, string method, bool effective, IReadOnlyCollection<string> displaced)
         {
             Evidence Local(string name)
             {
@@ -87,15 +105,21 @@ namespace MingMo.People.Agency.Living
 
             if (!effective)
             {
-                Local(method).Suspend();
+                Local(method).Suspend(true);
+                // A failed replacement can no longer use an earlier success
+                // to displace the old practice on its first retry.
+                foreach (var entry in history)
+                    if (entry.Key.Trigger == trigger && entry.Key.Purpose == purpose &&
+                        entry.Key.Role == role && entry.Key.Place == place)
+                        entry.Value.Retract(method);
                 return;
             }
 
-            // Only a deliberate, effective alternative is evidence of leaving
-            // another available method. Forced substitutions do not count.
-            if (deliberate)
-                foreach (string old in Recall(trigger, purpose, role, place))
-                    if (old != method) Local(old).Depart(day);
+            // The choice was made at the opening, possibly days before this
+            // outcome. Do not infer a comparison with every method known now.
+            if (displaced != null)
+                foreach (string old in displaced)
+                    if (old != method && !Local(old).Dormant) Local(old).Depart(day, method);
             Local(method).Confirm(day);
         }
 

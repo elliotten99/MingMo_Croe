@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 
 namespace MingMo.People.Agency.Living
@@ -24,10 +23,6 @@ namespace MingMo.People.Agency.Living
         // Keep the provenance after a counterexample. Feedback may still
         // arrive for a retired trial, and must not affect a namesake.
         readonly HashSet<long> imitationHandles = new HashSet<long>();
-        string HabitKey(Operation op) => imitationHandles.Contains(op.Id)
-            ? "trial/" + op.Id.ToString(CultureInfo.InvariantCulture)
-            : "known/" + op.Name;
-
         // The caller supplies just the changes visible throughout this episode.
         // A demonstrated difference gives no evidence about other ingredients,
         // tolerances, duration of the effect, or the right to perform the work.
@@ -46,6 +41,7 @@ namespace MingMo.People.Agency.Living
             if (motionWitnesses.TryGetValue(witness, out var prior))
                 return prior.HasValue && imitations.TryGetValue(prior.Value, out var previous) &&
                     Matches(previous) ? prior : null;
+            if (recordedMotions.Contains(witness) || habits.HasWitness(witness)) return null;
             motionWitnesses.Add(witness, null);
 
             var keys = new HashSet<(long, string)>();
@@ -77,9 +73,11 @@ namespace MingMo.People.Agency.Living
             return motionWitnesses[witness] = snapshot.Id;
         }
 
+        // Remember which readings would permit this motion even if another
+        // step must restore them first. Plans regresses the exact bounds.
         bool CanImitateAt(Operation op, Dictionary<(long, string), long> impressions) =>
             ReferenceEquals(trialSites[op.Id], impressions) && op.Requirements.All(r =>
-                impressions.TryGetValue((r.Object, r.Property), out long n) && n == r.Min);
+                impressions.ContainsKey((r.Object, r.Property)));
 
         void RefreshImitations()
         {

@@ -65,13 +65,20 @@ namespace MingMo.People.Agency.Living
         public Operation Step { get; }
         public string Reason { get; }
         public IReadOnlyList<Aim> Concerns { get; }
-        public bool Automatic { get; }
+        public bool Automatic { get; internal set; }
+        internal object ChosenBy, MotionOwner;
+        internal long MotionWitness;
+        internal bool? MotionEffective;
+        internal bool Settled;
+        internal Route Preparation;
+        internal Probe IntendedTest;
+        internal IReadOnlyCollection<string> Displaced;
         public Binding Binding { get; }
         public Probe Probe { get; }
         public IReadOnlyList<Probe> Explanations { get; internal set; } = Array.Empty<Probe>();
         public IReadOnlyList<Aim> Shareable { get; internal set; } = Array.Empty<Aim>();
         public IReadOnlyList<long> AtRisk { get; internal set; } = Array.Empty<long>();
-        public bool DeliberateSwitch { get; }
+        public bool DeliberateSwitch { get; internal set; }
         // Estimated from the person's own knowledge, never a reservation.
         public long? ReconsiderAt { get; internal set; }
         public long? ExpectedFinish { get; internal set; }
@@ -139,8 +146,9 @@ namespace MingMo.People.Agency.Living
         {
             internal HashSet<(string Trigger, string Purpose)> Shared;
             internal Aim Goal;
-            internal string Opening;
-            internal bool Automatic, Switched;
+            internal readonly System.Text.StringBuilder Steps = new System.Text.StringBuilder();
+            internal IReadOnlyCollection<string> Displaced;
+            internal bool Automatic;
             internal readonly Dictionary<(long, string), (long Before, long After)> Progress =
                 new Dictionary<(long, string), (long, long)>();
 
@@ -365,6 +373,7 @@ namespace MingMo.People.Agency.Living
             reconsider = null;
             var opportunities = !timeSensitive ? null : new List<(Aim, long, long, long)>();
             var result = Propose(now, place, opportunities);
+            result.ChosenBy = trialOwner;
             if (opportunities != null) result.Opportunities = opportunities.AsReadOnly();
             result.ReconsiderAt = reconsider;
             if (result.Step != null)
@@ -492,7 +501,49 @@ namespace MingMo.People.Agency.Living
                         aims.Where(x => !ways.Any(w => w.Aim.Key == x.Key)), scheduled);
                 return proposal;
             }
-            if (ways.Count == 0) return WithHelp(Explore(now, until, aims, needs, ways));
+            // Form a possible experiment from this person's own evidence.
+            // When there is a known solution it takes a practiced, still
+            // applicable alternative to put the conjecture alongside it.
+            var tests = new Dictionary<Route, Proposal>();
+            // An unrelated unsolved shortage need not erase a practiced
+            // alternative for the one end with a feasible opening.
+            var focus = aims.Length == 1 ? aims[0] : contrasts.Count != 0 && ways.Count != 0 &&
+                ways.All(w => w.Aim.Key == ways[0].Aim.Key) ? ways[0].Aim : null;
+            if (contrasts.Count != 0 && focus != null && terms == null && !focus.Period.HasValue)
+            {
+                var aim = focus;
+                var candidates = new List<Proposal>();
+                bool known = ways.Count != 0;
+                var direct = Explore(now, until, new[] { aim }, needs, Array.Empty<(Aim, Route, long, long)>(),
+                    place, candidates);
+                if (!known && direct.Step != null) return direct;
+                if (!known && candidates.Any(p => p.Probe != null)) return direct;
+                foreach (var p in candidates)
+                {
+                    var route = p.Preparation ?? new Route(new[] { p.Step }, p.Step.Seconds);
+                    var forecast = p.IntendedTest ?? p.Probe;
+                    if (known && (p.Probe != null && p != direct || forecast.Discriminates ||
+                        !Recalls(aim, place, Sequence(aim, route, forecast)))) continue;
+                    long remaining = route.Seconds - Credit(route.First.Id);
+                    long limit = until;
+                    if (closes.TryGetValue((aim.Object, aim.Property), out long close)) limit = Math.Min(limit, close);
+                    if (needs.TryGetValue(aim, out long due)) limit = Math.Min(limit, due);
+                    if (remaining > limit - now) continue;
+                    if (timeSensitive)
+                    {
+                        var plan = Estimate(aim, route, remaining, limit, now);
+                        var slots = plan.Starts(now);
+                        if (slots.Count == 0) continue;
+                        Openings(aim, route, slots);
+                        scheduled.Add(plan);
+                    }
+                    tests.Add(route, p);
+                    p.Explanations = direct.Explanations;
+                    ways.Add((aim, route, limit, remaining));
+                }
+                if (ways.Count == 0) return direct;
+            }
+            if (ways.Count == 0) return WithHelp(Explore(now, until, aims, needs, ways, place));
 
             // An experiment can precede known work only when doing the
             // known work first would lose the chance, and FitsProbe has
@@ -501,7 +552,7 @@ namespace MingMo.People.Agency.Living
                 !ways.Any(w => w.Aim.Key == x.Key)))
             {
                 var unresolved = aims.Where(x => !ways.Any(w => w.Aim.Key == x.Key)).ToArray();
-                var attempt = Explore(now, until, unresolved, needs, ways);
+                var attempt = Explore(now, until, unresolved, needs, ways, place);
                 if (attempt.Probe?.Discriminates == true &&
                     closes.TryGetValue((attempt.Probe.Object, attempt.Probe.Property), out long end))
                 {
@@ -540,27 +591,48 @@ namespace MingMo.People.Agency.Living
             // Alternative routes to one end do not demand two slots. When
             // their openings differ we need distinguishing personal evidence.
             var offers = new List<Offer>();
-            var automatic = new HashSet<long>();
+            bool alternatives = ends == 1;
+            var automatic = new Dictionary<Route, string>();
+            var failed = new HashSet<long>();
+            var recollections = new Dictionary<(string, string), IReadOnlyList<string>>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
                 var present = group.Where(w => joint && !rolling ? w.Remaining <= until - now :
                     !(pair || rolling) || availableNow.Contains(w.Route)).ToArray();
                 bool started = present.Length != 0 && pauses.ContainsKey(group.Key) || present.Any(w =>
                     begun.TryGetValue(w.Aim.Key, out var trial) && trial.Supports(w.Aim, w.Route));
-                if (present.Any(w => habits.Recall(w.Aim.Property, w.Aim.Effect, role, place)
-                    .Contains(HabitKey(w.Route.First)))) automatic.Add(group.Key);
+                bool allFailed = alternatives && present.Length > 0;
+                foreach (var option in present)
+                {
+                    var aim = option.Aim;
+                    var context = (aim.Property, aim.Effect);
+                    if (!recollections.TryGetValue(context, out var recalled))
+                        recollections.Add(context, recalled = habits.Recall(aim.Property, aim.Effect, role, place));
+                    if (recalled.Count == 0 && missed.Count == 0)
+                    {
+                        allFailed = false;
+                        continue;
+                    }
+                    tests.TryGetValue(option.Route, out var test);
+                    string path = Sequence(aim, option.Route, test?.IntendedTest ?? test?.Probe);
+                    if (recalled.Contains(path)) automatic[option.Route] = path;
+                    if (!missed.Contains((aim.Object, aim.Property, aim.Effect, role, place, path)) ||
+                        !habits.Avoids(aim.Property, aim.Effect, role, place, path)) allFailed = false;
+                }
+                if (allFailed) failed.Add(group.Key);
                 long seconds = pair || joint ? group.First().Route.First.Seconds - Credit(group.Key)
                     : group.Max(w => w.Remaining);
-                offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started || automatic.Contains(group.Key)));
+                offers.Add(new Offer(group.Key, seconds, group.Min(w => w.Until), started));
             }
             if (reviewingStep.HasValue) reviewingAvailable = offers.Any(o => o.Key == reviewingStep.Value);
-            bool alternatives = ways.Select(w => w.Aim.Key).Distinct().Count() == 1;
             var verdict = rolling ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
                     (head, retained) => LeavesOpenings(now, head.Key, scheduled, retained))
                 : joint ? WeighTogether(now, offers, ways, starts) : pair
                 ? Choice.DecideCore(now, offers, grounds, Person, receipts.Values, false, seen,
                     (head, retained) => Timing.Together(now, head.Key, scheduled, retained, seen))
                 : Choice.Decide(now, offers, grounds, Person, receipts.Values, true, seen);
+            if (alternatives && verdict.Reason == "undetermined" && !offers.Any(o => pauses.ContainsKey(o.Key)))
+                verdict = ReconsiderMethods(now, offers, ways, automatic, failed);
             if (pair && (verdict.Reason == "no_joint_window" || verdict.Reason == "accepted_risk") &&
                 scheduled.Any(r => r.Cycle > 0) && Timing.NextJoint(now, scheduled, seen) is long later && later > now)
             {
@@ -580,14 +652,28 @@ namespace MingMo.People.Agency.Living
             var chosen = ways.Where(x => x.Route.First.Id == verdict.First &&
                 (!(pair || rolling) || availableNow.Contains(x.Route)) && (!joint || rolling || x.Remaining <= until - now)).ToArray();
             bindings.TryGetValue(verdict.First.Value, out var binding);
-            bool byHabit = automatic.Contains(verdict.First.Value);
-            bool switched = alternatives && !byHabit && automatic.Count > 0 &&
-                grounds.Any(g => g.First == verdict.First && automatic.Contains(g.Other) &&
-                    verdict.Grounds.TryGetValue(g.Id, out var standing) && standing == Standing.Supported);
+            var displaced = automatic.Where(pair => alternatives && pair.Key.First.Id != verdict.First &&
+                grounds.Any(g => g.First == verdict.First && g.Other == pair.Key.First.Id &&
+                    verdict.Grounds.TryGetValue(g.Id, out var standing) && standing == Standing.Supported))
+                .Select(pair => pair.Value).Distinct().ToArray();
+            bool switched = displaced.Length > 0;
+            bool byHabit = !switched && chosen.Any(w => automatic.ContainsKey(w.Route));
+            // A conjecture is physically tested only when the present act
+            // is the experiment itself. Its preparation is ordinary work.
+            if (chosen.Length == 1 && tests.TryGetValue(chosen[0].Route, out var candidate))
+            {
+                candidate.Automatic = byHabit;
+                candidate.DeliberateSwitch = switched;
+                candidate.Displaced = displaced;
+                if (begun.TryGetValue(chosen[0].Aim.Key, out var prior) &&
+                    prior.Supports(chosen[0].Aim, chosen[0].Route)) candidate.Continuing.Add(chosen[0].Aim);
+                return candidate;
+            }
             var proposal = new Proposal(rolling && verdict.Reason == "preserved" ? "next_opening" : verdict.Reason,
                 chosen.Select(x => x.Aim).Distinct().ToArray(),
                 chosen[0].Route.First, byHabit, binding, switched,
                 chosen.Where(w => w.Route.Steps.Count == 1).Select(w => w.Aim).ToArray());
+            proposal.Displaced = displaced;
             proposal.AtRisk = verdict.AtRisk;
             proposal.TailSeconds = chosen.GroupBy(w => w.Aim).ToDictionary(g => g.Key,
                 g => g.Min(w => w.Route.Seconds - w.Route.First.Seconds));
@@ -607,7 +693,13 @@ namespace MingMo.People.Agency.Living
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened, long? at)
         {
             if (day < 0 || place <= 0) throw new ArgumentOutOfRangeException();
-            if (!habits.Witness(source)) return;
+            // A motion and its feedback may describe the same attempt,
+            // but another person's demonstration can never pay for ours.
+            if (proposal.ChosenBy != trialOwner || proposal.Settled || motionWitnesses.ContainsKey(source) ||
+                proposal.MotionOwner != null && proposal.MotionWitness != source ||
+                recordedMotions.Contains(source) && proposal.MotionOwner != trialOwner ||
+                !habits.Witness(source)) return;
+            proposal.Settled = true;
             var step = proposal.Step;
             pauses.Remove(step.Id);
             if (!happened)
@@ -620,6 +712,12 @@ namespace MingMo.People.Agency.Living
             if (at.HasValue) RememberDurations(proposal, at.Value);
             // The same opening can support two distinct purposes. Keep its
             // evidence together even if the later steps finish on different days.
+            bool matched = true;
+            if (proposal.Probe != null && !Tried(proposal, source, out matched))
+            {
+                foreach (var goal in proposal.Concerns) begun.Remove(goal.Key);
+                return;
+            }
             HashSet<(string, string)> shared = null;
             foreach (var aim in proposal.Concerns)
             {
@@ -627,9 +725,14 @@ namespace MingMo.People.Agency.Living
                 if (!proposal.Continuing.Contains(aim) || !begun.TryGetValue(key, out var trial))
                 {
                     if (proposal.Concerns.Count > 1) shared ??= new HashSet<(string, string)>();
-                    begun[key] = trial = new Trial { Shared = shared, Goal = aim, Opening = HabitKey(step),
-                        Automatic = proposal.Automatic, Switched = proposal.DeliberateSwitch };
+                    begun[key] = trial = new Trial { Shared = shared, Goal = aim,
+                        Automatic = proposal.Automatic, Displaced = proposal.Displaced };
                 }
+                if (proposal.DeliberateSwitch) trial.Displaced = proposal.Displaced;
+                // A change of course can invalidate the habitual opening.
+                // Judge the actual sequence, including its finishing act.
+                trial.Automatic = proposal.Automatic && !(trial.Displaced?.Count > 0);
+                trial.Steps.Append(Act(aim, step, proposal.Probe));
                 foreach (var observed in proposal.Observed)
                     trial.Progress[observed.Key] = observed.Value;
                 if (!seen.TryGetValue((aim.Object, aim.Property), out long actual)) continue;
@@ -647,9 +750,9 @@ namespace MingMo.People.Agency.Living
                 // benefit did not. This differs from a blocked attempt.
                 if (!reached) blocked[step.Id] = step;
                 bool fresh = trial.Shared == null || trial.Shared.Add((aim.Property, aim.Effect));
-                if (!reached || (fresh && !trial.Automatic))
-                    habits.Observe(day, aim.Property, aim.Effect, role, place, trial.Opening,
-                        reached, trial.Switched);
+                // A useful surprise is still contrary evidence for the
+                // particular prediction that motivated the experiment.
+                if (!reached || fresh) LearnPractice(trial, aim, reached && matched, day, place);
                 begun.Remove(key);
             }
         }
