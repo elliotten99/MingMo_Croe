@@ -10,7 +10,7 @@ namespace MingMo.People.Agency.Living
         public ReplyPlan RevisitRequest(HearingRecord question, IEnumerable<Utterance> ownWords,
             long now, long place)
         {
-            if (question.To != Person || question.ListenerId != Person ||
+            if (!question.Complete || question.To != Person || question.ListenerId != Person ||
                 question.Kind != Saying.Clarify || !question.Target.HasValue) return null;
             var words = ownWords.Where(w => w.Speaker == Person && w.To == question.Speaker &&
                 w.At < now && w.Kind == Saying.Ask).ToArray();
@@ -21,17 +21,27 @@ namespace MingMo.People.Agency.Living
             if (original != null && words.Any(w => w.Complete && w.At > original.At &&
                 w.Target == original.Target && w.Action == original.Action)) return null;
             var intent = Consider(now, place);
+            bool seeking = intent.Step == null && intent.Reason == "missing_method_or_window" &&
+                intent.Concerns.Count == 1;
             if (original == null || original.Complete)
-                return Language.Explain(question, words.Where(w => w.Complete), intent.Concerns);
+            {
+                var needs = seeking ? intent.Concerns.Concat(Prerequisites(intent.Concerns.Single(), now)).ToArray()
+                    : intent.Concerns;
+                return Language.Explain(question, words.Where(w => w.Complete), needs);
+            }
             if (original.Parts.Count < 2 || original.Target != question.Target ||
                 original.Action != question.Action) return null;
 
-            bool needed = intent.Step == null && intent.Reason == "missing_method_or_window" &&
-                intent.Concerns.Count == 1 && intent.Concerns.SelectMany(a => Prerequisites(a).Append(a))
-                    .Any(a => a.Object == question.Target && a.Effect == question.Action);
-            if (needed && Language.CanApproach(question.Speaker, original.Target, original.Action) &&
+            if (seeking && Language.CanApproach(question.Speaker, original.Target, original.Action) &&
                 TryOffer(original.Action, out var terms))
-                return new ReplyPlan(question, Saying.Ask, "renewed_request", terms);
+            {
+                var aim = intent.Concerns.Single();
+                var parts = Prerequisites(aim, now).Append(aim)
+                    .Where(a => a.Object == question.Target && a.Effect == question.Action).ToArray();
+                if (parts.Length == 1)
+                    return new ReplyPlan(question, Saying.Ask, "renewed_request", terms,
+                        RequestBy(aim, parts[0], now));
+            }
             return new ReplyPlan(question, Saying.Refuse, "no_longer_requesting");
         }
     }

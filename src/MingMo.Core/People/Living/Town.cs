@@ -45,6 +45,7 @@ namespace MingMo.Core.People.Living
         internal Town(TownOpening input)
         {
             Quantities = input.Quantities.ToDictionary(x => x.Key, x => x.Value);
+            foreach (var q in Quantities) physical.Read(q.Key, q.Value);
             sites = new Dictionary<long, long>(input.Sites);
             rules = new Dictionary<long, Process>(input.Rules);
             permits = input.Permits.ToArray();
@@ -123,9 +124,10 @@ namespace MingMo.Core.People.Living
             RegisterPayments(input);
         }
 
-        void SetQuantity(long obj, string property, long amount, bool replace = true)
+        void SetQuantity(long obj, string property, long amount, bool replace = true, long source = 0)
         {
             if (Quantities[(obj, property)] == amount) return;
+            physical.Read((obj, property), amount, source);
             Quantities[(obj, property)] = amount;
             if (replace)
             {
@@ -155,10 +157,11 @@ namespace MingMo.Core.People.Living
             arrivals.Remove(now);
         }
 
-        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null, long? at = null, bool personal = false)
+        static void Notice(Inhabitant p, (long Object, string Property) key, long value, bool inspected = false, Proposal own = null, long? at = null, bool personal = false, long source = 0)
         {
             if (at.HasValue && !p.Blind && p.Watched.Contains(key.Object) && !personal)
                 p.Mind.RecordSight(at.Value, key.Object, key.Property, value);
+            p.Readings.Read(key, value, source);
             p.Mind.Notice(key.Object, key.Property, value, inspected, own, at);
             p.Seen.Add(FormattableString.Invariant($"{key.Object}/{key.Property}={value}"));
             p.Dirty = true;
@@ -400,9 +403,10 @@ namespace MingMo.Core.People.Living
                     long before = Quantities[(c.Object, c.Property)];
                     updates.Add((c.Object, c.Property, before, checked(before + c.Delta)));
                 }
+                TracePreparation(work);
                 foreach (var u in updates)
                 {
-                    SetQuantity(u.Object, u.Property, u.After, replace: false);
+                    SetQuantity(u.Object, u.Property, u.After, replace: false, source: work.Id);
                     ApplyDuration(now, work.Rule.Lifetime(u.Object, u.Property),
                         (u.Object, u.Property), u.After - u.Before);
                 }
@@ -432,7 +436,8 @@ namespace MingMo.Core.People.Living
             {
                 partial.Remove((p.Id, work.Proposal.Step.Id));
                 if (applied) completed.Add(work);
-                else p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, false, now);
+                else p.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, p.Place, false, now,
+                    attemptFailed: result == Result.Blocked || result == Result.Ineffective);
             }
             var receipt = Results[work.Id] = new WorkReceipt(work, now, result, updates);
             if (applied && work.Process.Recipient is long eater) RecordIntake(work, people[eater], now);

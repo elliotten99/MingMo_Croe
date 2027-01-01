@@ -26,6 +26,7 @@ namespace MingMo.Core.People.Living
         internal bool Player, Deaf, Blind, Away, Dirty = true;
         internal Body Body;
         internal Resident Mind;
+        internal readonly Preparation Readings = new Preparation();
         internal readonly List<string> Seen = new List<string>();
         internal readonly HashSet<int> Masked = new HashSet<int>();
         internal readonly List<(long From, long Until)> Occupied = new List<(long, long)>();
@@ -142,6 +143,7 @@ namespace MingMo.Core.People.Living
             Rule.Changes.Select(c => c.Object).Concat(Rule.Requirements.Select(r => r.Object)).Distinct();
         internal Result? Denied;
         internal bool Replaced;
+        internal bool HelpNoticed;
         internal Dictionary<(Inhabitant Observer, long Object, string Property), long> WatchingEffects;
         internal Dictionary<Inhabitant, Dictionary<(long, string), long>> Openings;
     }

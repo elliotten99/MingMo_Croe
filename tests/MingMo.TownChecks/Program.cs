@@ -66,6 +66,7 @@ ProvisionChecks.Run(Check);
 ContentionChecks.Run(Check);
 CustomChecks.Run(Check);
 PracticeChecks.Run(Check);
+WorkshopChecks.Run(Check);
 UndertakingChecks.Run(Check);
 ConversationMemoryChecks.Run(Check);
 LivingTogetherChecks.Run(Check);

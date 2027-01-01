@@ -22,7 +22,9 @@ namespace MingMo.People.Agency.Living
             if (!(heard.Reference is long id)) return true;
             if (conversation == null || !conversation.Questions.TryGetValue(id, out var own) || own == null)
                 return false;
-            if (own.Kind == Saying.Clarify) return !heard.Due.HasValue;
+            if (own.Kind == Saying.Clarify)
+                return own.To == heard.Speaker && own.Target == heard.Target && own.Action == heard.Action &&
+                    heard.Clause == null && heard.At - own.At >= own.Parts.Count;
             return own.Kind == Saying.Counter && own.To == heard.Speaker && own.Target == heard.Target &&
                 own.Action == heard.Action && own.Pay == heard.Pay && own.Due == heard.Due &&
                 heard.Clause == null && heard.At - own.At >= own.Parts.Count;
@@ -85,10 +87,12 @@ namespace MingMo.People.Agency.Living
             if (intent.Reason == "missing_method_or_window" && intent.Concerns.Count == 1)
             {
                 var aim = intent.Concerns.Single();
-                if (aim.Object == heard.Target && aim.Effect == heard.Action &&
-                    heard.Due <= RequestLimit(aim, now) &&
-                    Language.CanApproach(heard.Speaker, aim.Object, aim.Effect) &&
-                    TryOffer(aim.Effect, out var pay) && pay == heard.Pay &&
+                bool fits = aim.Object == heard.Target && aim.Effect == heard.Action
+                    ? heard.Due <= RequestLimit(aim, now)
+                    : Handovers(aim, now).Any(d => d.Part.Object == heard.Target &&
+                        d.Part.Effect == heard.Action && heard.Due <= d.Latest);
+                if (fits && Language.CanApproach(heard.Speaker, heard.Target.Value, heard.Action) &&
+                    TryOffer(heard.Action, out var pay) && pay == heard.Pay &&
                     AnswerCounter(heard.Id, now, true) is ReplyPlan renewed)
                     return renewed;
             }

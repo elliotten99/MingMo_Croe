@@ -68,6 +68,7 @@ namespace MingMo.People.Agency.Living
         public bool Automatic { get; internal set; }
         internal object ChosenBy, MotionOwner;
         internal long MotionWitness;
+        internal string PracticedMotion;
         internal bool? MotionEffective;
         internal bool Settled;
         internal Route Preparation;
@@ -146,6 +147,7 @@ namespace MingMo.People.Agency.Living
         {
             internal HashSet<(string Trigger, string Purpose)> Shared;
             internal Aim Goal;
+            internal bool HelpNoticed;
             internal readonly System.Text.StringBuilder Steps = new System.Text.StringBuilder();
             internal IReadOnlyCollection<string> Displaced;
             internal bool Automatic;
@@ -594,7 +596,7 @@ namespace MingMo.People.Agency.Living
             bool alternatives = ends == 1;
             var automatic = new Dictionary<Route, string>();
             var failed = new HashSet<long>();
-            var recollections = new Dictionary<(string, string), IReadOnlyList<string>>();
+            var recollections = new Dictionary<(long, string, string), IReadOnlyList<string>>();
             foreach (var group in ways.GroupBy(w => w.Route.First.Id))
             {
                 var present = group.Where(w => joint && !rolling ? w.Remaining <= until - now :
@@ -605,9 +607,9 @@ namespace MingMo.People.Agency.Living
                 foreach (var option in present)
                 {
                     var aim = option.Aim;
-                    var context = (aim.Property, aim.Effect);
+                    var context = (aim.Object, aim.Property, aim.Effect);
                     if (!recollections.TryGetValue(context, out var recalled))
-                        recollections.Add(context, recalled = habits.Recall(aim.Property, aim.Effect, role, place));
+                        recollections.Add(context, recalled = RecallPractice(aim, place));
                     if (recalled.Count == 0 && missed.Count == 0)
                     {
                         allFailed = false;
@@ -687,10 +689,31 @@ namespace MingMo.People.Agency.Living
             return WithHelp(proposal);
         }
 
+        // For imitation, the measured start of a change bounds a retrial.
+        // It does not tell the witness that someone had to prepare that level.
+        public bool RepeatingObservation(Proposal proposal) =>
+            proposal.ChosenBy == trialOwner && imitationHandles.Contains(proposal.Step.Id);
+
+        // A person may recognize a useful intermediate change without
+        // caring about it as an end in itself. Use only their own forecast.
+        public IReadOnlyList<Aim> ExpectedEffects(Proposal proposal)
+        {
+            var effects = new List<Aim>(proposal.Concerns);
+            foreach (var change in proposal.Step.Changes)
+            {
+                if (!seen.TryGetValue((change.Object, change.Property), out long before) ||
+                    change.Delta < -before || change.Delta > long.MaxValue - before) continue;
+                foreach (var effect in RecognizedEffects(change.Property, before, before + change.Delta))
+                    effects.Add(Interpretation(change.Object, effect));
+            }
+            return effects;
+        }
+
         public void Feedback(Proposal proposal, long source, long day, long place, bool happened) =>
             Feedback(proposal, source, day, place, happened, null);
 
-        public void Feedback(Proposal proposal, long source, long day, long place, bool happened, long? at)
+        public void Feedback(Proposal proposal, long source, long day, long place, bool happened, long? at,
+            bool helpNoticed = false, bool attemptFailed = false)
         {
             if (day < 0 || place <= 0) throw new ArgumentOutOfRangeException();
             // A motion and its feedback may describe the same attempt,
@@ -705,6 +728,7 @@ namespace MingMo.People.Agency.Living
             if (!happened)
             {
                 if (!proposal.NewSupply) blocked[step.Id] = step;
+                if (attemptFailed) RecordSetback(proposal, place);
                 return;
             }
             if (at.HasValue) Performed(proposal, at.Value);
@@ -718,6 +742,8 @@ namespace MingMo.People.Agency.Living
                 foreach (var goal in proposal.Concerns) begun.Remove(goal.Key);
                 return;
             }
+            RecordIntermediate(proposal, helpNoticed || proposal.Continuing.Any(a =>
+                begun.TryGetValue(a.Key, out var prior) && prior.HelpNoticed));
             HashSet<(string, string)> shared = null;
             foreach (var aim in proposal.Concerns)
             {
@@ -732,6 +758,7 @@ namespace MingMo.People.Agency.Living
                 // A change of course can invalidate the habitual opening.
                 // Judge the actual sequence, including its finishing act.
                 trial.Automatic = proposal.Automatic && !(trial.Displaced?.Count > 0);
+                trial.HelpNoticed |= helpNoticed;
                 trial.Steps.Append(Act(aim, step, proposal.Probe));
                 foreach (var observed in proposal.Observed)
                     trial.Progress[observed.Key] = observed.Value;
@@ -752,6 +779,7 @@ namespace MingMo.People.Agency.Living
                 bool fresh = trial.Shared == null || trial.Shared.Add((aim.Property, aim.Effect));
                 // A useful surprise is still contrary evidence for the
                 // particular prediction that motivated the experiment.
+                RecordHandsOn(proposal, aim, reached && matched, trial.HelpNoticed);
                 if (!reached || fresh) LearnPractice(trial, aim, reached && matched, day, place);
                 begun.Remove(key);
             }

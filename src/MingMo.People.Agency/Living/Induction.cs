@@ -97,6 +97,7 @@ namespace MingMo.People.Agency.Living
                 (own.Probe.Owner != trialOwner || own.Probe.Motion != motion)) return;
             // One proposal describes one attempt. A second receipt, even
             // with a different id, cannot turn that observation into two.
+            own.PracticedMotion = motion;
             own.MotionOwner = trialOwner;
             own.MotionWitness = witness;
             own.MotionEffective = RememberContrast(witness, motion, seconds, own.Observed.Select(x =>
@@ -191,7 +192,7 @@ namespace MingMo.People.Agency.Living
             // One action may change several objects. Keep the local
             // contrasts, but those are still a single lived episode.
             bool confirmed = viable.Length == 1 && shared.Count > 0 && failures.Length != 0 && viable[0].Unknown.Count == 0 &&
-                support.Any(s => s.Own) && support.Select(s => s.Witness).Distinct().Skip(1).Any() &&
+                support.Any(s => s.Own && !aidedAttempts.Contains(s.Witness)) && support.Select(s => s.Witness).Distinct().Skip(1).Any() &&
                 support.Select(s => s.Object).Distinct().Skip(1).Any();
             string status = viable.Length == 0 && hypotheses.Length != 0 ? "conflict" :
                 conflicts.Length > 0 ? "not_distinguished" : shared.Count == 0 ? "no_shared_feature" :

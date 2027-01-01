@@ -50,8 +50,20 @@ namespace MingMo.People.Agency.Living
                 Act(aim, step, i + 1 == route.Steps.Count ? last : null)));
         }
 
-        bool Recalls(Aim aim, long place, string method) =>
-            habits.Recall(aim.Property, aim.Effect, role, place).Contains(method);
+        // Losing access to a prerequisite warrants a deliberate retry here.
+        // It does not invalidate the skill on another object or elsewhere.
+        readonly HashSet<(long Object, string Property, string Effect, string Role, long Place, string Method)>
+            interruptedPractice = new HashSet<(long, string, string, string, long, string)>();
+
+        IReadOnlyList<string> RecallPractice(Aim aim, long place)
+        {
+            var learned = habits.Recall(aim.Property, aim.Effect, role, place);
+            if (interruptedPractice.Count == 0 || learned.Count == 0) return learned;
+            return learned.Where(m => !interruptedPractice.Contains(
+                (aim.Object, aim.Property, aim.Effect, role, place, m))).ToArray();
+        }
+
+        bool Recalls(Aim aim, long place, string method) => RecallPractice(aim, place).Contains(method);
 
         void PrepareTrial(Aim aim, Probe forecast, Operation step, long now, long limit, List<Proposal> candidates)
         {
@@ -122,8 +134,12 @@ namespace MingMo.People.Agency.Living
 
         void LearnPractice(Trial trial, Aim aim, bool reached, long day, long place)
         {
+            // A known contribution to any step prevents this sequence
+            // from establishing or restoring an independent routine.
+            if (trial.HelpNoticed && reached) return;
             string method = trial.Steps.ToString();
             var here = (aim.Object, aim.Property, aim.Effect, role, place, method);
+            interruptedPractice.Remove(here);
             if (!reached) missed.Add(here);
             else missed.Remove(here);
             if (!reached || !trial.Automatic)
@@ -141,6 +157,10 @@ namespace MingMo.People.Agency.Living
                 alternative.Seconds <= habitual.Seconds && !CostsMore(alternative.First, habitual.First) &&
                 (alternative.Seconds < habitual.Seconds || CostsMore(habitual.First, alternative.First));
 
+            bool Equivalent(Operation a, Operation b) => a.Seconds == b.Seconds &&
+                a.Changes.Count == b.Changes.Count && a.Changes.All(c => b.Changes.Contains(c) &&
+                    a.Lifetime(c.Object, c.Property) == b.Lifetime(c.Object, c.Property));
+
             var openings = new HashSet<long>();
             foreach (var pair in familiar)
             {
@@ -156,13 +176,24 @@ namespace MingMo.People.Agency.Living
             // claim that the two activities share a physical realization.
             if (openings.Count == 0 && offers.Any(o => imitations.ContainsKey(o.Key)))
             {
-                bool Equivalent(Operation a, Operation b) => a.Seconds == b.Seconds &&
-                    a.Changes.Count == b.Changes.Count && a.Changes.All(c => b.Changes.Contains(c) &&
-                        a.Lifetime(c.Object, c.Property) == b.Lifetime(c.Object, c.Property));
                 var familiarSteps = ways.Select(w => w.Route.First)
                     .Where(s => !imitationHandles.Contains(s.Id) && !failed.Contains(s.Id));
                 foreach (var step in familiarSteps)
                     if (ways.All(w => Equivalent(w.Route.First, step))) openings.Add(step.Id);
+            }
+            // Only break a tie between equivalent, directly imitated acts.
+            // Do not rank purposes, costs, or speculative tests by confidence.
+            if (openings.Count == 0 && ways.Count > 1 && ways.All(w =>
+                w.Route.Steps.Count == 1 && imitations.ContainsKey(w.Route.First.Id) &&
+                w.Aim.Key == ways[0].Aim.Key && Equivalent(w.Route.First, ways[0].Route.First)))
+            {
+                foreach (var w in ways)
+                {
+                    var step = w.Route.First;
+                    var belief = Judgment(step.Name, w.Aim.Property, w.Aim.Effect);
+                    if (!failed.Contains(step.Id) && (belief == PracticeJudgment.Alone ||
+                        belief == PracticeJudgment.Transferred)) openings.Add(step.Id);
+                }
             }
             if (offers.Any(o => o.Started))
                 openings.IntersectWith(offers.Where(o => o.Started).Select(o => o.Key));

@@ -56,6 +56,9 @@ namespace MingMo.People.Agency.Living
             }
             RememberContrast(witness, motion, seconds, changes, false, opening: opening);
             if (!understood) return null;
+            foreach (var c in changes)
+                foreach (var effect in RecognizedEffects(c.Property, c.Before, c.After))
+                    PracticeFor(motion, c.Property, effect).Saw = true;
 
             foreach (var op in imitations.Values)
                 if (Matches(op)) return motionWitnesses[witness] = op.Id;

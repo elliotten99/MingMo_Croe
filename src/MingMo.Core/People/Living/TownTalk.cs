@@ -51,8 +51,12 @@ namespace MingMo.Core.People.Living
         void ConsiderTalk(long now, Inhabitant actor, Proposal intent)
         {
             if (actor.Away) return;
+            var parts = intent.Concerns.Count == 1 && (intent.Reason == "missing_method_or_window" ||
+                actor.Body?.CanWork == false || raised.Any(r => r.Person == actor.Id))
+                ? actor.Mind.Prerequisites(intent.Concerns.Single(), now) : Array.Empty<Aim>();
             raised.RemoveWhere(x => x.Person == actor.Id &&
-                !intent.Concerns.Concat(intent.Shareable).Any(c => c.Object == x.Target && c.Effect == x.Effect));
+                !intent.Concerns.Concat(intent.Shareable).Concat(parts)
+                    .Any(c => c.Object == x.Target && c.Effect == x.Effect));
             if (intent.Shareable.Count != 0 && !actor.Player && !Speaking(actor.Id) &&
                 actor.Body?.CanSpeak != false && !Busy(actor, now))
             {
@@ -84,12 +88,13 @@ namespace MingMo.Core.People.Living
             var language = actor.Mind.Language;
             // Ask only for a gap the speaker can describe to someone they
             // have reason to approach. No ordering among people or remedies.
-            var options = (from aim in actor.Mind.Prerequisites(concern).Append(concern)
+            var options = (from aim in parts.Append(concern)
                            let name = language.Description(aim.Object)
                            where name != null && actor.Body?.CanSpeak != false
                            from other in people.Values
                            where Meets(actor, other) && language.CanApproach(other.Id, aim.Object, aim.Effect)
-                           select (other.Id, aim.Object, name, aim.Effect)).Distinct().Take(2).ToArray();
+                           select (other.Id, aim.Object, name, aim.Effect, Part: aim)).Distinct().Take(2).ToArray();
+            if (options.Length != 0) presentWitnesses[actor.Id] = options.Select(o => o.Id).ToArray();
             Compensation pay = null;
             bool canAsk = options.Any(o => actor.Mind.TryOffer(o.Effect, out _));
             var unknown = CanInspect(actor, now)
@@ -121,14 +126,17 @@ namespace MingMo.Core.People.Living
                 if (!canAsk && unknown.Length == 1) actor.Looking = (unknown.Single(), now, 0);
                 return;
             }
-            if (options.Length != 1 || !actor.Mind.TryOffer(options[0].Effect, out pay) ||
-                !raised.Add((actor.Id, concern.Object, concern.Effect))) return;
+            if (options.Length != 1) return;
             var choice = options.Single();
+            if (!actor.Mind.TryOffer(choice.Effect, out pay)) return;
+            long? due = actor.Mind.RequestBy(concern, choice.Part, now);
+            if (choice.Part != concern && due - now <= (pay == null ? 4 : 5) ||
+                !raised.Add((actor.Id, choice.Object, choice.Effect))) return;
             var line = new Utterance(checked(++lastLine), actor.Id, choice.Id, now,
                 Saying.Ask, choice.Object, choice.name, choice.Effect,
-                due: actor.Mind.RequestBy(concern, now), pay: pay);
-            if (concern.Period.HasValue && concern.Object == choice.Object && concern.Effect == choice.Effect)
-                actor.Mind.AskedForHelp(line, concern);
+                due: due, pay: pay);
+            if (concern.Period.HasValue || choice.Part != concern)
+                actor.Mind.AskedForHelp(line, choice.Part);
             talking.Add(actor.Id, new SpeechTurn(line));
         }
 
@@ -247,6 +255,8 @@ namespace MingMo.Core.People.Living
                 var source = people[line.Speaker];
                 if (line.Complete)
                 {
+                    if (line.Kind == Saying.Ask && line.Reference.HasValue)
+                        source.Mind.RenewAppeal(line);
                     source.Mind.Language.RememberOwn(line);
                     if (line.Kind == Saying.Inquire) source.Mind.RememberInquiry(line);
                     // A speaker acts on their own understanding, even if the
@@ -274,6 +284,9 @@ namespace MingMo.Core.People.Living
                         if (heard.Complete)
                         {
                             language.RememberHeard(heard);
+                            if (heard.Kind == Saying.Refuse && heard.Target is long target &&
+                                !language.CanApproach(heard.Speaker, target, heard.Action))
+                                raised.Remove((listener.Id, target, heard.Action));
                             if (heard.Kind == Saying.Accept || heard.Kind == Saying.Refuse)
                                 listener.Dirty = true;
                             if (heard.Kind == Saying.Confirm) ReconsiderLapse(listener, heard, line.Reference, now);
@@ -388,7 +401,8 @@ namespace MingMo.Core.People.Living
                     var person = people[item.Key];
                     if (returning.Any(id => Meets(person, people[id]) &&
                         (person.Mind.QuestionsFor(id, now, item.Value).Count != 0 ||
-                         item.Value.Period.HasValue && person.Mind.Language.CanApproach(id, item.Value.Object, item.Value.Effect)))) person.Dirty = true;
+                         person.Mind.Prerequisites(item.Value, now).Append(item.Value).Any(part =>
+                             person.Mind.Language.CanApproach(id, part.Object, part.Effect))))) person.Dirty = true;
                 }
 
             if (returning.Count != 0)

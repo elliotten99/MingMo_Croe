@@ -79,7 +79,7 @@ namespace MingMo.Core.People.Living
                         long after = Quantities[key];
                         if (witness == actor)
                         {
-                            Notice(actor, key, after, own: work.Proposal, at: now);
+                            Notice(actor, key, after, own: work.Proposal, at: now, source: work.Id);
                             continue;
                         }
                         if (!witness.Watched.Contains(c.Object) || !Meets(witness, actor) ||
@@ -103,7 +103,7 @@ namespace MingMo.Core.People.Living
                         if (work.Began == work.From &&
                             work.WatchingEffects?.ContainsKey((witness, c.Object, c.Property)) == true)
                             witness.Mind.WitnessRenewal(now, c.Object, c.Property, after, now - work.From);
-                        Notice(witness, key, after, at: now);
+                        Notice(witness, key, after, at: now, source: work.Id);
                     }
                 }
             }
@@ -116,7 +116,8 @@ namespace MingMo.Core.People.Living
                 actor.Mind.CheckImitation(work.Proposal);
                 CheckUndertakings(now, work, actor);
                 RecordPayment(work, now);
-                actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now);
+                actor.Mind.Feedback(work.Proposal, work.Id, (now - 1) / World.SecondsPerDay, actor.Place, true, now,
+                    helpNoticed: work.HelpNoticed);
             }
             completed.Clear();
         }

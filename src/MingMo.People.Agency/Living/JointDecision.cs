@@ -22,6 +22,21 @@ namespace MingMo.People.Agency.Living
             appeals.Add(words.Id, (goal, Math.Min(end, words.Due ?? end)));
         }
 
+        // A reply may propose a date beyond this stretch of free time.
+        // Only the original requester's own completed renewal carries the
+        // appeal across the gap. Reliance still requires a heard assent.
+        public void RenewAppeal(Utterance words)
+        {
+            if (!words.Complete || words.Kind != Saying.Ask || words.Speaker != Person ||
+                !(words.Reference is long id) || !(words.Due is long until) ||
+                !(Language.PendingCounter(id, words.At) is HearingRecord counter) ||
+                counter.Speaker != words.To || counter.Target != words.Target || counter.Action != words.Action ||
+                counter.Due != until || counter.Pay != words.Pay ||
+                !appeals.TryGetValue(counter.Reference.Value, out var prior)) return;
+            appeals.Remove(counter.Reference.Value);
+            appeals[words.Id] = (prior.Goal, until);
+        }
+
         bool ExpectingHelp(Aim aim, long now)
         {
             if (appeals.Count == 0) return false;
